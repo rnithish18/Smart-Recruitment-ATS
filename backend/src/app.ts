@@ -9,11 +9,14 @@ import { pgPool } from './db/prisma.js';
 import { csrfSynchronisedProtection } from './middleware/csrf.js';
 import { loadSessionUser } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { adminRouter } from './routes/adminRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
 import { candidateRouter } from './routes/candidateRoutes.js';
 import { dashboardRouter } from './routes/dashboardRoutes.js';
 import { healthRouter } from './routes/healthRoutes.js';
+import { interviewRouter } from './routes/interviewRoutes.js';
 import { jobRouter } from './routes/jobRoutes.js';
+import { offerRouter } from './routes/offerRoutes.js';
 import { pipelineRouter } from './routes/pipelineRoutes.js';
 
 const PgStore = connectPgSimple(session);
@@ -79,6 +82,9 @@ export function createApp() {
   app.use('/api', jobRouter);
   app.use('/api', candidateRouter);
   app.use('/api', pipelineRouter);
+  app.use('/api', interviewRouter);
+  app.use('/api', adminRouter);
+  app.use('/api', offerRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({

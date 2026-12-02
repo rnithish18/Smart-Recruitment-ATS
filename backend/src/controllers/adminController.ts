@@ -1,0 +1,109 @@
+import type { RequestHandler } from 'express';
+import {
+  createStaffUserSchema,
+  updateCompanySchema,
+  updateStaffUserSchema,
+} from '@ats/shared';
+import * as adminService from '../services/adminService.js';
+import { processPendingNotifications } from '../services/notificationWorker.js';
+
+export const listUsers: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await adminService.listCompanyUsers(req.currentUser!.companyId);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createUser: RequestHandler = async (req, res, next) => {
+  try {
+    const input = createStaffUserSchema.parse(req.body);
+    const result = await adminService.createStaffUser(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      input,
+    );
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateUser: RequestHandler = async (req, res, next) => {
+  try {
+    const input = updateStaffUserSchema.parse(req.body);
+    const user = await adminService.updateStaffUser(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ user });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getCompany: RequestHandler = async (req, res, next) => {
+  try {
+    const company = await adminService.getCompanySettings(req.currentUser!.companyId);
+    res.json({ company });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateCompany: RequestHandler = async (req, res, next) => {
+  try {
+    const input = updateCompanySchema.parse(req.body);
+    const company = await adminService.updateCompanySettings(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      input,
+    );
+    res.json({ company });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listActivity: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await adminService.listActivityLogs(req.currentUser!.companyId, {
+      entityType: typeof req.query.entityType === 'string' ? req.query.entityType : undefined,
+      page: Number(req.query.page ?? 1) || 1,
+      pageSize: Number(req.query.pageSize ?? 20) || 20,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listNotifications: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await adminService.listNotifications(req.currentUser!.companyId, {
+      status: typeof req.query.status === 'string' ? req.query.status : undefined,
+      page: Number(req.query.page ?? 1) || 1,
+      pageSize: Number(req.query.pageSize ?? 20) || 20,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const retryNotification: RequestHandler = async (req, res, next) => {
+  try {
+    const notification = await adminService.retryFailedNotification(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    await processPendingNotifications(5);
+    res.json({ notification });
+  } catch (err) {
+    next(err);
+  }
+};

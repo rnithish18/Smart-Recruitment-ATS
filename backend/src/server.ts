@@ -2,14 +2,17 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { pgPool, prisma } from './db/prisma.js';
+import { startNotificationWorker } from './services/notificationWorker.js';
 
 const app = createApp();
+const stopWorker = startNotificationWorker(10_000);
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, mailMode: env.MAIL_MODE }, 'ATS API listening');
 });
 
 async function shutdown() {
+  stopWorker();
   server.close(async () => {
     await prisma.$disconnect();
     await pgPool.end();

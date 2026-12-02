@@ -48,6 +48,7 @@ export function StaffShell({
     { to: '/hr/candidates', label: 'Candidates', icon: <Users className="h-4 w-4" /> },
     { to: '/hr/interviews', label: 'Interviews', icon: <Calendar className="h-4 w-4" /> },
     { to: '/hr/offers', label: 'Offers', icon: <FileText className="h-4 w-4" /> },
+    { to: '/hr/offer-templates', label: 'Offer templates', icon: <FileText className="h-4 w-4" /> },
     { to: '/hr/onboarding', label: 'Onboarding', icon: <CheckSquare className="h-4 w-4" /> },
     { to: '/hr/analytics', label: 'Analytics', icon: <BarChart3 className="h-4 w-4" /> },
   ];
