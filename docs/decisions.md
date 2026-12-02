@@ -25,3 +25,16 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Decision:** Use Prisma ORM with schema and migrations in `database/`, supplemented by raw SQL in migrations for constraints Prisma cannot express natively (e.g., case-insensitive unique email index, `users.company_id` null-only-for-candidates check constraint, `interviews` `ends_at > starts_at` check constraint, and `sessions` table for `connect-pg-simple`).
 - **Why:** Keeps database-level invariants enforced even if data is modified outside the application layer, while retaining Prisma's type-safe queries and migration history.
 - **Trade-off:** Requires careful migration authoring and testing against a real PostgreSQL instance.
+
+
+## 5. Modern SaaS Dashboard Redesign & Rule-Based Candidate Assistance (Part 4)
+
+- **Decision:** Updated the visual design system to a modern SaaS palette (`#F4F6FB` canvas, `#2457D6` primary blue, `#5B3FD0` violet brand gradient, `#0F1B3D`–`#1B2A63` dark navy sidebar across all three roles) and added deterministic rule-based candidate tools (`Smart match`, `Skill gap`, `Resume check`, `Interview practice`, `One-click apply`).
+- **Why:** Unifies navigation across Admin, HR, and Candidate workspaces via a shared 248px sidebar + top bar, while helping candidates evaluate fit and improve resumes without calling external AI APIs or leaking scores to staff.
+- **Trade-off:** Smart match uses exact/case-insensitive skill matching rather than semantic embeddings, which keeps scoring transparent, fast, and deterministic. Resume check uses server-side PDF/DOCX text extraction in memory via small local libraries without persisting extracted text.
+
+## 6. Isolated Test Database for Playwright E2E Runs
+
+- **Decision:** Configure Playwright (`playwright.config.ts`) to launch its own backend and Vite dev servers on dedicated ports (`3002` / `5174`) with `NODE_ENV=test` (targeting `TEST_DATABASE_URL` / `ats_test`) and seed `ats_test` cleanly in global setup.
+- **Why:** Running E2E tests against `ats_dev` polluted the demo database with synthetic E2E test jobs (`Lifecycle Engineer ...`). Isolating E2E to `ats_test` keeps `ats_dev` pristine for local demos.
+- **Trade-off:** Playwright runs slightly longer at startup to launch and verify its dedicated test server, in exchange for zero dev database pollution and parallel safety.

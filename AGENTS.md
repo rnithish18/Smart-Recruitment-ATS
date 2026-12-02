@@ -41,63 +41,59 @@ Read @PROJECT_SPEC.md for the full requirements, and re-read the relevant sectio
 
 ## UI design
 
-This is a work tool people use all day. Make it calm, compact where data is dense, and obvious to use. It should look like a careful product designer made it for recruiters, not like a generated template.
+Modern SaaS dashboard: soft pastel page background with a faint blue-violet wash, dark navy gradient sidebar with a bright gradient active item, rounded white cards with soft shadows, pastel-tinted stat tiles (blue, green, violet, amber) with a rounded icon chip, pill status badges, a gradient "Quick actions" panel, bold clear headings and generous spacing.
 
 ### Do not do this
 
-- No purple or indigo gradients, gradient text, glows, blurred blobs or glass effects.
-- No emoji in the interface. No decorative icon beside every heading.
-- No giant centred hero followed by three identical feature cards.
-- Do not wrap everything in cards, and never nest cards. Use spacing, headings and dividers.
-- No row of identical stat cards with random icons or invented "+12%" trends.
-- No marketing words such as seamless, elevate, unlock, supercharge, empower or AI-powered.
-- No lorem ipsum, "John Doe" or "Acme".
+- No glass blur, glows, neon shadows, 3D renders, emoji, or photos of people.
+- No invented numbers, no hardcoded demo data, and no "+32%" trend badge unless computed from real data. Show "Not enough data" when there is not enough data.
+- No marketing words such as seamless, elevate, unlock, supercharge, empower, or AI-powered. Never write "AI" anywhere in the product.
+- No lorem ipsum, "John Doe", "Acme", or real company logos. Companies stay the fictional ones from the seed.
+- Do not copy or trace any reference artwork. Draw simple original inline SVGs in the brand colours for empty states (calendar, clipboard, search).
 
 ### Tokens (define as CSS variables and use only these)
 
-Colour (light theme only):
-- canvas #F6F7F8, surface #FFFFFF, sunken #EEF0F2
-- border #DDE1E6, input-border #868E99
-- text #17202A, text-muted #55616D
-- accent #0F6E6A, accent-hover #0B5754, accent-soft #E3F1F0
-- success #256B43 on success-soft #E6F2EA
-- warning #7A5000 on warning-soft #FBF0D9
-- danger #B42318 on danger-soft #FCEBEA
-- info #1D5FA8 on info-soft #E7EFF9
+Colour (light theme canvas with dark navy sidebar):
+- canvas #F4F6FB, surface #FFFFFF, border #E1E6F2
+- text #111A33, text-muted #54607F
+- primary #2457D6, violet #5B3FD0
+- success #1F7A4D on #E5F5EC
+- warning #8A5A00 on #FFF3D6
+- danger #B42318 on #FDECEA
+- info #1D5FA8 on #E7EFF9
+- sidebar gradient: #0F1B3D to #1B2A63, text #E6EAF7, muted text #A9B4D6
+- brand gradient: `linear-gradient(135deg, #2457D6, #5B3FD0)` — use on primary buttons, active sidebar item, progress bar fills, logo block, quick-actions panel, and as a subtle wash behind page headers. Never on text.
 
-Stage badges: Applied neutral, Screening info, Interview warning, Selected and Offered accent, Hired success, Rejected danger, Withdrawn neutral outline. Neutral means text-muted on sunken.
+Type: IBM Plex Sans, self-hosted through Fontsource. Weights 400, 500, 600. Page titles 28 to 32px. Tabular numbers in tables and metrics. IBM Plex Mono only for IDs.
 
-Type: IBM Plex Sans, self-hosted through Fontsource. Weights 400, 500, 600. Sizes 12, 13, 14 (body), 16, 20, 28. Tabular numbers in tables and metrics. IBM Plex Mono only for IDs.
+Shape & elevation:
+- Cards 16px radius, controls 10px radius, badges fully rounded (`9999px` pill).
+- Soft shadows on cards (`0 1px 2px rgba(17, 26, 51, 0.05), 0 8px 24px rgba(17, 26, 51, 0.06)`).
+- Motion 120 to 180ms; respect `prefers-reduced-motion`.
 
-Spacing: 4, 8, 12, 16, 24, 32, 48. Radius: 4 for badges, 6 for controls, 8 for panels and dialogs. Shadows only on menus, dialogs and dragged items. Motion 120 to 180ms; respect reduced motion.
+Icons & avatars:
+- Lucide icons, 20px, inside a 40px rounded tinted chip on stat tiles.
+- People are shown as initials in a coloured circle. Companies are shown as initials in a coloured rounded square.
 
 ### Components
 
-Build each one once in `frontend/src/components/ui`, show all its states on `/styleguide`, and reuse it: button (primary, secondary, quiet, danger), text input, textarea, select, checkbox, date and time field, file upload, badge, table, pagination, tabs, dialog, side panel, toast, skeleton, empty state, error state.
+Build each one once in `frontend/src/components/ui`, show all its states on `/styleguide`, and reuse it: button (primary, secondary, quiet, danger), text input, textarea, select, checkbox, date and time field, file upload, badge, table, pagination, tabs, dialog, side panel, toast, skeleton, empty state (with original inline SVG illustrations), error state, avatar/company initials tile, stat tile, progress bar.
 
-- Controls are 36px high, 44px on touch screens. Table rows are 44px.
-- Detail pages in the staff app are at most 1200px wide. The pipeline and tables use the full width.
-- One primary button per view. The danger style is only for destructive actions.
-- Icons are 16 or 20px and used only where they help someone scan. An icon-only button has an accessible name and a tooltip.
-- Toasts confirm finished actions. Errors stay next to what failed.
+### Shell, layout and behaviour
 
-### Layout and behaviour
-
-- Staff app: 232px left sidebar (drawer below 1024px), page title with one primary action, filters in a toolbar above the content.
-- Public and candidate pages are mobile first and work at 360px. Staff pages are desktop first and stay usable at 768px.
-- Forms: max width 640px, label above field, error under field, keep input after an error, button shows "Saving..." while busy.
-- Tables: sticky header, sortable columns, right-aligned numbers, filters stored in the URL, pagination such as "1-20 of 143".
-- Every data view has loading (skeleton shaped like the content), empty (one sentence and one next action), error (what happened and a retry) and success states.
-- Confirm destructive or irreversible actions and name the record in the dialog.
-- Status is always shown as text; colour is never the only signal.
+- Unified shell for all three roles (Admin, HR, Candidate): 248px left sidebar (drawer below 1024px) with logo block, nav items with icons, and user card at the bottom (initials, name, role, sign out — no promo card).
+- Top bar: page title, search box (candidates list for HR/Admin, jobs list for Candidate), notification bell (real items + count badge hidden at zero), user menu.
+- Public home and login get a slim gradient intro band with "Hire smarter. Grow faster." and four honest rule-based feature points (Smart match, One-click apply, Hiring analytics, Secure uploads).
+- Every view keeps loading, empty, error, and success states, and works at 390px wide (mobile) and 1440px wide (desktop).
+- Confirm destructive or irreversible actions and name the record in the dialog. Status is always shown as text.
 
 ### Words
 
-Sentence case. Buttons start with a verb ("Publish job", "Send offer"). Messages are specific ("Interview moved to 8 Dec 2026, 11:00 IST"). No exclamation marks and no "Oops".
+Sentence case. Buttons start with a verb ("Publish job", "Send offer"). Messages are specific ("Interview moved to 8 Dec 2026, 11:00 IST"). No exclamation marks and no "Oops". Never write "AI".
 
 ### Accessibility
 
-Target WCAG 2.2 AA: everything works by keyboard, 2px accent focus ring, labelled controls, focus managed in dialogs, a non-drag alternative for every drag action, 44px touch targets on mobile.
+Target WCAG 2.2 AA: everything works by keyboard, 2px focus ring, labelled controls, focus managed in dialogs, a non-drag alternative for every drag action, 44px touch targets on mobile. Automated contrast test script checks every text/background pair (`>= 4.5:1`) and borders/focus rings (`>= 3:1`).
 
 ## Git
 

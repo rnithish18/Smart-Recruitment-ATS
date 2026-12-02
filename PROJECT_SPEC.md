@@ -57,6 +57,10 @@ The system supports several companies. Each company's data is isolated.
 | Onboarding tasks | No | Complete own | Own company | Own company |
 | Analytics | No | No | Own company | Own company |
 | Email log and retry | No | No | No | Own company |
+| Smart match & skill gap | No | Own (recommended jobs & match) | No | No |
+| Resume check analysis | No | Own resumes | No | No |
+| Interview practice bank | No | Own | No | No |
+| One-click apply with saved profile | No | Own | No | No |
 
 Account rules:
 - Only candidates can self-register. A registration request can never choose a role or company.
@@ -399,3 +403,14 @@ These fill gaps in the internship brief and can be changed if the mentor prefers
 - Issued offers cannot be withdrawn and do not expire
 - Retry timing, session limits, rate limits, data retention period and seed data size
 - The technology stack and visual design in AGENTS.md
+
+
+## 19. Candidate Assistance & Redesign (Part 4)
+
+All candidate-assistance features are rule-based and run inside our own server without external AI services, external API keys, or sending resume data anywhere. Never call these features "AI" in the UI or documentation.
+
+1. **Smart match:** Jobs include `skills` (required skills array) and optional `min_experience_years`. Score = 80% share of required skills found in candidate skills (case-insensitive) + 20% experience fit. Displays percentage, `"Matches N of M skills"`, and matched/missing skills only to the candidate (`GET /me/recommended-jobs`, `GET /me/jobs/:jobId/match`). Never shown to HR or Admin and never used to rank or filter applicants.
+2. **Skill gap:** Job detail page for signed-in candidates lists missing skills with plain rule-based study suggestions from a static map in `shared/`.
+3. **Resume check:** `POST /me/resumes/:id/analysis` extracts text in memory from the candidate's own PDF or DOCX on the server without storing or logging the text, returning an `"Automated checklist, not a hiring decision"` covering contact details, standard sections (Experience, Education, Skills), length, bullet points, profile skill coverage, and optional job keyword coverage. Rate limited.
+4. **Interview practice:** `/candidate/practice` lets candidates choose a job and review built-in behavioural, role-based, and skill-based practice questions with STAR-method tips. Typed practice notes remain in browser state only.
+5. **One-click apply:** `"Apply with saved profile"` uses the saved profile and most recent resume behind a confirmation dialog naming the job and resume, then submits via existing application validation and duplicate checks.
