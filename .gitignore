@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Environment files (never commit secrets)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.env.txt
+**/*.env.txt
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Uploads and runtime data (private, never commit)
+uploads/
+backend/uploads/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Test artifacts
+coverage/
+playwright-report/
+test-results/
+.playwright/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
