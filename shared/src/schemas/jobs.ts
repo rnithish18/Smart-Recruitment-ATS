@@ -1,0 +1,49 @@
+import { z } from 'zod';
+import { EmploymentTypeSchema, WorkModeSchema } from '../enums.js';
+
+export const createJobSchema = z
+  .object({
+    title: z.string().trim().min(2, 'Enter a job title').max(160),
+    department: z.string().trim().min(2, 'Enter a department').max(100),
+    location: z.string().trim().min(2, 'Enter a location').max(120),
+    workMode: WorkModeSchema,
+    employmentType: EmploymentTypeSchema,
+    description: z.string().trim().min(20, 'Enter at least 20 characters').max(10000),
+    requirements: z.string().trim().min(10, 'Enter at least 10 characters').max(10000),
+    salaryMin: z.coerce.number().int().positive().nullable().optional(),
+    salaryMax: z.coerce.number().int().positive().nullable().optional(),
+    salaryCurrency: z.string().trim().min(3).max(8).nullable().optional(),
+    openingsCount: z.coerce.number().int().min(1).max(500).default(1),
+  })
+  .strict()
+  .refine(
+    (data) => {
+      if (data.salaryMin != null && data.salaryMax != null) {
+        return data.salaryMax >= data.salaryMin;
+      }
+      return true;
+    },
+    {
+      message: 'Maximum salary must be greater than or equal to minimum salary',
+      path: ['salaryMax'],
+    },
+  );
+
+export const updateJobSchema = z
+  .object({
+    title: z.string().trim().min(2).max(160).optional(),
+    department: z.string().trim().min(2).max(100).optional(),
+    location: z.string().trim().min(2).max(120).optional(),
+    workMode: WorkModeSchema.optional(),
+    employmentType: EmploymentTypeSchema.optional(),
+    description: z.string().trim().min(20).max(10000).optional(),
+    requirements: z.string().trim().min(10).max(10000).optional(),
+    salaryMin: z.coerce.number().int().positive().nullable().optional(),
+    salaryMax: z.coerce.number().int().positive().nullable().optional(),
+    salaryCurrency: z.string().trim().min(3).max(8).nullable().optional(),
+    openingsCount: z.coerce.number().int().min(1).max(500).optional(),
+  })
+  .strict();
+
+export type CreateJobInput = z.infer<typeof createJobSchema>;
+export type UpdateJobInput = z.infer<typeof updateJobSchema>;

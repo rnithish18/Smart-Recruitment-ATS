@@ -1,0 +1,166 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { RequestHandler } from 'express';
+import { candidateProfileSchema, submitApplicationSchema } from '@ats/shared';
+import { env } from '../config/env.js';
+import * as candidateService from '../services/candidateService.js';
+import * as pipelineService from '../services/pipelineService.js';
+import { AppError, badRequest, notFound } from '../utils/errors.js';
+import { validateResumeBuffer } from '../utils/fileCheck.js';
+
+export const getProfile: RequestHandler = async (req, res, next) => {
+  try {
+    const profile = await candidateService.getCandidateProfile(req.currentUser!.id);
+    res.json({ profile });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateProfile: RequestHandler = async (req, res, next) => {
+  try {
+    const input = candidateProfileSchema.parse(req.body);
+    const profile = await candidateService.updateCandidateProfile(req.currentUser!.id, input);
+    res.json({ profile });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listResumes: RequestHandler = async (req, res, next) => {
+  try {
+    const resumes = await candidateService.listCandidateResumes(req.currentUser!.id);
+    res.json({ data: resumes });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const uploadResume: RequestHandler = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      throw badRequest('Attach a PDF or DOCX resume file');
+    }
+    const maxBytes = env.MAX_UPLOAD_MB * 1024 * 1024;
+    const check = validateResumeBuffer(
+      req.file.originalname,
+      req.file.mimetype,
+      req.file.buffer,
+      maxBytes,
+    );
+    if (!check.ok) {
+      if (req.file.buffer.length > maxBytes) {
+        throw new AppError(413, 'FILE_TOO_LARGE', check.reason ?? 'File is too large');
+      }
+      throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', check.reason ?? 'Unsupported file type');
+    }
+
+    const resume = await candidateService.saveCandidateResume(req.currentUser!.id, req.file);
+    res.status(201).json({ resume });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadMyResume: RequestHandler = async (req, res, next) => {
+  try {
+    const resume = await candidateService.getCandidateResumeRecord(
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    const fullPath = path.join(candidateService.getUploadsRoot(), resume.storageKey);
+    if (!fs.existsSync(fullPath)) {
+      throw notFound('Resume file not found');
+    }
+
+    res.setHeader('Content-Type', resume.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${resume.originalName.replace(/"/g, '')}"`,
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    fs.createReadStream(fullPath).pipe(res);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteResume: RequestHandler = async (req, res, next) => {
+  try {
+    await candidateService.deleteCandidateResume(req.currentUser!.id, String(req.params.id));
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const startApplication: RequestHandler = async (req, res, next) => {
+  try {
+    await candidateService.recordApplicationStart(
+      req.currentUser!.id,
+      String(req.params.jobId),
+    );
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const submitApplication: RequestHandler = async (req, res, next) => {
+  try {
+    const input = submitApplicationSchema.parse(req.body);
+    const application = await candidateService.submitCandidateApplication(
+      req.currentUser!.id,
+      String(req.params.jobId),
+      input,
+    );
+    res.status(201).json({ application });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listMyApplications: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await candidateService.listCandidateApplications(req.currentUser!.id);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getMyApplication: RequestHandler = async (req, res, next) => {
+  try {
+    const application = await candidateService.getCandidateApplicationDetail(
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.json({ application });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const withdrawMyApplication: RequestHandler = async (req, res, next) => {
+  try {
+    const version = Number(req.body?.version);
+    if (!Number.isInteger(version) || version < 1) {
+      throw badRequest('Current application version is required');
+    }
+    const application = await pipelineService.transitionApplicationStatus({
+      applicationId: String(req.params.id),
+      actorId: req.currentUser!.id,
+      actorRole: 'CANDIDATE',
+      actorCompanyId: null,
+      input: {
+        toStatus: 'WITHDRAWN',
+        version,
+        reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined,
+      },
+    });
+    res.json({ application });
+  } catch (err) {
+    next(err);
+  }
+};

@@ -1,0 +1,39 @@
+import { Router } from 'express';
+import { transitionApplicationSchema } from '@ats/shared';
+import * as pipelineController from '../controllers/pipelineController.js';
+import { requireRole } from '../middleware/auth.js';
+import { validateBody } from '../middleware/validate.js';
+
+export const pipelineRouter = Router();
+
+pipelineRouter.get(
+  '/applications',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.listApplications,
+);
+pipelineRouter.get(
+  '/applications/:id',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.getApplication,
+);
+pipelineRouter.get(
+  '/applications/:id/history',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.getApplicationHistory,
+);
+pipelineRouter.get(
+  '/applications/:id/resume',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.downloadApplicationResume,
+);
+pipelineRouter.post(
+  '/applications/:id/transitions',
+  requireRole('HR', 'ADMIN'),
+  validateBody(transitionApplicationSchema),
+  pipelineController.transitionApplication,
+);
+pipelineRouter.get(
+  '/candidates',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.listCandidates,
+);

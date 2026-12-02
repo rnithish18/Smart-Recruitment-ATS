@@ -1,0 +1,381 @@
+import type { Prisma } from '@prisma/client';
+import {
+  canTransitionStatus,
+  type ApplicationStatus,
+  type RoleCode,
+  type TransitionApplicationInput,
+} from '@ats/shared';
+import { prisma } from '../db/prisma.js';
+import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
+
+export async function transitionApplicationStatus(params: {
+  applicationId: string;
+  actorId: string;
+  actorRole: RoleCode;
+  actorCompanyId: string | null;
+  input: TransitionApplicationInput;
+}) {
+  const { applicationId, actorId, actorRole, actorCompanyId, input } = params;
+
+  return prisma.$transaction(async (tx) => {
+    const app = await tx.application.findUnique({
+      where: { id: applicationId },
+      include: {
+        job: { select: { id: true, title: true, companyId: true, company: { select: { name: true } } } },
+        candidate: { select: { id: true, email: true, fullName: true } },
+      },
+    });
+
+    if (!app) {
+      throw notFound('Application not found');
+    }
+
+    if (actorRole === 'CANDIDATE') {
+      if (app.candidateId !== actorId) {
+        throw notFound('Application not found');
+      }
+    } else if (actorRole === 'HR' || actorRole === 'ADMIN') {
+      if (!actorCompanyId || app.job.companyId !== actorCompanyId) {
+        throw notFound('Application not found');
+      }
+    } else {
+      throw forbidden();
+    }
+
+    const fromStatus = app.status as ApplicationStatus;
+    const toStatus = input.toStatus;
+
+    if (!canTransitionStatus(fromStatus, toStatus, actorRole)) {
+      throw conflict(`Cannot move application from ${fromStatus} to ${toStatus}`);
+    }
+
+    if (app.version !== input.version) {
+      throw conflict('Application was updated by someone else. Reload and try again.');
+    }
+
+    if (toStatus === 'INTERVIEW' || toStatus === 'SELECTED') {
+      // No extra check for INTERVIEW; SELECTED requires completed interview with feedback and 0 scheduled
+      if (toStatus === 'SELECTED') {
+        const scheduledCount = await tx.interview.count({
+          where: { applicationId: app.id, status: 'SCHEDULED' },
+        });
+        if (scheduledCount > 0) {
+          throw conflict('Complete or cancel all scheduled interviews before selecting candidate');
+        }
+        const completedWithFeedback = await tx.interview.count({
+          where: {
+            applicationId: app.id,
+            status: 'COMPLETED',
+            feedback: { some: {} },
+          },
+        });
+        if (completedWithFeedback === 0) {
+          throw conflict('At least one completed interview with feedback is required before selecting');
+        }
+      }
+    }
+
+    if (toStatus === 'REJECTED' && (!input.reason || input.reason.trim().length < 3)) {
+      throw badRequest('Rejection reason is required', {
+        reason: 'Enter a reason for rejecting this application',
+      });
+    }
+
+    const now = new Date();
+    const updatedResult = await tx.application.updateMany({
+      where: { id: app.id, version: input.version },
+      data: {
+        status: toStatus,
+        version: { increment: 1 },
+        statusChangedAt: now,
+      },
+    });
+
+    if (updatedResult.count === 0) {
+      throw conflict('Application was updated concurrently. Reload and try again.');
+    }
+
+    const reasonText =
+      toStatus === 'WITHDRAWN'
+        ? input.reason?.trim() || 'Candidate withdrew application'
+        : input.reason?.trim() || null;
+
+    await tx.applicationStatusHistory.create({
+      data: {
+        applicationId: app.id,
+        fromStatus,
+        toStatus,
+        changedBy: actorId,
+        reason: reasonText,
+        createdAt: now,
+      },
+    });
+
+    if (toStatus === 'REJECTED' || toStatus === 'WITHDRAWN') {
+      const cancelReason =
+        toStatus === 'REJECTED' ? 'Application rejected' : 'Application withdrawn by candidate';
+      await tx.interview.updateMany({
+        where: { applicationId: app.id, status: 'SCHEDULED' },
+        data: { status: 'CANCELLED', cancelReason },
+      });
+      await tx.offer.deleteMany({
+        where: { applicationId: app.id, status: 'DRAFT' },
+      });
+    }
+
+    if (toStatus === 'REJECTED') {
+      await tx.notification.create({
+        data: {
+          companyId: app.job.companyId,
+          recipientUserId: app.candidate.id,
+          eventType: 'APPLICATION_REJECTED',
+          toEmail: app.candidate.email,
+          subject: `Update on your application for ${app.job.title}`,
+          body: `Hello ${app.candidate.fullName},\n\nThank you for applying for ${app.job.title} at ${app.job.company.name}. We will not be moving forward with your application at this time.`,
+          htmlBody: `<p>Hello ${app.candidate.fullName},</p><p>Thank you for applying for <strong>${app.job.title}</strong> at ${app.job.company.name}. We will not be moving forward with your application at this time.</p>`,
+          status: 'PENDING',
+          idempotencyKey: `app-rejected-${app.id}-${app.version + 1}`,
+        },
+      });
+    }
+
+    if (actorRole === 'HR' || actorRole === 'ADMIN') {
+      await tx.activityLog.create({
+        data: {
+          companyId: app.job.companyId,
+          actorId,
+          action: 'APPLICATION_STATUS_CHANGED',
+          entityType: 'application',
+          entityId: app.id,
+          details: { fromStatus, toStatus },
+        },
+      });
+    }
+
+    return tx.application.findUniqueOrThrow({ where: { id: app.id } });
+  });
+}
+
+export async function listStaffApplications(
+  companyId: string | null,
+  query: {
+    jobId?: string;
+    status?: ApplicationStatus;
+    includeClosed?: boolean;
+    q?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    sortBy?: string;
+    sortDir?: 'asc' | 'desc';
+    page?: number;
+    pageSize?: number;
+  },
+) {
+  if (!companyId) throw forbidden();
+  const page = Math.max(1, query.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+
+  const where: Prisma.ApplicationWhereInput = {
+    job: { companyId },
+    ...(query.jobId ? { jobId: query.jobId } : {}),
+    ...(query.status
+      ? { status: query.status }
+      : query.includeClosed
+        ? {}
+        : { status: { notIn: ['HIRED', 'REJECTED', 'WITHDRAWN'] } }),
+    ...(query.q
+      ? {
+          OR: [
+            { candidate: { fullName: { contains: query.q.trim(), mode: 'insensitive' } } },
+            { candidate: { email: { contains: query.q.trim(), mode: 'insensitive' } } },
+            { job: { title: { contains: query.q.trim(), mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+    ...((query.dateFrom || query.dateTo) && {
+      submittedAt: {
+        ...(query.dateFrom ? { gte: new Date(query.dateFrom) } : {}),
+        ...(query.dateTo ? { lte: new Date(query.dateTo) } : {}),
+      },
+    }),
+  };
+
+  const orderBy: Prisma.ApplicationOrderByWithRelationInput =
+    query.sortBy === 'submittedAt'
+      ? { submittedAt: query.sortDir ?? 'desc' }
+      : query.sortBy === 'candidateName'
+        ? { candidate: { fullName: query.sortDir ?? 'asc' } }
+        : { statusChangedAt: query.sortDir ?? 'desc' };
+
+  const [total, rows] = await Promise.all([
+    prisma.application.count({ where }),
+    prisma.application.findMany({
+      where,
+      include: {
+        candidate: { select: { id: true, fullName: true, email: true } },
+        job: { select: { id: true, title: true } },
+        interviews: {
+          where: { status: 'SCHEDULED', startsAt: { gte: new Date() } },
+          orderBy: { startsAt: 'asc' },
+          take: 1,
+          select: { startsAt: true, timeZone: true },
+        },
+      },
+      orderBy,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+
+  return {
+    data: rows.map((a) => ({
+      id: a.id,
+      jobId: a.jobId,
+      jobTitle: a.job.title,
+      candidateId: a.candidateId,
+      candidateName: a.candidate.fullName,
+      candidateEmail: a.candidate.email,
+      status: a.status,
+      version: a.version,
+      submittedAt: a.submittedAt.toISOString(),
+      statusChangedAt: a.statusChangedAt.toISOString(),
+      nextInterviewAt: a.interviews[0]?.startsAt.toISOString() ?? null,
+    })),
+    page,
+    pageSize,
+    total,
+  };
+}
+
+export async function getStaffApplicationDetail(companyId: string | null, applicationId: string) {
+  if (!companyId) throw forbidden();
+  const app = await prisma.application.findFirst({
+    where: { id: applicationId, job: { companyId } },
+    include: {
+      job: { select: { id: true, title: true, department: true, location: true, status: true } },
+      candidate: {
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          candidateProfile: true,
+        },
+      },
+      resume: { select: { id: true, originalName: true, mimeType: true, sizeBytes: true } },
+      history: {
+        include: { actor: { select: { fullName: true, roleCode: true } } },
+        orderBy: { createdAt: 'desc' },
+      },
+      interviews: {
+        include: {
+          participants: { include: { user: { select: { id: true, fullName: true } } } },
+          feedback: { include: { author: { select: { id: true, fullName: true } } } },
+        },
+        orderBy: { startsAt: 'desc' },
+      },
+      offer: true,
+    },
+  });
+
+  if (!app) throw notFound('Application not found');
+
+  const activity = await prisma.activityLog.findMany({
+    where: { companyId, entityType: 'application', entityId: app.id },
+    include: { actor: { select: { fullName: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return { application: app, activity };
+}
+
+export async function getStaffApplicationHistory(companyId: string | null, applicationId: string) {
+  if (!companyId) throw forbidden();
+  const app = await prisma.application.findFirst({
+    where: { id: applicationId, job: { companyId } },
+    select: { id: true },
+  });
+  if (!app) throw notFound('Application not found');
+
+  const history = await prisma.applicationStatusHistory.findMany({
+    where: { applicationId: app.id },
+    include: { actor: { select: { fullName: true, roleCode: true } } },
+    orderBy: { createdAt: 'desc' },
+  });
+  return { data: history };
+}
+
+export async function getStaffApplicationResume(companyId: string | null, applicationId: string) {
+  if (!companyId) throw forbidden();
+  const app = await prisma.application.findFirst({
+    where: { id: applicationId, job: { companyId } },
+    include: { resume: true },
+  });
+  if (!app || !app.resume) throw notFound('Resume not found');
+  return app.resume;
+}
+
+export async function searchCompanyCandidates(
+  companyId: string | null,
+  query: { q?: string; page?: number; pageSize?: number },
+) {
+  if (!companyId) throw forbidden();
+  const page = Math.max(1, query.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+  const term = query.q?.trim();
+
+  const where: Prisma.UserWhereInput = {
+    roleCode: 'CANDIDATE',
+    applications: { some: { job: { companyId } } },
+    ...(term
+      ? {
+          OR: [
+            { fullName: { contains: term, mode: 'insensitive' } },
+            { email: { contains: term, mode: 'insensitive' } },
+            { candidateProfile: { skills: { has: term } } },
+            { candidateProfile: { headline: { contains: term, mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+  };
+
+  const [total, users] = await Promise.all([
+    prisma.user.count({ where }),
+    prisma.user.findMany({
+      where,
+      include: {
+        candidateProfile: true,
+        applications: {
+          where: { job: { companyId } },
+          include: { job: { select: { title: true } } },
+          orderBy: { submittedAt: 'desc' },
+        },
+      },
+      orderBy: { fullName: 'asc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+
+  return {
+    data: users.map((u) => ({
+      id: u.id,
+      fullName: u.fullName,
+      email: u.email,
+      city: u.candidateProfile?.city ?? null,
+      headline: u.candidateProfile?.headline ?? null,
+      yearsExperience: u.candidateProfile?.yearsExperience ?? null,
+      skills: u.candidateProfile?.skills ?? [],
+      applicationsCount: u.applications.length,
+      latestApplication: u.applications[0]
+        ? {
+            id: u.applications[0].id,
+            jobTitle: u.applications[0].job.title,
+            status: u.applications[0].status,
+          }
+        : null,
+    })),
+    page,
+    pageSize,
+    total,
+  };
+}
