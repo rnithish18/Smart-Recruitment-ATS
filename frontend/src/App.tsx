@@ -4,19 +4,30 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RoleCode } from '@ats/shared';
 import { ToastProvider } from './components/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { AdminActivityPage } from './pages/AdminActivityPage';
+import { AdminCompanyPage } from './pages/AdminCompanyPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AdminNotificationsPage } from './pages/AdminNotificationsPage';
+import { AdminUsersPage } from './pages/AdminUsersPage';
 import { CandidateApplicationDetailPage } from './pages/CandidateApplicationDetailPage';
 import { CandidateApplicationsPage } from './pages/CandidateApplicationsPage';
 import { CandidateApplyPage } from './pages/CandidateApplyPage';
 import { CandidateDashboardPage } from './pages/CandidateDashboardPage';
+import { CandidateInterviewsPage } from './pages/CandidateInterviewsPage';
+import { CandidateOfferPage } from './pages/CandidateOfferPage';
+import { CandidateOnboardingPage } from './pages/CandidateOnboardingPage';
 import { CandidateProfilePage } from './pages/CandidateProfilePage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { ForbiddenPage, NotFoundPage } from './pages/ErrorPages';
 import { HrApplicationDetailPage } from './pages/HrApplicationDetailPage';
 import { HrCandidatesPage } from './pages/HrCandidatesPage';
 import { HrDashboardPage } from './pages/HrDashboardPage';
+import { HrInterviewsPage } from './pages/HrInterviewsPage';
 import { HrJobEditorPage } from './pages/HrJobEditorPage';
 import { HrJobsPage } from './pages/HrJobsPage';
+import { HrOfferTemplatesPage } from './pages/HrOfferTemplatesPage';
+import { HrOffersPage } from './pages/HrOffersPage';
+import { HrOnboardingPage } from './pages/HrOnboardingPage';
 import { HrPipelinePage } from './pages/HrPipelinePage';
 import { LoginPage } from './pages/LoginPage';
 import { PublicHomePage } from './pages/PublicHomePage';
@@ -143,6 +154,30 @@ export function App() {
                   </RequireRole>
                 }
               />
+              <Route
+                path="/candidate/interviews"
+                element={
+                  <RequireRole roles={['CANDIDATE']}>
+                    <CandidateInterviewsPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/candidate/offers/:id"
+                element={
+                  <RequireRole roles={['CANDIDATE']}>
+                    <CandidateOfferPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/candidate/onboarding"
+                element={
+                  <RequireRole roles={['CANDIDATE']}>
+                    <CandidateOnboardingPage />
+                  </RequireRole>
+                }
+              />
 
               {/* HR */}
               <Route
@@ -201,6 +236,38 @@ export function App() {
                   </RequireRole>
                 }
               />
+              <Route
+                path="/hr/interviews"
+                element={
+                  <RequireRole roles={['HR', 'ADMIN']}>
+                    <HrInterviewsPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/hr/offers"
+                element={
+                  <RequireRole roles={['HR', 'ADMIN']}>
+                    <HrOffersPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/hr/offer-templates"
+                element={
+                  <RequireRole roles={['HR', 'ADMIN']}>
+                    <HrOfferTemplatesPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/hr/onboarding"
+                element={
+                  <RequireRole roles={['HR', 'ADMIN']}>
+                    <HrOnboardingPage />
+                  </RequireRole>
+                }
+              />
 
               {/* Admin */}
               <Route
@@ -208,6 +275,38 @@ export function App() {
                 element={
                   <RequireRole roles={['ADMIN']}>
                     <AdminDashboardPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/admin/users"
+                element={
+                  <RequireRole roles={['ADMIN']}>
+                    <AdminUsersPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/admin/company"
+                element={
+                  <RequireRole roles={['ADMIN']}>
+                    <AdminCompanyPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/admin/activity"
+                element={
+                  <RequireRole roles={['ADMIN']}>
+                    <AdminActivityPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/admin/notifications"
+                element={
+                  <RequireRole roles={['ADMIN']}>
+                    <AdminNotificationsPage />
                   </RequireRole>
                 }
               />

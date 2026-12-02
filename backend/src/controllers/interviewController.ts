@@ -1,0 +1,127 @@
+import type { RequestHandler } from 'express';
+import {
+  InterviewStatusSchema,
+  cancelInterviewSchema,
+  createInterviewSchema,
+  interviewFeedbackSchema,
+  rescheduleInterviewSchema,
+} from '@ats/shared';
+import * as interviewService from '../services/interviewService.js';
+
+export const listStaff: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await interviewService.listCompanyStaff(req.currentUser!.companyId);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listInterviews: RequestHandler = async (req, res, next) => {
+  try {
+    const statusParsed = InterviewStatusSchema.safeParse(req.query.status);
+    const result = await interviewService.listCompanyInterviews(req.currentUser!.companyId, {
+      status: statusParsed.success ? statusParsed.data : undefined,
+      from: typeof req.query.from === 'string' ? req.query.from : undefined,
+      to: typeof req.query.to === 'string' ? req.query.to : undefined,
+      page: Number(req.query.page ?? 1) || 1,
+      pageSize: Number(req.query.pageSize ?? 50) || 50,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getInterview: RequestHandler = async (req, res, next) => {
+  try {
+    const interview = await interviewService.getCompanyInterview(
+      req.currentUser!.companyId,
+      String(req.params.id),
+    );
+    res.json({ interview });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createInterview: RequestHandler = async (req, res, next) => {
+  try {
+    const input = createInterviewSchema.parse(req.body);
+    const interview = await interviewService.scheduleInterview(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      input,
+    );
+    res.status(201).json({ interview });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateInterview: RequestHandler = async (req, res, next) => {
+  try {
+    const input = rescheduleInterviewSchema.parse(req.body);
+    const interview = await interviewService.rescheduleInterview(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ interview });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const cancelInterview: RequestHandler = async (req, res, next) => {
+  try {
+    const input = cancelInterviewSchema.parse(req.body);
+    const interview = await interviewService.cancelInterview(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+      input.reason,
+    );
+    res.json({ interview });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const completeInterview: RequestHandler = async (req, res, next) => {
+  try {
+    const interview = await interviewService.completeInterview(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.json({ interview });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const submitFeedback: RequestHandler = async (req, res, next) => {
+  try {
+    const input = interviewFeedbackSchema.parse(req.body);
+    const feedback = await interviewService.submitInterviewFeedback(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.status(201).json({ feedback });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listMyInterviews: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await interviewService.listCandidateInterviews(req.currentUser!.id);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};

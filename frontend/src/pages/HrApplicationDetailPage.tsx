@@ -9,6 +9,8 @@ import {
   Dialog,
   EmptyState,
   ErrorState,
+  Input,
+  Select,
   Skeleton,
   StageBadge,
   Tabs,
@@ -54,9 +56,22 @@ interface ApplicationDetailResponse {
       status: string;
       startsAt: string;
       timeZone: string;
-      feedback: Array<{ id: string; rating: number; recommendation: string; notes: string; author: { fullName: string } }>;
+      feedback: Array<{
+        id: string;
+        rating: number;
+        recommendation: string;
+        notes: string;
+        author: { fullName: string };
+      }>;
     }>;
-    offer: { id: string; status: string; salary: number; currency: string } | null;
+    offer: {
+      id: string;
+      status: string;
+      salary: number;
+      currency: string;
+      startDate: string;
+      pdfKey: string | null;
+    } | null;
   };
   activity: Array<{
     id: string;
@@ -64,6 +79,12 @@ interface ApplicationDetailResponse {
     createdAt: string;
     actor: { fullName: string } | null;
   }>;
+}
+
+interface ApprovedTemplate {
+  id: string;
+  name: string;
+  status: string;
 }
 
 const ACTION_LABELS: Partial<Record<ApplicationStatus, string>> = {
@@ -82,11 +103,30 @@ export function HrApplicationDetailPage() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
 
+  // Offer draft form state
+  const [templateId, setTemplateId] = useState('');
+  const [salary, setSalary] = useState('1500000');
+  const [currency, setCurrency] = useState('INR');
+  const [startDate, setStartDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return d.toISOString().slice(0, 10);
+  });
+
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['hr', 'application', id],
     queryFn: () => apiRequest<ApplicationDetailResponse>(`/api/applications/${id}`),
     enabled: Boolean(id),
   });
+
+  const templatesQuery = useQuery({
+    queryKey: ['hr', 'offer-templates'],
+    queryFn: () => apiRequest<{ data: ApprovedTemplate[] }>('/api/offer-templates'),
+  });
+
+  const approvedTemplates = (templatesQuery.data?.data ?? []).filter(
+    (t) => t.status === 'APPROVED',
+  );
 
   const app = data?.application;
 
@@ -114,6 +154,42 @@ export function HrApplicationDetailPage() {
       if (err instanceof ApiClientError && err.status === 409) {
         await queryClient.invalidateQueries({ queryKey: ['hr', 'application', id] });
       }
+    },
+  });
+
+  const createOfferMutation = useMutation({
+    mutationFn: () =>
+      apiRequest(`/api/applications/${id}/offers`, {
+        method: 'POST',
+        body: JSON.stringify({
+          templateId: templateId || approvedTemplates[0]?.id,
+          salary: Number(salary),
+          currency,
+          startDate,
+        }),
+      }),
+    onSuccess: async () => {
+      setActionError(null);
+      showToast('Draft offer created');
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'application', id] });
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'offers'] });
+    },
+    onError: (err) => {
+      setActionError(err instanceof ApiClientError ? err.message : 'Could not create offer.');
+    },
+  });
+
+  const issueOfferMutation = useMutation({
+    mutationFn: (offerId: string) => apiRequest(`/api/offers/${offerId}/issue`, { method: 'POST' }),
+    onSuccess: async () => {
+      setActionError(null);
+      showToast('Offer issued and candidate notified');
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'application', id] });
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'offers'] });
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'pipeline'] });
+    },
+    onError: (err) => {
+      setActionError(err instanceof ApiClientError ? err.message : 'Could not issue offer.');
     },
   });
 
@@ -184,47 +260,60 @@ export function HrApplicationDetailPage() {
                 {
                   value: 'interviews',
                   label: `Interviews (${app.interviews.length})`,
-                  content:
-                    app.interviews.length === 0 ? (
-                      <EmptyState message="No interviews scheduled for this application." />
-                    ) : (
-                      <div className="space-y-3">
-                        {app.interviews.map((iv) => (
-                          <div
-                            key={iv.id}
-                            className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 space-y-2"
+                  content: (
+                    <div className="space-y-4">
+                      {app.status === 'INTERVIEW' && (
+                        <div className="flex justify-end">
+                          <Link
+                            to="/hr/interviews"
+                            className="inline-flex min-h-[36px] items-center rounded-[6px] bg-[var(--color-accent)] px-4 text-[13px] font-medium text-white hover:bg-[var(--color-accent-hover)]"
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <p className="text-[14px] font-medium text-[var(--color-text)]">
-                                {iv.title}
-                              </p>
-                              <Badge tone="neutral">{iv.status}</Badge>
-                            </div>
-                            <p className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
-                              {new Date(iv.startsAt).toLocaleString('en-IN')} ({iv.timeZone}) ·{' '}
-                              {iv.type}
-                            </p>
-                            {iv.feedback.map((fb) => (
-                              <div
-                                key={fb.id}
-                                className="border-t border-[var(--color-border)] pt-2 text-[13px]"
-                              >
-                                <p className="font-medium text-[var(--color-text)]">
-                                  {fb.author.fullName}: {fb.rating}/5 ({fb.recommendation})
+                            Manage interviews
+                          </Link>
+                        </div>
+                      )}
+                      {app.interviews.length === 0 ? (
+                        <EmptyState message="No interviews scheduled for this application." />
+                      ) : (
+                        <div className="space-y-3">
+                          {app.interviews.map((iv) => (
+                            <div
+                              key={iv.id}
+                              className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-[14px] font-medium text-[var(--color-text)]">
+                                  {iv.title}
                                 </p>
-                                <p className="text-[var(--color-text-muted)]">{fb.notes}</p>
+                                <Badge tone="neutral">{iv.status}</Badge>
                               </div>
-                            ))}
-                          </div>
-                        ))}
-                      </div>
-                    ),
+                              <p className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
+                                {new Date(iv.startsAt).toLocaleString('en-IN')} ({iv.timeZone}) ·{' '}
+                                {iv.type}
+                              </p>
+                              {iv.feedback.map((fb) => (
+                                <div
+                                  key={fb.id}
+                                  className="border-t border-[var(--color-border)] pt-2 text-[13px]"
+                                >
+                                  <p className="font-medium text-[var(--color-text)]">
+                                    {fb.author.fullName}: {fb.rating}/5 ({fb.recommendation})
+                                  </p>
+                                  <p className="text-[var(--color-text-muted)]">{fb.notes}</p>
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ),
                 },
                 {
                   value: 'offer',
                   label: 'Offer',
                   content: app.offer ? (
-                    <div className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-2">
+                    <div className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-4">
                       <div className="flex items-center justify-between">
                         <p className="text-[15px] font-semibold text-[var(--color-text)]">
                           Offer ({app.offer.status})
@@ -236,11 +325,78 @@ export function HrApplicationDetailPage() {
                           style: 'currency',
                           currency: app.offer.currency,
                           maximumFractionDigits: 0,
-                        }).format(app.offer.salary)}
+                        }).format(app.offer.salary)}{' '}
+                        · Start {app.offer.startDate.slice(0, 10)}
                       </p>
+                      <div className="flex flex-wrap gap-2">
+                        {app.offer.status === 'DRAFT' && (
+                          <Button
+                            variant="primary"
+                            loading={issueOfferMutation.isPending}
+                            onClick={() => issueOfferMutation.mutate(app.offer!.id)}
+                          >
+                            Issue offer
+                          </Button>
+                        )}
+                        {app.offer.pdfKey && (
+                          <a
+                            href={`/api/offers/${app.offer.id}/pdf`}
+                            className="inline-flex min-h-[36px] items-center rounded-[6px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                          >
+                            Download PDF
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ) : app.status === 'SELECTED' ? (
+                    <div className="max-w-[520px] rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-4">
+                      <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                        Create offer draft
+                      </h2>
+                      {approvedTemplates.length === 0 ? (
+                        <EmptyState message="An approved offer template is required before creating an offer." />
+                      ) : (
+                        <>
+                          <Select
+                            label="Approved template"
+                            value={templateId || approvedTemplates[0]!.id}
+                            onValueChange={setTemplateId}
+                            options={approvedTemplates.map((t) => ({
+                              value: t.id,
+                              label: t.name,
+                            }))}
+                          />
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <Input
+                              label="Annual salary"
+                              type="number"
+                              value={salary}
+                              onChange={(e) => setSalary(e.target.value)}
+                            />
+                            <Input
+                              label="Currency"
+                              value={currency}
+                              onChange={(e) => setCurrency(e.target.value)}
+                            />
+                          </div>
+                          <Input
+                            label="Start date"
+                            type="date"
+                            value={startDate}
+                            onChange={(e) => setStartDate(e.target.value)}
+                          />
+                          <Button
+                            variant="primary"
+                            loading={createOfferMutation.isPending}
+                            onClick={() => createOfferMutation.mutate()}
+                          >
+                            Create draft offer
+                          </Button>
+                        </>
+                      )}
                     </div>
                   ) : (
-                    <EmptyState message="No offer created for this application yet." />
+                    <EmptyState message="Select the candidate after interview feedback to create an offer." />
                   ),
                 },
                 {
