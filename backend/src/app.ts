@@ -10,6 +10,7 @@ import { csrfSynchronisedProtection } from './middleware/csrf.js';
 import { loadSessionUser } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { adminRouter } from './routes/adminRoutes.js';
+import { analyticsRouter } from './routes/analyticsRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
 import { candidateRouter } from './routes/candidateRoutes.js';
 import { dashboardRouter } from './routes/dashboardRoutes.js';
@@ -85,6 +86,7 @@ export function createApp() {
   app.use('/api', interviewRouter);
   app.use('/api', adminRouter);
   app.use('/api', offerRouter);
+  app.use('/api', analyticsRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({

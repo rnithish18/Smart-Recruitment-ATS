@@ -1,0 +1,63 @@
+import 'dotenv/config';
+import fs from 'node:fs';
+import path from 'node:path';
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
+
+async function deleteCandidateData(emailArg: string | undefined) {
+  if (!emailArg) {
+    console.error('Usage: tsx database/delete-candidate.ts <candidate-email>');
+    process.exit(1);
+  }
+  const email = emailArg.trim().toLowerCase();
+  const user = await prisma.user.findUnique({
+    where: { email },
+    include: { resumes: true },
+  });
+  if (!user || user.roleCode !== 'CANDIDATE') {
+    console.error('Candidate account not found.');
+    process.exit(1);
+  }
+
+  const uploadRoot = path.resolve(process.cwd(), process.env.UPLOAD_DIR || './uploads');
+  for (const r of user.resumes) {
+    const filePath = path.join(uploadRoot, r.storageKey);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.resume.updateMany({
+      where: { candidateId: user.id },
+      data: { originalName: 'deleted-resume.pdf', deletedAt: new Date() },
+    });
+    await tx.candidateProfile.deleteMany({ where: { userId: user.id } });
+    await tx.application.updateMany({
+      where: { candidateId: user.id },
+      data: { coverNote: null },
+    });
+    await tx.user.update({
+      where: { id: user.id },
+      data: {
+        email: `deleted-${user.id}@anonymized.invalid`,
+        fullName: 'Deleted Candidate',
+        passwordHash: 'ANONYMIZED',
+        isActive: false,
+      },
+    });
+    await tx.$executeRaw`DELETE FROM sessions WHERE sess::jsonb ->> 'userId' = ${user.id}`;
+  });
+
+  console.warn(`Candidate data anonymized and files deleted for ${user.id}`);
+}
+
+deleteCandidateData(process.argv[2])
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

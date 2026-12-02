@@ -1,0 +1,90 @@
+---
+marp: true
+theme: default
+paginate: true
+---
+
+# Smart Recruitment and Applicant Tracking System
+Multi-Company Hiring Lifecycle Platform
+
+- Roles: **Visitor**, **Candidate**, **HR**, **Admin**
+- Stack: React 19, TypeScript, Express, Prisma, PostgreSQL 17
+
+---
+
+# Problem & Solution
+
+- **Problem:** Job posts, resumes, interviews, and offers are scattered across spreadsheets and emails, causing missed follow-ups and weak visibility.
+- **Solution:** One unified ATS covering job publication, candidate applications, controlled stage transitions, scheduling, offer PDFs, onboarding, and analytics.
+
+---
+
+# Architecture & Stack
+
+- **Frontend:** React, TypeScript, Vite, TanStack Query, React Hook Form, Zod, Tailwind CSS, Radix UI, dnd-kit, Recharts, IBM Plex Sans.
+- **Backend:** Node.js, Express, TypeScript (strict), Prisma ORM, PostgreSQL 17, `argon2`, `connect-pg-simple`, `csrf-sync`, `helmet`, PDFKit, Nodemailer.
+- **Shared:** `shared/` workspace holds Zod `.strict()` schemas and canonical status transition rules.
+
+---
+
+# Data Model & Integrity
+
+- 18 PostgreSQL tables with UUID primary keys, foreign keys, and SQL check constraints.
+- Append-only `application_status_history` synced with `applications.status` and optimistic locking (`version`).
+- `npm run check:integrity` verifies status-history sync, offer-status alignment, and timestamp order.
+
+---
+
+# Role-Based Security
+
+- Server-enforced permissions (`requireRole` + service-level `companyId`/`candidateId` checks).
+- Cross-company or cross-candidate record access returns `404` to prevent enumeration.
+- `argon2id` passwords, 8h idle / 24h absolute session timeouts, session rotation at sign-in, and session revocation on deactivation or role change.
+
+---
+
+# Resume Validation & Private Storage
+
+- Uploaded resumes (`<= 5 MB`) stored outside web root with UUID keys.
+- Verified by extension, MIME type, and file content (`%PDF-` for PDF; ZIP `PK` + `word/document.xml` for DOCX).
+- Served via authorized endpoints with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
+
+---
+
+# Recruitment Pipeline & Interviews
+
+- Controlled transitions: `APPLIED -> SCREENING -> INTERVIEW -> SELECTED -> OFFERED -> HIRED`.
+- Board (`dnd-kit` + keyboard `Move to...` menu) and sortable table views.
+- Interviews enforce future start, `ends_at > starts_at`, participant/candidate overlap detection, and completed feedback before `SELECTED`.
+
+---
+
+# Offers, PDFs & Onboarding
+
+- Templates support a strict 7-placeholder allowlist; Admin approval required.
+- Issuing freezes `letter_snapshot`, renders a PDF with embedded **IBM Plex Sans** (verified `₹` glyph), moves application to `OFFERED`, and notifies the candidate.
+- Acceptance moves application to `HIRED` and creates candidate & HR onboarding tasks.
+
+---
+
+# Transactional Outbox & Notifications
+
+- Events write rows to `notifications` inside the business transaction.
+- Worker claims rows using `FOR UPDATE SKIP LOCKED` and retries at 1, 5, and 15 minutes before marking `FAILED`.
+- Supports `smtp` (Mailpit) and clearly labelled `simulated` mode (`"Simulated, not sent"`), with Admin retry.
+
+---
+
+# Hiring Analytics
+
+- Filters: job, date range in company time zone (`Asia/Kolkata`), and status (volume only).
+- Explicit numerators/denominators, `"Not enough data"` on zero denominator, and exclusion of inconsistent dates.
+- Recharts funnel & weekly volume charts with table alternatives.
+
+---
+
+# Testing & Quality Verification
+
+- **Unit & API Integration:** 30 passing tests across `shared`, `backend`, and `frontend` (including 7-actor table-driven permission matrix and PDF `₹` extraction).
+- **E2E & Accessibility:** Playwright suites across 1440px and 390px viewports with `axe-core` WCAG 2.2 AA verification.
+- **Fresh Clone:** Verified setup from scratch following `README.md`.

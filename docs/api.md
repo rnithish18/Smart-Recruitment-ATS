@@ -1,50 +1,53 @@
 # API Contract
 
-Base path: `/api`
-Format: `application/json` (except `multipart/form-data` for resume upload and `application/pdf` / binary for file downloads).
+Base path: `/api`, JSON (`multipart/form-data` for resume upload; binary/PDF for file downloads).
 Auth: Cookie session (`httpOnly`, `SameSite=Lax`).
-CSRF: Synchronizer token via `GET /api/auth/csrf`, sent in `x-csrf-token` header on all non-GET/HEAD/OPTIONS requests.
+CSRF: Fetch token via `GET /api/auth/csrf`, send in `x-csrf-token` header on all state-changing requests.
 
 ## Standard Envelopes
-- **Error:**
-  ```json
-  {
-    "error": {
-      "code": "VALIDATION_ERROR",
-      "message": "Invalid input",
-      "fields": { "email": "Enter a valid email address" }
-    }
-  }
-  ```
-- **Paginated List:**
-  ```json
-  {
-    "data": [],
-    "page": 1,
-    "pageSize": 20,
-    "total": 0
-  }
-  ```
+- **Error:** `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "fields": {} } }`
+- **Paginated List:** `{ "data": [], "page": 1, "pageSize": 20, "total": 0 }`
 
 ## Endpoints
 
 ### Health & Auth
-- `GET /api/health` -> `{ "status": "ok", "database": "connected" }`
-- `GET /api/auth/csrf` -> `{ "csrfToken": "..." }`
-- `GET /api/auth/me` -> `{ "user": { "id", "email", "fullName", "role", "companyId", "mustChangePassword" } }` (or `401`)
-- `POST /api/auth/register` -> `{ "email", "password", "fullName" }` -> `201` `{ "user": ... }` (always `CANDIDATE`, `companyId: null`)
-- `POST /api/auth/login` -> `{ "email", "password" }` -> `200` `{ "user": ... }`
+- `GET /api/health` -> `200` `{ "status": "ok", "database": "connected" }`
+- `GET /api/auth/csrf` -> `200` `{ "csrfToken": "..." }`
+- `GET /api/auth/me` -> `200` `{ "user": AuthUser }` | `401`
+- `POST /api/auth/register` -> `{ "email", "password", "fullName" }` -> `201` `{ "user": AuthUser }`
+- `POST /api/auth/login` -> `{ "email", "password" }` -> `200` `{ "user": AuthUser }`
 - `POST /api/auth/logout` -> `204`
-- `POST /api/auth/change-password` -> `{ "currentPassword", "newPassword" }` -> `200` `{ "user": ... }`
+- `POST /api/auth/change-password` -> `{ "currentPassword", "newPassword" }` -> `200` `{ "user": AuthUser }`
 
-### Dashboards (Week 1)
-- `GET /api/me/overview` (`CANDIDATE`) -> `{ "profileComplete": boolean, "missingProfileFields": string[], "applicationsCount": number, "applicationsByStatus": Record<string, number>, "upcomingInterviews": [], "pendingOffers": [], "pendingOnboardingTasks": number }`
-- `GET /api/dashboard/hr` (`HR`, `ADMIN`) -> `{ "newApplications": [], "staleApplications": [], "upcomingInterviews": [], "missingFeedback": [], "pendingOffers": [] }`
-- `GET /api/admin/overview` (`ADMIN`) -> `{ "usersByRole": Record<string, number>, "openJobsCount": number, "recentActivity": [], "failedEmailsCount": number, "pendingTemplatesCount": number }`
+### Public Jobs
+- `GET /api/public/jobs?q=&location=&workMode=&employmentType=&page=&pageSize=` -> Paginated published jobs
+- `GET /api/public/jobs/:slug` -> `{ "job": PublicJobDetail }`
 
-### Week 2–4 Endpoints (Planned)
-- Public: `GET /api/public/jobs`, `GET /api/public/jobs/:slug`
-- Candidate: `/api/me/profile`, `/api/me/resumes`, `/api/me/jobs/:jobId/application-start`, `/api/me/jobs/:jobId/applications`, `/api/me/applications`, `/api/me/applications/:id/withdraw`, `/api/me/interviews`, `/api/me/offers`, `/api/me/offers/:id/accept`, `/api/me/offers/:id/decline`, `/api/me/onboarding`
-- Staff Jobs & Pipeline: `/api/jobs`, `/api/applications`, `/api/candidates`, `/api/staff`
-- Staff Interviews, Offers, Onboarding, Analytics: `/api/interviews`, `/api/offer-templates`, `/api/offers`, `/api/onboarding`, `/api/analytics/*`
-- Admin: `/api/admin/users`, `/api/admin/company`, `/api/admin/activity`, `/api/admin/notifications`
+### Candidate (`/api/me/*`)
+- `GET /api/me/overview` -> Dashboard summary
+- `GET, PUT /api/me/profile` -> Candidate profile
+- `GET, POST /api/me/resumes`, `GET /api/me/resumes/:id/file`, `DELETE /api/me/resumes/:id`
+- `POST /api/me/jobs/:jobId/application-start`, `POST /api/me/jobs/:jobId/applications`
+- `GET /api/me/applications`, `GET /api/me/applications/:id`, `POST /api/me/applications/:id/withdraw`
+- `GET /api/me/interviews` (without feedback)
+- `GET /api/me/offers`, `GET /api/me/offers/:id`, `GET /api/me/offers/:id/pdf`, `POST /api/me/offers/:id/accept`, `POST /api/me/offers/:id/decline`
+- `GET /api/me/onboarding`, `POST /api/me/onboarding/:taskId/complete`
+
+### Staff: Jobs, Pipeline, Interviews, Offers, Onboarding, Analytics (`HR`, `ADMIN`)
+- `GET, POST /api/jobs`, `GET, PATCH /api/jobs/:id`, `POST /api/jobs/:id/publish|close|archive`
+- `GET /api/applications`, `GET /api/applications/:id`, `GET /api/applications/:id/history`, `GET /api/applications/:id/resume`, `POST /api/applications/:id/transitions`
+- `GET /api/candidates?q=&page=&pageSize=`
+- `GET /api/staff`
+- `GET, POST /api/interviews`, `GET, PATCH /api/interviews/:id`, `POST /api/interviews/:id/cancel|complete|feedback`
+- `GET, POST /api/offer-templates`, `PATCH /api/offer-templates/:id`, `POST /api/offer-templates/:id/approve` (`ADMIN` only)
+- `GET /api/offers`, `POST /api/applications/:id/offers`, `GET, PATCH /api/offers/:id`, `POST /api/offers/:id/issue`, `GET /api/offers/:id/pdf`
+- `GET /api/onboarding`, `GET, POST /api/applications/:id/onboarding-tasks`, `PATCH /api/onboarding-tasks/:id`
+- `GET /api/dashboard/hr`
+- `GET /api/analytics/summary|volume|funnel|time-to-hire|offers`
+
+### Admin (`ADMIN`)
+- `GET /api/admin/overview`
+- `GET, POST /api/admin/users`, `PATCH /api/admin/users/:id`
+- `GET, PATCH /api/admin/company`
+- `GET /api/admin/activity`
+- `GET /api/admin/notifications`, `POST /api/admin/notifications/:id/retry`

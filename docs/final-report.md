@@ -1,0 +1,32 @@
+# Final Technical Report: Smart Recruitment and ATS
+
+## Overview
+This project delivers an end-to-end multi-company recruitment and applicant tracking system across four vertical-slice iterations:
+1. **Week 1:** PostgreSQL schema and migrations, seed data, authentication (`argon2id`, PostgreSQL session store, CSRF synchronizer tokens), design tokens, reusable UI library (`/styleguide`), and role-specific dashboards.
+2. **Week 2:** Job lifecycle management, public job search, candidate profiles, signature-verified resume uploads, application submission, candidate search, and Kanban/table pipeline with optimistic locking.
+3. **Week 3:** Conflict-checked interview scheduling (`date-fns` week/month/list views), participant feedback, transactional email outbox worker (`FOR UPDATE SKIP LOCKED`, 1m/5m/15m backoff), offer templates with strict placeholder allowlist, embedded IBM Plex Sans PDF generation (`₹` verified), onboarding checklists, and Admin governance.
+4. **Week 4:** Time-zone-aware hiring analytics with explicit numerators/denominators and impossible-date exclusion, table-driven permission matrix tests across 7 actors, accessibility checks (`axe-core`), and documentation.
+
+## Key Design Decisions
+- **Server-side authorization and 404 scoping:** Every service query scopes by `companyId` or `candidateId` and returns `404` on cross-tenant or cross-candidate IDs so record existence is never leaked.
+- **Single transition service with optimistic locking:** All stage changes flow through `transitionApplicationStatus`, enforcing the state machine, history append, interview/draft-offer cleanup, and version-conflict detection (`409`).
+- **Transactional outbox pattern:** Notifications are queued in the same database transaction as business mutations, preventing lost emails when SMTP is slow or unavailable, and supporting `simulated` mode locally.
+- **Embedded IBM Plex Sans `.woff` fonts for PDFs:** Ensures `₹` renders reliably in offer letter PDFs without relying on PDFKit's built-in Latin-only fonts.
+
+## Security Controls
+- `argon2id` password hashing (min 10 chars), generic sign-in errors, rate limiting on login/registration/uploads.
+- PostgreSQL `connect-pg-simple` sessions with 8h idle / 24h absolute limits, rotated on sign-in, and revoked on user deactivation or role change.
+- `csrf-sync` synchronizer tokens on all mutating `/api` requests and `helmet` CSP headers.
+- Private file storage outside web root (`UPLOAD_DIR`) with extension, MIME, size, and magic-byte/DOCX structure checks, served only with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
+
+## Known Gaps & Limitations
+- No virus/malware scanning on uploaded resumes (mitigated by size limits, magic-byte/DOCX verification, and attachment-only download headers).
+- No multi-factor authentication or email-based password reset (staff password resets are managed via Admin user creation + forced password change).
+- Issued offer letters do not expire automatically and cannot be withdrawn once issued.
+- Local development uses PostgreSQL 17 with `MAIL_MODE=simulated` rather than Docker Mailpit; switching to SMTP requires environment variable configuration only.
+
+## Future Improvements
+- Integrate ClamAV or cloud object storage scanning on uploaded resumes.
+- Add S3/R2 storage adapter behind the existing file storage abstraction for multi-instance horizontal scaling.
+- Add full-text indexing (PostgreSQL `tsvector` or external parser) for searching inside PDF/DOCX resume text.
+- Add automated offer expiry dates and email-based self-service password reset tokens.

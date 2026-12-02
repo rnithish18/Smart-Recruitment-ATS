@@ -20,6 +20,7 @@ import { CandidateProfilePage } from './pages/CandidateProfilePage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { ForbiddenPage, NotFoundPage } from './pages/ErrorPages';
 import { HrApplicationDetailPage } from './pages/HrApplicationDetailPage';
+import { HrAnalyticsPage } from './pages/HrAnalyticsPage';
 import { HrCandidatesPage } from './pages/HrCandidatesPage';
 import { HrDashboardPage } from './pages/HrDashboardPage';
 import { HrInterviewsPage } from './pages/HrInterviewsPage';
@@ -265,6 +266,14 @@ export function App() {
                 element={
                   <RequireRole roles={['HR', 'ADMIN']}>
                     <HrOnboardingPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/hr/analytics"
+                element={
+                  <RequireRole roles={['HR', 'ADMIN']}>
+                    <HrAnalyticsPage />
                   </RequireRole>
                 }
               />

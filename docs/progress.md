@@ -1,26 +1,26 @@
 # Autonomous Build Progress
 
-Last updated: 2026-12-02 10:15 IST
+Last updated: 2026-12-02 14:22 IST
 
 ## Current Status
-- **Weeks 1 & 2:** Merged to `main` and pushed to `origin`.
-- **Week 3:** Completed and verified. Merging `week-3` to `main`, pushing to `origin`, then starting Week 4.
+- **Weeks 1–3:** Merged to `main` and pushed to `origin`.
+- **Week 4:** Implemented Analytics, Security & Design review, Permission Matrix tests, Full E2E + axe checks, Final docs, and Presentation. Ready for fresh clone test and merge to `main`.
 
-## Completed (Week 3)
-- Planned Week 3 in `docs/plans/week-3.md`.
-- Added Week 3 shared Zod schemas and strict offer template placeholder validation (`shared/src/schemas/week3.ts`).
-- Fetched `@ibm/plex-sans` with `--ignore-scripts` and committed `IBMPlexSans-Regular.woff`, `IBMPlexSans-SemiBold.woff`, and `LICENSE.txt` into `backend/assets/fonts/`. Built `pdfService.ts` and verified `₹` (`U+20B9`) embedding via `backend/tests/pdf.test.ts`.
-- Implemented Interviews & Feedback backend and UI: overlap validation (participants + candidate), future-start / end-after-start, completion after start time, assigned-only feedback, reschedule tracking, candidate view without feedback, and custom `date-fns` Week/Month/List views (`/hr/interviews`, `/candidate/interviews`).
-- Implemented Email Outbox Worker (`FOR UPDATE SKIP LOCKED`, 1m / 5m / 15m retry delays, `SIMULATED` / `SENT` / `FAILED` statuses) and Admin governance API & UI (`/admin/users`, `/admin/company`, `/admin/activity`, `/admin/notifications` with `"Simulated, not sent"` labels and retry button).
-- Implemented Offer Templates, Offer Lifecycle (`DRAFT -> ISSUED -> ACCEPTED/DECLINED`), private PDF storage/download, and Onboarding checklists (`/hr/offer-templates`, `/hr/offers`, `/hr/onboarding`, `/candidate/offers/:id`, `/candidate/onboarding`).
-- Passed unit, API integration (`backend/tests/week3.test.ts`), and Playwright E2E (`tests/e2e/week3.spec.ts`) tests with screenshots in `docs/screenshots/`.
+## Completed (Week 4)
+- Planned Week 4 in `docs/plans/week-4.md`.
+- Implemented Hiring Analytics backend (`backend/src/services/analyticsService.ts`, `analyticsController.ts`, `analyticsRoutes.ts`) and UI (`frontend/src/pages/HrAnalyticsPage.tsx`) with company time-zone filtering, explicit numerators/denominators, `"Not enough data"` zero-denominator handling, impossible-date exclusions, Recharts horizontal funnel + weekly bar charts, and table alternative toggle.
+- Added `backend/tests/analytics.test.ts` and `backend/tests/permissions.test.ts` (7-actor, 2-company table-driven permission matrix).
+- Upgraded `multer` to `2.0.1`, ran `npm audit fix`, documented remaining major-version advisories in `docs/security.md`.
+- Added candidate anonymization/deletion script (`database/delete-candidate.ts`) and documented privacy/retention in `docs/privacy.md`.
+- Wrote `docs/analytics-definitions.md`, `docs/deployment.md`, `docs/test-report.md`, `docs/final-report.md`, `docs/presentation.md` (Marp), and updated `docs/api.md`.
+- Passed full Playwright E2E + `@axe-core/playwright` WCAG 2.2 AA suite (`tests/e2e/full-lifecycle.spec.ts` + `week1..3.spec.ts`), fixed optional job salary coercion (`shared/src/schemas/jobs.ts`) and balanced seed stage rotation (`database/seed/seed.ts`).
 
-## Commands Run & Results (Week 3)
-- `npm run lint` -> 0 errors.
+## Commands Run & Results (Week 4)
+- `npm run lint` -> 0 errors (3 fast-refresh warnings).
 - `npm run typecheck` -> Passed across `shared`, `backend`, `frontend`.
-- `npm run build` -> Passed across `shared`, `backend`, `frontend`.
-- `npm test` -> `shared` (10/10), `backend` (15/15), `frontend` (1/1) passed.
-- `npx playwright test tests/e2e/week3.spec.ts` -> 1 passed (22.4s), 0 console errors.
+- `npm test` -> `shared` (10/10), `backend` (19/19), `frontend` (1/1) passed (30 total).
+- `npm run check:integrity` -> `Data integrity check passed: 0 issues found.`
+- `npm run test:e2e` -> 4/4 specs passed (45.9s lifecycle + 8.8s + 9.0s + 9.2s), 0 console errors, 0 critical/serious axe violations.
 
 ## Next
-- **Week 4:** Analytics (job/date/status filters, denominators/numerators, impossible-date exclusions, table alternatives, Recharts charts), security & design review, full E2E suite (including axe accessibility & mobile width), all final documentation (`docs/analytics-definitions.md`, `docs/security.md`, `docs/privacy.md`, `docs/deployment.md`, `docs/test-report.md`, `docs/final-report.md`, `docs/presentation.md`), fresh clone test, and final Section 16 verification.
+- Commit `week-4`, merge to `main`, push to `origin`, clone `main` into a temporary folder and follow `README.md` end-to-end.
