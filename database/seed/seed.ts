@@ -35,30 +35,54 @@ function daysFromNow(days: number, hour = 10): Date {
   return d;
 }
 
-function buildSamplePdfBuffer(candidateName: string, headline: string): Buffer {
-  const safeText = `${candidateName} - ${headline} (Sample Seed Resume)`.replace(/[()\\]/g, '');
-  const stream = `BT /F1 12 Tf 72 720 Td (${safeText}) Tj ET`;
-  const pdf = [
-    '%PDF-1.4',
-    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
-    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
-    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj',
-    `4 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj`,
-    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
+function buildSamplePdfBuffer(
+  candidateName: string,
+  email: string,
+  phone: string,
+  headline: string,
+  skills: string[],
+): Buffer {
+  const clean = (val: string) => val.replace(/[()\\]/g, '');
+  const lines = [
+    `${clean(candidateName)} - ${clean(headline)}`,
+    `Email: ${clean(email)} | Phone: ${clean(phone)}`,
+    'EXPERIENCE',
+    `- Delivered production systems and collaborated with cross-functional teams`,
+    'EDUCATION',
+    '- Bachelor of Engineering in Computer Science',
+    'SKILLS',
+    `- ${clean(skills.join(', '))}`,
+  ];
+  const ops = lines
+    .map((line, idx) => `BT /F1 11 Tf 56 ${740 - idx * 20} Td (${line}) Tj ET`)
+    .join('\n');
+  const stream = ops;
+  const obj1 = '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj';
+  const obj2 = '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj';
+  const obj3 =
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj';
+  const obj4 = `4 0 obj << /Length ${Buffer.byteLength(stream, 'utf8')} >> stream\n${stream}\nendstream endobj`;
+  const obj5 = '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj';
+  const header = '%PDF-1.4\n';
+  const objs = [obj1, obj2, obj3, obj4, obj5];
+  let body = header;
+  const offsets: number[] = [];
+  for (const obj of objs) {
+    offsets.push(Buffer.byteLength(body, 'utf8'));
+    body += `${obj}\n`;
+  }
+  const xrefStart = Buffer.byteLength(body, 'utf8');
+  const xrefLines = [
     'xref',
-    '0 6',
+    `0 ${objs.length + 1}`,
     '0000000000 65535 f ',
-    '0000000009 00000 n ',
-    '0000000058 00000 n ',
-    '0000000115 00000 n ',
-    '0000000241 00000 n ',
-    '0000000340 00000 n ',
-    'trailer << /Size 6 /Root 1 0 R >>',
+    ...offsets.map((off) => `${String(off).padStart(10, '0')} 00000 n `),
+    `trailer << /Size ${objs.length + 1} /Root 1 0 R >>`,
     'startxref',
-    '410',
+    String(xrefStart),
     '%%EOF',
-  ].join('\n');
-  return Buffer.from(pdf, 'utf8');
+  ];
+  return Buffer.from(body + xrefLines.join('\n'), 'utf8');
 }
 
 const CANDIDATES = [
@@ -258,6 +282,7 @@ async function main() {
   for (let i = 0; i < CANDIDATES.length; i++) {
     const c = CANDIDATES[i]!;
     const email = `candidate${i + 1}@example.com`;
+    const phone = `+91-9800000${String(i + 10).padStart(3, '0')}`;
     const user = await prisma.user.create({
       data: {
         email,
@@ -267,7 +292,7 @@ async function main() {
         companyId: null,
         candidateProfile: {
           create: {
-            phone: `+91-9800000${String(i + 10).padStart(3, '0')}`,
+            phone,
             city: c.city,
             headline: c.headline,
             yearsExperience: c.years,
@@ -277,7 +302,7 @@ async function main() {
       },
     });
 
-    const pdfBuf = buildSamplePdfBuffer(c.name, c.headline);
+    const pdfBuf = buildSamplePdfBuffer(c.name, email, phone, c.headline, c.skills);
     const storageKey = `resumes/seed-${user.id}.pdf`;
     fs.writeFileSync(path.join(uploadDir, storageKey), pdfBuf);
     const sha256 = crypto.createHash('sha256').update(pdfBuf).digest('hex');
@@ -298,16 +323,16 @@ async function main() {
 
   // 10 Jobs across all statuses
   const jobSpecs = [
-    { companyId: tidewell.id, createdBy: twHr1.id, slug: 'senior-backend-engineer-tidewell', title: 'Senior Backend Engineer', department: 'Engineering', location: 'Bengaluru', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, salaryMin: 1800000, salaryMax: 2400000, openingsCount: 2, status: JobStatus.PUBLISHED, publishedAt: daysAgo(60) },
-    { companyId: tidewell.id, createdBy: twHr1.id, slug: 'frontend-engineer-react-tidewell', title: 'Frontend Engineer (React)', department: 'Engineering', location: 'Bengaluru', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, salaryMin: 1200000, salaryMax: 1600000, openingsCount: 2, status: JobStatus.PUBLISHED, publishedAt: daysAgo(45) },
-    { companyId: tidewell.id, createdBy: twHr2.id, slug: 'qa-automation-engineer-tidewell', title: 'QA Automation Engineer', department: 'Quality', location: 'Hyderabad', workMode: WorkMode.REMOTE, employmentType: EmploymentType.FULL_TIME, salaryMin: 1000000, salaryMax: 1400000, openingsCount: 1, status: JobStatus.PUBLISHED, publishedAt: daysAgo(30) },
-    { companyId: tidewell.id, createdBy: twHr2.id, slug: 'product-designer-tidewell', title: 'Product Designer', department: 'Design', location: 'Bengaluru', workMode: WorkMode.ONSITE, employmentType: EmploymentType.FULL_TIME, salaryMin: 1400000, salaryMax: 1900000, openingsCount: 1, status: JobStatus.CLOSED, publishedAt: daysAgo(85), closedAt: daysAgo(10) },
-    { companyId: tidewell.id, createdBy: twHr1.id, slug: 'security-engineer-intern-tidewell', title: 'Security Engineering Intern', department: 'Security', location: 'Bengaluru', workMode: WorkMode.HYBRID, employmentType: EmploymentType.INTERNSHIP, salaryMin: 300000, salaryMax: 420000, openingsCount: 1, status: JobStatus.DRAFT },
-    { companyId: tidewell.id, createdBy: twHr1.id, slug: 'data-analyst-archived-tidewell', title: 'Junior Data Analyst', department: 'Analytics', location: 'Chennai', workMode: WorkMode.REMOTE, employmentType: EmploymentType.FULL_TIME, salaryMin: 700000, salaryMax: 900000, openingsCount: 1, status: JobStatus.ARCHIVED, publishedAt: daysAgo(90), closedAt: daysAgo(30), archivedAt: daysAgo(20) },
-    { companyId: marigold.id, createdBy: mfHr1.id, slug: 'operations-coordinator-marigold', title: 'Operations Coordinator', department: 'Operations', location: 'Mumbai', workMode: WorkMode.ONSITE, employmentType: EmploymentType.FULL_TIME, salaryMin: 600000, salaryMax: 850000, openingsCount: 3, status: JobStatus.PUBLISHED, publishedAt: daysAgo(55) },
-    { companyId: marigold.id, createdBy: mfHr1.id, slug: 'supply-chain-analyst-marigold', title: 'Supply Chain Analyst', department: 'Analytics', location: 'Chennai', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, salaryMin: 900000, salaryMax: 1200000, openingsCount: 1, status: JobStatus.PUBLISHED, publishedAt: daysAgo(40) },
-    { companyId: marigold.id, createdBy: mfHr2.id, slug: 'fleet-dispatch-lead-marigold', title: 'Fleet Dispatch Lead', department: 'Operations', location: 'Delhi', workMode: WorkMode.ONSITE, employmentType: EmploymentType.CONTRACT, salaryMin: 800000, salaryMax: 1000000, openingsCount: 1, status: JobStatus.CLOSED, publishedAt: daysAgo(75), closedAt: daysAgo(15) },
-    { companyId: marigold.id, createdBy: mfHr2.id, slug: 'warehouse-supervisor-marigold', title: 'Warehouse Supervisor', department: 'Logistics', location: 'Pune', workMode: WorkMode.ONSITE, employmentType: EmploymentType.FULL_TIME, salaryMin: 550000, salaryMax: 750000, openingsCount: 2, status: JobStatus.DRAFT },
+    { companyId: tidewell.id, createdBy: twHr1.id, slug: 'senior-backend-engineer-tidewell', title: 'Senior Backend Engineer', department: 'Engineering', location: 'Bengaluru', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, skills: ['Node.js', 'TypeScript', 'PostgreSQL', 'REST APIs', 'Docker'], minExperienceYears: 4, salaryMin: 1800000, salaryMax: 2400000, openingsCount: 2, status: JobStatus.PUBLISHED, publishedAt: daysAgo(60) },
+    { companyId: tidewell.id, createdBy: twHr1.id, slug: 'frontend-engineer-react-tidewell', title: 'Frontend Engineer (React)', department: 'Engineering', location: 'Bengaluru', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, skills: ['React', 'TypeScript', 'CSS', 'Accessibility', 'Tailwind CSS'], minExperienceYears: 2, salaryMin: 1200000, salaryMax: 1600000, openingsCount: 2, status: JobStatus.PUBLISHED, publishedAt: daysAgo(45) },
+    { companyId: tidewell.id, createdBy: twHr2.id, slug: 'qa-automation-engineer-tidewell', title: 'QA Automation Engineer', department: 'Quality', location: 'Hyderabad', workMode: WorkMode.REMOTE, employmentType: EmploymentType.FULL_TIME, skills: ['Playwright', 'TypeScript', 'API Testing', 'CI/CD', 'SQL'], minExperienceYears: 3, salaryMin: 1000000, salaryMax: 1400000, openingsCount: 1, status: JobStatus.PUBLISHED, publishedAt: daysAgo(30) },
+    { companyId: tidewell.id, createdBy: twHr2.id, slug: 'product-designer-tidewell', title: 'Product Designer', department: 'Design', location: 'Bengaluru', workMode: WorkMode.ONSITE, employmentType: EmploymentType.FULL_TIME, skills: ['Figma', 'Design Systems', 'User Research', 'WCAG'], minExperienceYears: 3, salaryMin: 1400000, salaryMax: 1900000, openingsCount: 1, status: JobStatus.CLOSED, publishedAt: daysAgo(85), closedAt: daysAgo(10) },
+    { companyId: tidewell.id, createdBy: twHr1.id, slug: 'security-engineer-intern-tidewell', title: 'Security Engineering Intern', department: 'Security', location: 'Bengaluru', workMode: WorkMode.HYBRID, employmentType: EmploymentType.INTERNSHIP, skills: ['AppSec', 'OWASP', 'Node.js', 'Git'], minExperienceYears: 0, salaryMin: 300000, salaryMax: 420000, openingsCount: 1, status: JobStatus.DRAFT },
+    { companyId: tidewell.id, createdBy: twHr1.id, slug: 'data-analyst-archived-tidewell', title: 'Junior Data Analyst', department: 'Analytics', location: 'Chennai', workMode: WorkMode.REMOTE, employmentType: EmploymentType.FULL_TIME, skills: ['SQL', 'Python', 'Statistics', 'Reporting'], minExperienceYears: 1, salaryMin: 700000, salaryMax: 900000, openingsCount: 1, status: JobStatus.ARCHIVED, publishedAt: daysAgo(90), closedAt: daysAgo(30), archivedAt: daysAgo(20) },
+    { companyId: marigold.id, createdBy: mfHr1.id, slug: 'operations-coordinator-marigold', title: 'Operations Coordinator', department: 'Operations', location: 'Mumbai', workMode: WorkMode.ONSITE, employmentType: EmploymentType.FULL_TIME, skills: ['Logistics', 'Fleet Planning', 'Dispatch', 'Excel', 'SQL'], minExperienceYears: 2, salaryMin: 600000, salaryMax: 850000, openingsCount: 3, status: JobStatus.PUBLISHED, publishedAt: daysAgo(55) },
+    { companyId: marigold.id, createdBy: mfHr1.id, slug: 'supply-chain-analyst-marigold', title: 'Supply Chain Analyst', department: 'Analytics', location: 'Chennai', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, skills: ['SQL', 'Forecasting', 'Inventory', 'Excel', 'ERP'], minExperienceYears: 3, salaryMin: 900000, salaryMax: 1200000, openingsCount: 1, status: JobStatus.PUBLISHED, publishedAt: daysAgo(40) },
+    { companyId: marigold.id, createdBy: mfHr2.id, slug: 'fleet-dispatch-lead-marigold', title: 'Fleet Dispatch Lead', department: 'Operations', location: 'Delhi', workMode: WorkMode.ONSITE, employmentType: EmploymentType.CONTRACT, skills: ['Dispatch', 'Route Optimization', 'Compliance', 'Freight'], minExperienceYears: 4, salaryMin: 800000, salaryMax: 1000000, openingsCount: 1, status: JobStatus.CLOSED, publishedAt: daysAgo(75), closedAt: daysAgo(15) },
+    { companyId: marigold.id, createdBy: mfHr2.id, slug: 'warehouse-supervisor-marigold', title: 'Warehouse Supervisor', department: 'Logistics', location: 'Pune', workMode: WorkMode.ONSITE, employmentType: EmploymentType.FULL_TIME, skills: ['Inventory Control', 'Safety', 'Shift Planning', 'ERP'], minExperienceYears: 3, salaryMin: 550000, salaryMax: 750000, openingsCount: 2, status: JobStatus.DRAFT },
   ];
 
   const jobs = [];

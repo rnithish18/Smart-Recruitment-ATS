@@ -165,9 +165,11 @@ model Job {
   location          String             @db.VarChar(120)
   workMode          WorkMode           @map("work_mode")
   employmentType    EmploymentType     @map("employment_type")
-  description       String             @db.Text
-  requirements      String             @db.Text
-  salaryMin         Int?               @map("salary_min")
+  description        String             @db.Text
+  requirements       String             @db.Text
+  skills             String[]           @default([])
+  minExperienceYears Int?               @map("min_experience_years")
+  salaryMin          Int?               @map("salary_min")
   salaryMax         Int?               @map("salary_max")
   salaryCurrency    String?            @map("salary_currency") @db.VarChar(8)
   openingsCount     Int                @default(1) @map("openings_count")
