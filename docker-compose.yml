@@ -1,0 +1,27 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: ats-postgres
+    environment:
+      POSTGRES_USER: ats_app
+      POSTGRES_PASSWORD: ats_dev_password
+      POSTGRES_DB: ats_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - ats_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ats_app -d ats_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: ats-mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  ats_postgres_data:
