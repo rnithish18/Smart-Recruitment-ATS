@@ -1,0 +1,77 @@
+import React, { useId, useRef } from 'react';
+import { Upload } from 'lucide-react';
+import { Button } from './Button';
+
+export interface FileUploadProps {
+  label: string;
+  accept?: string;
+  hint?: string;
+  error?: string;
+  fileName?: string | null;
+  disabled?: boolean;
+  onFileSelect: (file: File) => void;
+}
+
+export function FileUpload({
+  label,
+  accept = '.pdf,.docx',
+  hint = 'PDF or DOCX up to 5 MB',
+  error,
+  fileName,
+  disabled,
+  onFileSelect,
+}: FileUploadProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      onFileSelect(file);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={inputId} className="text-[13px] font-medium text-[var(--color-text)]">
+        {label}
+      </label>
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-dashed bg-[var(--color-surface)] px-4 py-3 ${
+          error ? 'border-[var(--color-danger)]' : 'border-[var(--color-input-border)]'
+        }`}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] text-[var(--color-text)]">
+            {fileName ?? 'No file selected'}
+          </p>
+          <p className="text-[12px] text-[var(--color-text-muted)]">{hint}</p>
+        </div>
+        <input
+          ref={inputRef}
+          id={inputId}
+          type="file"
+          accept={accept}
+          disabled={disabled}
+          onChange={handleChange}
+          className="sr-only"
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+        >
+          <Upload className="h-4 w-4" />
+          Choose file
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-[12px] text-[var(--color-danger)]">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

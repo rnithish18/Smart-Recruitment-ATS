@@ -1,0 +1,89 @@
+import express from 'express';
+import session from 'express-session';
+import connectPgSimple from 'connect-pg-simple';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import { env } from './config/env.js';
+import { logger } from './config/logger.js';
+import { pgPool } from './db/prisma.js';
+import { csrfSynchronisedProtection } from './middleware/csrf.js';
+import { loadSessionUser } from './middleware/auth.js';
+import { errorHandler } from './middleware/errorHandler.js';
+import { authRouter } from './routes/authRoutes.js';
+import { dashboardRouter } from './routes/dashboardRoutes.js';
+import { healthRouter } from './routes/healthRoutes.js';
+
+const PgStore = connectPgSimple(session);
+
+export function createApp() {
+  const app = express();
+
+  app.set('trust proxy', 1);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:'],
+          connectSrc: ["'self'"],
+          fontSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+    }),
+  );
+
+  if (env.NODE_ENV !== 'test') {
+    app.use(pinoHttp({ logger }));
+  }
+
+  app.use(express.json({ limit: '1mb' }));
+
+  app.use(
+    session({
+      name: 'ats.sid',
+      store: new PgStore({
+        pool: pgPool,
+        tableName: 'sessions',
+        createTableIfMissing: false,
+      }),
+      secret: env.SESSION_SECRET,
+      resave: false,
+      saveUninitialized: false,
+      cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: env.NODE_ENV === 'production',
+        maxAge: 24 * 60 * 60 * 1000,
+      },
+    }),
+  );
+
+  app.use(loadSessionUser);
+
+  // Health check before CSRF (GET only anyway)
+  app.use('/api', healthRouter);
+
+  // CSRF protection on all state-changing requests under /api
+  app.use('/api', csrfSynchronisedProtection);
+
+  app.use('/api/auth', authRouter);
+  app.use('/api', dashboardRouter);
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({
+      error: {
+        code: 'NOT_FOUND',
+        message: 'Endpoint not found',
+      },
+    });
+  });
+
+  app.use(errorHandler);
+
+  return app;
+}

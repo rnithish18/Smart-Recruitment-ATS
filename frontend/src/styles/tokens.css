@@ -1,0 +1,46 @@
+:root {
+  /* Colours (light theme only) */
+  --color-canvas: #F6F7F8;
+  --color-surface: #FFFFFF;
+  --color-sunken: #EEF0F2;
+  --color-border: #DDE1E6;
+  --color-input-border: #868E99;
+  --color-text: #17202A;
+  --color-text-muted: #55616D;
+  --color-accent: #0F6E6A;
+  --color-accent-hover: #0B5754;
+  --color-accent-soft: #E3F1F0;
+  --color-success: #256B43;
+  --color-success-soft: #E6F2EA;
+  --color-warning: #7A5000;
+  --color-warning-soft: #FBF0D9;
+  --color-danger: #B42318;
+  --color-danger-soft: #FCEBEA;
+  --color-info: #1D5FA8;
+  --color-info-soft: #E7EFF9;
+
+  /* Typography */
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Radius */
+  --radius-badge: 4px;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+
+  /* Elevation (menus, dialogs, dragged items only) */
+  --shadow-overlay: 0 4px 16px rgba(23, 32, 42, 0.12);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-normal: 160ms;
+}
