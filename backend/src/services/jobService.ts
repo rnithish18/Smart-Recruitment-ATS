@@ -1,0 +1,378 @@
+import crypto from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+import type { CreateJobInput, EmploymentType, JobStatus, UpdateJobInput, WorkMode } from '@ats/shared';
+import { prisma } from '../db/prisma.js';
+import { conflict, forbidden, notFound } from '../utils/errors.js';
+
+function makeSlug(title: string): string {
+  const base = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  const suffix = crypto.randomBytes(3).toString('hex');
+  return `${base || 'job'}-${suffix}`;
+}
+
+export async function listPublicJobs(query: {
+  q?: string;
+  location?: string;
+  workMode?: WorkMode;
+  employmentType?: EmploymentType;
+  page?: number;
+  pageSize?: number;
+}) {
+  const page = Math.max(1, query.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+
+  const where: Prisma.JobWhereInput = {
+    status: 'PUBLISHED',
+    ...(query.workMode ? { workMode: query.workMode } : {}),
+    ...(query.employmentType ? { employmentType: query.employmentType } : {}),
+    ...(query.location
+      ? { location: { contains: query.location.trim(), mode: 'insensitive' } }
+      : {}),
+    ...(query.q
+      ? {
+          OR: [
+            { title: { contains: query.q.trim(), mode: 'insensitive' } },
+            { department: { contains: query.q.trim(), mode: 'insensitive' } },
+            { location: { contains: query.q.trim(), mode: 'insensitive' } },
+            { company: { name: { contains: query.q.trim(), mode: 'insensitive' } } },
+          ],
+        }
+      : {}),
+  };
+
+  const [total, rows] = await Promise.all([
+    prisma.job.count({ where }),
+    prisma.job.findMany({
+      where,
+      include: { company: { select: { name: true, slug: true } } },
+      orderBy: { publishedAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+
+  return {
+    data: rows.map((j) => ({
+      id: j.id,
+      slug: j.slug,
+      title: j.title,
+      department: j.department,
+      location: j.location,
+      workMode: j.workMode,
+      employmentType: j.employmentType,
+      salaryMin: j.salaryMin,
+      salaryMax: j.salaryMax,
+      salaryCurrency: j.salaryCurrency,
+      openingsCount: j.openingsCount,
+      publishedAt: j.publishedAt?.toISOString() ?? null,
+      companyName: j.company.name,
+    })),
+    page,
+    pageSize,
+    total,
+  };
+}
+
+export async function getPublicJobBySlug(slug: string) {
+  const job = await prisma.job.findFirst({
+    where: { slug, status: 'PUBLISHED' },
+    include: { company: { select: { name: true, slug: true, timeZone: true } } },
+  });
+  if (!job) throw notFound('Job not found');
+
+  return {
+    id: job.id,
+    slug: job.slug,
+    title: job.title,
+    department: job.department,
+    location: job.location,
+    workMode: job.workMode,
+    employmentType: job.employmentType,
+    description: job.description,
+    requirements: job.requirements,
+    salaryMin: job.salaryMin,
+    salaryMax: job.salaryMax,
+    salaryCurrency: job.salaryCurrency,
+    openingsCount: job.openingsCount,
+    publishedAt: job.publishedAt?.toISOString() ?? null,
+    companyName: job.company.name,
+  };
+}
+
+export async function listStaffJobs(
+  companyId: string | null,
+  query: {
+    q?: string;
+    status?: JobStatus;
+    includeArchived?: boolean;
+    page?: number;
+    pageSize?: number;
+  },
+) {
+  if (!companyId) throw forbidden();
+  const page = Math.max(1, query.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+
+  const where: Prisma.JobWhereInput = {
+    companyId,
+    ...(query.status
+      ? { status: query.status }
+      : query.includeArchived
+        ? {}
+        : { status: { not: 'ARCHIVED' } }),
+    ...(query.q
+      ? {
+          OR: [
+            { title: { contains: query.q.trim(), mode: 'insensitive' } },
+            { department: { contains: query.q.trim(), mode: 'insensitive' } },
+            { location: { contains: query.q.trim(), mode: 'insensitive' } },
+          ],
+        }
+      : {}),
+  };
+
+  const [total, rows] = await Promise.all([
+    prisma.job.count({ where }),
+    prisma.job.findMany({
+      where,
+      include: { _count: { select: { applications: true } } },
+      orderBy: { updatedAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+
+  return {
+    data: rows.map((j) => ({
+      id: j.id,
+      slug: j.slug,
+      title: j.title,
+      department: j.department,
+      location: j.location,
+      workMode: j.workMode,
+      employmentType: j.employmentType,
+      openingsCount: j.openingsCount,
+      status: j.status,
+      applicationsCount: j._count.applications,
+      publishedAt: j.publishedAt?.toISOString() ?? null,
+      updatedAt: j.updatedAt.toISOString(),
+    })),
+    page,
+    pageSize,
+    total,
+  };
+}
+
+export async function getStaffJobById(companyId: string | null, jobId: string) {
+  if (!companyId) throw forbidden();
+  const job = await prisma.job.findFirst({
+    where: { id: jobId, companyId },
+    include: { _count: { select: { applications: true } } },
+  });
+  if (!job) throw notFound('Job not found');
+  return job;
+}
+
+export async function createStaffJob(
+  companyId: string | null,
+  actorId: string,
+  input: CreateJobInput,
+) {
+  if (!companyId) throw forbidden();
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) throw forbidden();
+
+  const job = await prisma.$transaction(async (tx) => {
+    const created = await tx.job.create({
+      data: {
+        companyId,
+        createdBy: actorId,
+        slug: makeSlug(input.title),
+        title: input.title,
+        department: input.department,
+        location: input.location,
+        workMode: input.workMode,
+        employmentType: input.employmentType,
+        description: input.description,
+        requirements: input.requirements,
+        salaryMin: input.salaryMin ?? null,
+        salaryMax: input.salaryMax ?? null,
+        salaryCurrency: input.salaryCurrency ?? company.currency,
+        openingsCount: input.openingsCount,
+        status: 'DRAFT',
+      },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        companyId,
+        actorId,
+        action: 'JOB_CREATED',
+        entityType: 'job',
+        entityId: created.id,
+        details: { title: created.title },
+      },
+    });
+
+    return created;
+  });
+
+  return job;
+}
+
+export async function updateStaffJob(
+  companyId: string | null,
+  actorId: string,
+  jobId: string,
+  input: UpdateJobInput,
+) {
+  if (!companyId) throw forbidden();
+  const existing = await prisma.job.findFirst({ where: { id: jobId, companyId } });
+  if (!existing) throw notFound('Job not found');
+
+  if (existing.status === 'CLOSED' || existing.status === 'ARCHIVED') {
+    throw conflict('Closed and archived jobs cannot be edited');
+  }
+
+  const nextMin = input.salaryMin !== undefined ? input.salaryMin : existing.salaryMin;
+  const nextMax = input.salaryMax !== undefined ? input.salaryMax : existing.salaryMax;
+  if (nextMin != null && nextMax != null && nextMax < nextMin) {
+    throw conflict('Maximum salary must be greater than or equal to minimum salary');
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.job.update({
+      where: { id: existing.id },
+      data: {
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.department !== undefined ? { department: input.department } : {}),
+        ...(input.location !== undefined ? { location: input.location } : {}),
+        ...(input.workMode !== undefined ? { workMode: input.workMode } : {}),
+        ...(input.employmentType !== undefined ? { employmentType: input.employmentType } : {}),
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.requirements !== undefined ? { requirements: input.requirements } : {}),
+        ...(input.salaryMin !== undefined ? { salaryMin: input.salaryMin } : {}),
+        ...(input.salaryMax !== undefined ? { salaryMax: input.salaryMax } : {}),
+        ...(input.salaryCurrency !== undefined ? { salaryCurrency: input.salaryCurrency } : {}),
+        ...(input.openingsCount !== undefined ? { openingsCount: input.openingsCount } : {}),
+      },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        companyId,
+        actorId,
+        action: 'JOB_UPDATED',
+        entityType: 'job',
+        entityId: updated.id,
+        details: { title: updated.title },
+      },
+    });
+
+    return updated;
+  });
+}
+
+export async function publishStaffJob(companyId: string | null, actorId: string, jobId: string) {
+  if (!companyId) throw forbidden();
+  const existing = await prisma.job.findFirst({ where: { id: jobId, companyId } });
+  if (!existing) throw notFound('Job not found');
+
+  if (existing.status !== 'DRAFT') {
+    throw conflict(`Cannot publish a job in ${existing.status} status`);
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.job.update({
+      where: { id: existing.id },
+      data: { status: 'PUBLISHED', publishedAt: new Date() },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        companyId,
+        actorId,
+        action: 'JOB_PUBLISHED',
+        entityType: 'job',
+        entityId: updated.id,
+        details: { title: updated.title },
+      },
+    });
+    return updated;
+  });
+}
+
+export async function closeStaffJob(companyId: string | null, actorId: string, jobId: string) {
+  if (!companyId) throw forbidden();
+  const existing = await prisma.job.findFirst({ where: { id: jobId, companyId } });
+  if (!existing) throw notFound('Job not found');
+
+  if (existing.status !== 'PUBLISHED') {
+    throw conflict(`Cannot close a job in ${existing.status} status`);
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.job.update({
+      where: { id: existing.id },
+      data: { status: 'CLOSED', closedAt: new Date() },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        companyId,
+        actorId,
+        action: 'JOB_CLOSED',
+        entityType: 'job',
+        entityId: updated.id,
+        details: { title: updated.title },
+      },
+    });
+    return updated;
+  });
+}
+
+export async function archiveStaffJob(companyId: string | null, actorId: string, jobId: string) {
+  if (!companyId) throw forbidden();
+  const existing = await prisma.job.findFirst({ where: { id: jobId, companyId } });
+  if (!existing) throw notFound('Job not found');
+
+  if (existing.status !== 'DRAFT' && existing.status !== 'CLOSED') {
+    throw conflict(`Cannot archive a job in ${existing.status} status; close it first`);
+  }
+
+  const activeAppsCount = await prisma.application.count({
+    where: {
+      jobId: existing.id,
+      status: { in: ['APPLIED', 'SCREENING', 'INTERVIEW', 'SELECTED', 'OFFERED'] },
+    },
+  });
+
+  if (activeAppsCount > 0) {
+    throw conflict(
+      `Cannot archive job while ${activeAppsCount} active application(s) remain in the pipeline`,
+    );
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.job.update({
+      where: { id: existing.id },
+      data: { status: 'ARCHIVED', archivedAt: new Date() },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        companyId,
+        actorId,
+        action: 'JOB_ARCHIVED',
+        entityType: 'job',
+        entityId: updated.id,
+        details: { title: updated.title },
+      },
+    });
+    return updated;
+  });
+}

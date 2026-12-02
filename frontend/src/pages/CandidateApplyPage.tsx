@@ -1,0 +1,163 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { CandidateShell } from '../components/layout/AppShell';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  Select,
+  Skeleton,
+  Textarea,
+  useToast,
+} from '../components/ui';
+import { ApiClientError, apiRequest } from '../lib/api';
+
+interface ResumeItem {
+  id: string;
+  originalName: string;
+}
+
+export function CandidateApplyPage() {
+  const { jobId } = useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
+  const [resumeId, setResumeId] = useState('');
+  const [coverNote, setCoverNote] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const startedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (jobId && startedRef.current !== jobId) {
+      startedRef.current = jobId;
+      apiRequest<void>(`/api/me/jobs/${jobId}/application-start`, { method: 'POST' }).catch(
+        () => undefined,
+      );
+    }
+  }, [jobId]);
+
+  const overviewQuery = useQuery({
+    queryKey: ['candidate', 'overview'],
+    queryFn: () =>
+      apiRequest<{ profileComplete: boolean; missingProfileFields: string[] }>('/api/me/overview'),
+  });
+
+  const resumesQuery = useQuery({
+    queryKey: ['candidate', 'resumes'],
+    queryFn: () => apiRequest<{ data: ResumeItem[] }>('/api/me/resumes'),
+  });
+
+  useEffect(() => {
+    const first = resumesQuery.data?.data[0];
+    if (first && !resumeId) {
+      setResumeId(first.id);
+    }
+  }, [resumesQuery.data, resumeId]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await apiRequest<{ application: { id: string } }>(
+        `/api/me/jobs/${jobId}/applications`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            resumeId,
+            coverNote: coverNote.trim() || undefined,
+          }),
+        },
+      );
+      await queryClient.invalidateQueries({ queryKey: ['candidate'] });
+      showToast('Application submitted');
+      navigate(`/candidate/applications/${res.application.id}`);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not submit application.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <CandidateShell title="Submit application">
+      {(overviewQuery.isLoading || resumesQuery.isLoading) && (
+        <Skeleton className="h-64 max-w-[640px]" />
+      )}
+
+      {overviewQuery.data && !overviewQuery.data.profileComplete && (
+        <div className="max-w-[640px] space-y-4">
+          <ErrorState
+            message={`Complete your profile before applying. Missing: ${overviewQuery.data.missingProfileFields.join(', ')}.`}
+          />
+          <Link
+            to="/candidate/profile"
+            className="inline-flex min-h-[36px] items-center rounded-[6px] bg-[var(--color-accent)] px-4 text-[14px] font-medium text-white hover:bg-[var(--color-accent-hover)]"
+          >
+            Go to profile
+          </Link>
+        </div>
+      )}
+
+      {overviewQuery.data?.profileComplete && resumesQuery.data && (
+        <div className="max-w-[640px]">
+          {resumesQuery.data.data.length === 0 ? (
+            <EmptyState
+              message="Upload a resume on your profile before applying."
+              action={
+                <Link
+                  to="/candidate/profile"
+                  className="inline-flex min-h-[36px] items-center rounded-[6px] bg-[var(--color-accent)] px-4 text-[13px] font-medium text-white"
+                >
+                  Upload resume
+                </Link>
+              }
+            />
+          ) : (
+            <form
+              onSubmit={handleSubmit}
+              className="space-y-4 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-6"
+            >
+              {error && <ErrorState message={error} />}
+
+              <Select
+                label="Resume"
+                value={resumeId}
+                onValueChange={setResumeId}
+                options={resumesQuery.data.data.map((r) => ({
+                  value: r.id,
+                  label: r.originalName,
+                }))}
+              />
+
+              <Textarea
+                label="Cover note (optional)"
+                rows={5}
+                maxLength={2000}
+                value={coverNote}
+                onChange={(e) => setCoverNote(e.target.value)}
+                hint={`${coverNote.length}/2000 characters`}
+              />
+
+              <div className="flex items-center gap-3 pt-2">
+                <Button type="submit" variant="primary" loading={submitting} loadingText="Submitting...">
+                  Submit application
+                </Button>
+                <Link
+                  to="/jobs"
+                  className="text-[13px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                >
+                  Cancel
+                </Link>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+    </CandidateShell>
+  );
+}
