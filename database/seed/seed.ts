@@ -354,7 +354,7 @@ async function main() {
       const isTidewell = job.companyId === tidewell.id;
       const hrActor = isTidewell ? twHr1 : mfHr1;
       const template = isTidewell ? twTemplateApproved : mfTemplateApproved;
-      const targetStage = stageRotation[(appCounter + jIdx) % stageRotation.length]!;
+      const targetStage = stageRotation[(cIdx + jIdx * 3) % stageRotation.length]!;
       appCounter++;
 
       const submittedAt = daysAgo(50 - (appCounter % 40), 9);

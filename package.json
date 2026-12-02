@@ -24,6 +24,7 @@
     "check:integrity": "tsx database/check-integrity.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.10.1",
     "@eslint/js": "^9.22.0",
     "@playwright/test": "^1.51.1",
     "@types/node": "^22.13.10",

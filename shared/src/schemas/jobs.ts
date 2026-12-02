@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import { EmploymentTypeSchema, WorkModeSchema } from '../enums.js';
 
+const optionalPositiveInt = z.preprocess(
+  (val) => (val === '' || val === null || val === undefined ? null : val),
+  z.coerce.number().int().positive('Number must be greater than 0').nullable().optional(),
+);
+
+const optionalCurrency = z.preprocess(
+  (val) => (val === '' || val === null || val === undefined ? null : val),
+  z.string().trim().min(3).max(8).nullable().optional(),
+);
+
 export const createJobSchema = z
   .object({
     title: z.string().trim().min(2, 'Enter a job title').max(160),
@@ -10,9 +20,9 @@ export const createJobSchema = z
     employmentType: EmploymentTypeSchema,
     description: z.string().trim().min(20, 'Enter at least 20 characters').max(10000),
     requirements: z.string().trim().min(10, 'Enter at least 10 characters').max(10000),
-    salaryMin: z.coerce.number().int().positive().nullable().optional(),
-    salaryMax: z.coerce.number().int().positive().nullable().optional(),
-    salaryCurrency: z.string().trim().min(3).max(8).nullable().optional(),
+    salaryMin: optionalPositiveInt,
+    salaryMax: optionalPositiveInt,
+    salaryCurrency: optionalCurrency,
     openingsCount: z.coerce.number().int().min(1).max(500).default(1),
   })
   .strict()
@@ -38,9 +48,9 @@ export const updateJobSchema = z
     employmentType: EmploymentTypeSchema.optional(),
     description: z.string().trim().min(20).max(10000).optional(),
     requirements: z.string().trim().min(10).max(10000).optional(),
-    salaryMin: z.coerce.number().int().positive().nullable().optional(),
-    salaryMax: z.coerce.number().int().positive().nullable().optional(),
-    salaryCurrency: z.string().trim().min(3).max(8).nullable().optional(),
+    salaryMin: optionalPositiveInt,
+    salaryMax: optionalPositiveInt,
+    salaryCurrency: optionalCurrency,
     openingsCount: z.coerce.number().int().min(1).max(500).optional(),
   })
   .strict();

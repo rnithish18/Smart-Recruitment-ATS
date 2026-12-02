@@ -1,0 +1,362 @@
+import { TZDate } from '@date-fns/tz';
+import { format, startOfWeek } from 'date-fns';
+import type { ApplicationStatus, Prisma } from '@prisma/client';
+import { prisma } from '../db/prisma.js';
+import { forbidden } from '../utils/errors.js';
+
+export interface AnalyticsFilters {
+  jobId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  status?: ApplicationStatus;
+}
+
+export interface RateMetric {
+  numerator: number;
+  denominator: number;
+  percentage: number | null; // null => "Not enough data"
+}
+
+export function makeRate(numerator: number, denominator: number): RateMetric {
+  if (denominator <= 0) {
+    return { numerator: 0, denominator: 0, percentage: null };
+  }
+  return {
+    numerator,
+    denominator,
+    percentage: Math.round((numerator / denominator) * 1000) / 10,
+  };
+}
+
+export function computeMedian(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 0) {
+    return Math.round((((sorted[mid - 1]! + sorted[mid]!) / 2) * 10)) / 10;
+  }
+  return Math.round(sorted[mid]! * 10) / 10;
+}
+
+export function computeAverage(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sum = values.reduce((acc, v) => acc + v, 0);
+  return Math.round((sum / values.length) * 10) / 10;
+}
+
+export function resolveDateRangeInZone(
+  dateFrom: string | undefined,
+  dateTo: string | undefined,
+  timeZone: string,
+): { start: Date; end: Date } {
+  const nowInZone = new TZDate(new Date(), timeZone);
+  const start = dateFrom
+    ? new TZDate(`${dateFrom}T00:00:00`, timeZone)
+    : new TZDate(
+        new Date(nowInZone.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) +
+          'T00:00:00',
+        timeZone,
+      );
+  const end = dateTo
+    ? new TZDate(`${dateTo}T23:59:59.999`, timeZone)
+    : new TZDate(nowInZone.toISOString().slice(0, 10) + 'T23:59:59.999', timeZone);
+
+  return { start: new Date(start.getTime()), end: new Date(end.getTime()) };
+}
+
+export const FUNNEL_ORDER: readonly ApplicationStatus[] = [
+  'APPLIED',
+  'SCREENING',
+  'INTERVIEW',
+  'SELECTED',
+  'OFFERED',
+  'HIRED',
+];
+
+export function calculateAnalyticsFromRecords(params: {
+  timeZone: string;
+  publishedJobsCount: number;
+  publishedOpeningsTotal: number;
+  starts: Array<{ startedAt: Date; completedAt: Date | null }>;
+  volumeApps: Array<{ submittedAt: Date }>;
+  cohortApps: Array<{
+    id: string;
+    submittedAt: Date;
+    historyStatuses: ApplicationStatus[];
+    acceptedOfferRespondedAt: Date | null;
+  }>;
+  offersInRange: Array<{
+    status: string;
+    issuedAt: Date | null;
+    respondedAt: Date | null;
+  }>;
+  interviewsInRange: Array<{
+    startsAt: Date;
+    endsAt: Date;
+    status: string;
+    rescheduleCount: number;
+    participantsCount: number;
+  }>;
+  notificationsInRange: Array<{ status: string }>;
+}) {
+  let excludedCount = 0;
+
+  // 1. Completion rate
+  let validStarts = 0;
+  let completedStarts = 0;
+  for (const s of params.starts) {
+    if (s.completedAt && s.completedAt.getTime() < s.startedAt.getTime()) {
+      excludedCount++;
+      continue;
+    }
+    validStarts++;
+    if (s.completedAt) completedStarts++;
+  }
+
+  // 2. Volume by week (in company timezone)
+  const weekBuckets = new Map<string, number>();
+  for (const a of params.volumeApps) {
+    const zoned = new TZDate(a.submittedAt, params.timeZone);
+    const weekStart = startOfWeek(zoned, { weekStartsOn: 1 });
+    const key = format(weekStart, 'yyyy-MM-dd');
+    weekBuckets.set(key, (weekBuckets.get(key) ?? 0) + 1);
+  }
+  const volumeByWeek = Array.from(weekBuckets.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([weekStart, count]) => ({ weekStart, count }));
+
+  // 3. Pipeline conversion cohort & time-to-hire
+  const stageCounts: Record<string, number> = {
+    APPLIED: 0,
+    SCREENING: 0,
+    INTERVIEW: 0,
+    SELECTED: 0,
+    OFFERED: 0,
+    HIRED: 0,
+  };
+  const hireDays: number[] = [];
+
+  for (const app of params.cohortApps) {
+    const reached = new Set(app.historyStatuses);
+    for (const stage of FUNNEL_ORDER) {
+      if (reached.has(stage)) {
+        stageCounts[stage] = (stageCounts[stage] ?? 0) + 1;
+      }
+    }
+    if (app.acceptedOfferRespondedAt) {
+      if (app.acceptedOfferRespondedAt.getTime() < app.submittedAt.getTime()) {
+        excludedCount++;
+      } else {
+        const days =
+          (app.acceptedOfferRespondedAt.getTime() - app.submittedAt.getTime()) /
+          (1000 * 60 * 60 * 24);
+        hireDays.push(days);
+      }
+    }
+  }
+
+  const funnelSteps = FUNNEL_ORDER.map((stage, idx) => {
+    const count = stageCounts[stage] ?? 0;
+    const prevStage = idx > 0 ? FUNNEL_ORDER[idx - 1]! : null;
+    const prevCount = prevStage ? (stageCounts[prevStage] ?? 0) : count;
+    const conversion = idx === 0 ? makeRate(count, count) : makeRate(count, prevCount);
+    return {
+      stage,
+      count,
+      conversion,
+    };
+  });
+
+  // 4. Offer acceptance rate
+  let accepted = 0;
+  let declined = 0;
+  let pendingOffers = 0;
+  for (const o of params.offersInRange) {
+    if (o.issuedAt && o.respondedAt && o.respondedAt.getTime() < o.issuedAt.getTime()) {
+      excludedCount++;
+      continue;
+    }
+    if (o.status === 'ACCEPTED') accepted++;
+    else if (o.status === 'DECLINED') declined++;
+    else if (o.status === 'ISSUED') pendingOffers++;
+  }
+
+  // 5. Interview scheduling reliability
+  let totalValidInterviews = 0;
+  let reliableInterviews = 0;
+  let cancelledInterviews = 0;
+  let totalReschedules = 0;
+  for (const iv of params.interviewsInRange) {
+    if (iv.endsAt.getTime() <= iv.startsAt.getTime()) {
+      excludedCount++;
+      continue;
+    }
+    totalValidInterviews++;
+    if (iv.participantsCount >= 1) {
+      reliableInterviews++;
+    }
+    if (iv.status === 'CANCELLED') cancelledInterviews++;
+    totalReschedules += iv.rescheduleCount;
+  }
+
+  // 6. Notification success (SENT / SENT+FAILED; SIMULATED reported separately)
+  let sent = 0;
+  let failed = 0;
+  let simulated = 0;
+  let pendingNotifications = 0;
+  for (const n of params.notificationsInRange) {
+    if (n.status === 'SENT') sent++;
+    else if (n.status === 'FAILED') failed++;
+    else if (n.status === 'SIMULATED') simulated++;
+    else pendingNotifications++;
+  }
+
+  return {
+    timeZone: params.timeZone,
+    excludedCount,
+    openings: {
+      publishedJobsCount: params.publishedJobsCount,
+      totalOpenings: params.publishedOpeningsTotal,
+    },
+    applicationsTotal: params.volumeApps.length,
+    completionRate: makeRate(completedStarts, validStarts),
+    volumeByWeek,
+    funnel: funnelSteps,
+    timeToHire: {
+      sampleSize: hireDays.length,
+      medianDays: computeMedian(hireDays),
+      averageDays: computeAverage(hireDays),
+    },
+    offers: {
+      acceptanceRate: makeRate(accepted, accepted + declined),
+      accepted,
+      declined,
+      pending: pendingOffers,
+    },
+    interviews: {
+      reliabilityRate: makeRate(reliableInterviews, totalValidInterviews),
+      cancelledCount: cancelledInterviews,
+      rescheduleCount: totalReschedules,
+    },
+    notifications: {
+      successRate: makeRate(sent, sent + failed),
+      sent,
+      failed,
+      simulated,
+      pending: pendingNotifications,
+    },
+  };
+}
+
+export async function getCompanyAnalytics(companyId: string | null, filters: AnalyticsFilters) {
+  if (!companyId) throw forbidden();
+  const company = await prisma.company.findUnique({ where: { id: companyId } });
+  if (!company) throw forbidden();
+
+  const { start, end } = resolveDateRangeInZone(filters.dateFrom, filters.dateTo, company.timeZone);
+  const jobScope: Prisma.JobWhereInput = {
+    companyId,
+    ...(filters.jobId ? { id: filters.jobId } : {}),
+  };
+
+  const [
+    publishedJobsAgg,
+    starts,
+    volumeApps,
+    cohortApps,
+    offersInRange,
+    interviewsInRange,
+    notificationsInRange,
+  ] = await Promise.all([
+    prisma.job.aggregate({
+      where: { ...jobScope, status: 'PUBLISHED' },
+      _count: { _all: true },
+      _sum: { openingsCount: true },
+    }),
+    prisma.applicationStart.findMany({
+      where: {
+        job: jobScope,
+        startedAt: { gte: start, lte: end },
+      },
+      select: { startedAt: true, completedAt: true },
+    }),
+    prisma.application.findMany({
+      where: {
+        job: jobScope,
+        submittedAt: { gte: start, lte: end },
+        ...(filters.status ? { status: filters.status } : {}),
+      },
+      select: { submittedAt: true },
+    }),
+    prisma.application.findMany({
+      where: {
+        job: jobScope,
+        submittedAt: { gte: start, lte: end },
+      },
+      select: {
+        id: true,
+        submittedAt: true,
+        history: { select: { toStatus: true } },
+        offer: { select: { status: true, respondedAt: true } },
+      },
+    }),
+    prisma.offer.findMany({
+      where: {
+        application: { job: jobScope },
+        issuedAt: { gte: start, lte: end },
+      },
+      select: { status: true, issuedAt: true, respondedAt: true },
+    }),
+    prisma.interview.findMany({
+      where: {
+        application: { job: jobScope },
+        startsAt: { gte: start, lte: end },
+      },
+      select: {
+        startsAt: true,
+        endsAt: true,
+        status: true,
+        rescheduleCount: true,
+        _count: { select: { participants: true } },
+      },
+    }),
+    prisma.notification.findMany({
+      where: {
+        companyId,
+        createdAt: { gte: start, lte: end },
+      },
+      select: { status: true },
+    }),
+  ]);
+
+  return {
+    dateRange: {
+      from: start.toISOString(),
+      to: end.toISOString(),
+      timeZone: company.timeZone,
+    },
+    ...calculateAnalyticsFromRecords({
+      timeZone: company.timeZone,
+      publishedJobsCount: publishedJobsAgg._count._all,
+      publishedOpeningsTotal: publishedJobsAgg._sum.openingsCount ?? 0,
+      starts,
+      volumeApps,
+      cohortApps: cohortApps.map((a) => ({
+        id: a.id,
+        submittedAt: a.submittedAt,
+        historyStatuses: a.history.map((h) => h.toStatus),
+        acceptedOfferRespondedAt:
+          a.offer?.status === 'ACCEPTED' ? a.offer.respondedAt : null,
+      })),
+      offersInRange,
+      interviewsInRange: interviewsInRange.map((iv) => ({
+        startsAt: iv.startsAt,
+        endsAt: iv.endsAt,
+        status: iv.status,
+        rescheduleCount: iv.rescheduleCount,
+        participantsCount: iv._count.participants,
+      })),
+      notificationsInRange,
+    }),
+  };
+}
