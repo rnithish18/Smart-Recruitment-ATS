@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const num = parseInt(clean, 16);
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+export function contrastRatio(fgHex: string, bgHex: string): number {
+  const l1 = relativeLuminance(fgHex);
+  const l2 = relativeLuminance(bgHex);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+describe('WCAG AA color contrast tokens', () => {
+  const textPairs: Array<{ label: string; fg: string; bg: string; min: number }> = [
+    { label: 'Primary text on surface', fg: '#111A33', bg: '#FFFFFF', min: 4.5 },
+    { label: 'Primary text on canvas', fg: '#111A33', bg: '#F4F6FB', min: 4.5 },
+    { label: 'Muted text on surface', fg: '#54607F', bg: '#FFFFFF', min: 4.5 },
+    { label: 'Muted text on canvas', fg: '#54607F', bg: '#F4F6FB', min: 4.5 },
+    { label: 'White text on primary button (#2457D6)', fg: '#FFFFFF', bg: '#2457D6', min: 4.5 },
+    { label: 'White text on violet gradient end (#5B3FD0)', fg: '#FFFFFF', bg: '#5B3FD0', min: 4.5 },
+    { label: 'Primary link on surface', fg: '#2457D6', bg: '#FFFFFF', min: 4.5 },
+    { label: 'Success text on success soft tile', fg: '#1F7A4D', bg: '#E5F5EC', min: 4.5 },
+    { label: 'Warning text on warning soft tile', fg: '#8A5A00', bg: '#FFF3D6', min: 4.5 },
+    { label: 'Danger text on danger soft tile', fg: '#B42318', bg: '#FDECEA', min: 4.5 },
+    { label: 'Info text on info soft tile', fg: '#1D5FA8', bg: '#E7EFF9', min: 4.5 },
+    { label: 'Violet text on violet soft tile', fg: '#5B3FD0', bg: '#EEE9FD', min: 4.5 },
+    { label: 'Sidebar primary text on #0F1B3D', fg: '#E6EAF7', bg: '#0F1B3D', min: 4.5 },
+    { label: 'Sidebar primary text on #1B2A63', fg: '#E6EAF7', bg: '#1B2A63', min: 4.5 },
+    { label: 'Sidebar muted text on #0F1B3D', fg: '#A9B4D6', bg: '#0F1B3D', min: 4.5 },
+    { label: 'Sidebar muted text on #1B2A63', fg: '#A9B4D6', bg: '#1B2A63', min: 4.5 },
+  ];
+
+  const uiPairs: Array<{ label: string; fg: string; bg: string; min: number }> = [
+    { label: 'Input border on white surface', fg: '#75809C', bg: '#FFFFFF', min: 3.0 },
+    { label: 'Input border on canvas', fg: '#75809C', bg: '#F4F6FB', min: 3.0 },
+    { label: 'Focus ring (#2457D6) on white', fg: '#2457D6', bg: '#FFFFFF', min: 3.0 },
+    { label: 'Focus ring (#2457D6) on canvas', fg: '#2457D6', bg: '#F4F6FB', min: 3.0 },
+    { label: 'Focus ring (#FFFFFF or #E6EAF7) on dark sidebar', fg: '#E6EAF7', bg: '#1B2A63', min: 3.0 },
+  ];
+
+  for (const pair of [...textPairs, ...uiPairs]) {
+    it(`${pair.label} meets >= ${pair.min}:1`, () => {
+      const ratio = contrastRatio(pair.fg, pair.bg);
+      expect(ratio, `${pair.label} ratio=${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(pair.min);
+    });
+  }
+});

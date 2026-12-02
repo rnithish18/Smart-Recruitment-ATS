@@ -37,7 +37,7 @@ export function FileUpload({
         {label}
       </label>
       <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-dashed bg-[var(--color-surface)] px-4 py-3 ${
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-dashed bg-[var(--color-surface)] px-4 py-3 ${
           error ? 'border-[var(--color-danger)]' : 'border-[var(--color-input-border)]'
         }`}
       >

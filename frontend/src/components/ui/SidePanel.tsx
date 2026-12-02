@@ -14,7 +14,7 @@ export function SidePanel({ open, onOpenChange, title, subtitle, children }: Sid
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-[#17202A]/35" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-[#111A33]/35" />
         <DialogPrimitive.Content
           className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[460px] flex-col border-l border-[var(--color-border)] bg-[var(--color-surface)] outline-none"
           style={{ boxShadow: 'var(--shadow-overlay)' }}
@@ -32,7 +32,7 @@ export function SidePanel({ open, onOpenChange, title, subtitle, children }: Sid
             </div>
             <DialogPrimitive.Close
               aria-label="Close panel"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[6px] text-[var(--color-text-muted)] hover:bg-[var(--color-sunken)] hover:text-[var(--color-text)] cursor-pointer"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] text-[var(--color-text-muted)] hover:bg-[var(--color-sunken)] hover:text-[var(--color-text)] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>

@@ -36,7 +36,7 @@ export function DateTimeField({
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
-        className={`min-h-[44px] sm:min-h-[36px] w-full rounded-[6px] border bg-[var(--color-surface)] px-3 text-[14px] text-[var(--color-text)] transition-colors duration-150 disabled:bg-[var(--color-sunken)] disabled:cursor-not-allowed ${
+        className={`min-h-[44px] sm:min-h-[36px] w-full rounded-[10px] border bg-[var(--color-surface)] px-3 text-[14px] text-[var(--color-text)] transition-colors duration-150 disabled:bg-[var(--color-sunken)] disabled:cursor-not-allowed ${
           error
             ? 'border-[var(--color-danger)]'
             : 'border-[var(--color-input-border)] hover:border-[var(--color-text)]'

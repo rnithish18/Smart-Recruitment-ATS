@@ -29,7 +29,10 @@ export function Table<T>({
   onRowClick,
 }: TableProps<T>) {
   return (
-    <div className="w-full overflow-x-auto rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+    <div
+      className="w-full overflow-x-auto rounded-[16px] border border-[var(--color-border)] bg-[var(--color-surface)]"
+      style={{ boxShadow: 'var(--shadow-card)' }}
+    >
       <table className="w-full border-collapse text-left text-[14px]">
         <thead className="sticky top-0 z-10 bg-[var(--color-sunken)]">
           <tr className="border-b border-[var(--color-border)]">

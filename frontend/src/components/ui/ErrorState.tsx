@@ -9,7 +9,7 @@ export function ErrorState({ message, onRetry }: ErrorStateProps) {
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--color-danger)] bg-[var(--color-danger-soft)] px-4 py-3 text-[14px] text-[var(--color-danger)]"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[var(--color-danger)] bg-[var(--color-danger-soft)] px-4 py-3 text-[14px] text-[var(--color-danger)]"
     >
       <span>{message}</span>
       {onRetry && (

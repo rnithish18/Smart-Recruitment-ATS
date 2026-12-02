@@ -1,3 +1,4 @@
+export * from './Avatar';
 export * from './Badge';
 export * from './Button';
 export * from './Checkbox';
@@ -8,8 +9,10 @@ export * from './ErrorState';
 export * from './FileUpload';
 export * from './Input';
 export * from './Pagination';
+export * from './ProgressBar';
 export * from './SidePanel';
 export * from './Skeleton';
+export * from './StatTile';
 export * from './Table';
 export * from './Tabs';
 export * from './Textarea';

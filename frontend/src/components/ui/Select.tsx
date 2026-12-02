@@ -40,7 +40,7 @@ export function Select({
         <SelectPrimitive.Trigger
           id={selectId}
           aria-invalid={error ? true : undefined}
-          className={`inline-flex min-h-[44px] sm:min-h-[36px] w-full items-center justify-between gap-2 rounded-[6px] border bg-[var(--color-surface)] px-3 text-[14px] text-[var(--color-text)] transition-colors duration-150 disabled:bg-[var(--color-sunken)] disabled:cursor-not-allowed ${
+          className={`inline-flex min-h-[44px] sm:min-h-[36px] w-full items-center justify-between gap-2 rounded-[10px] border bg-[var(--color-surface)] px-3 text-[14px] text-[var(--color-text)] transition-colors duration-150 disabled:bg-[var(--color-sunken)] disabled:cursor-not-allowed ${
             error
               ? 'border-[var(--color-danger)]'
               : 'border-[var(--color-input-border)] hover:border-[var(--color-text)]'
@@ -55,7 +55,7 @@ export function Select({
           <SelectPrimitive.Content
             position="popper"
             sideOffset={4}
-            className="z-50 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-1"
+            className="z-50 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-[16px] border border-[var(--color-border)] bg-[var(--color-surface)] p-1.5"
             style={{ boxShadow: 'var(--shadow-overlay)' }}
           >
             <SelectPrimitive.Viewport>
@@ -63,7 +63,7 @@ export function Select({
                 <SelectPrimitive.Item
                   key={opt.value}
                   value={opt.value}
-                  className="relative flex min-h-[36px] cursor-pointer select-none items-center rounded-[4px] py-1.5 pl-8 pr-3 text-[14px] text-[var(--color-text)] outline-none data-[highlighted]:bg-[var(--color-sunken)]"
+                  className="relative flex min-h-[36px] cursor-pointer select-none items-center rounded-[10px] py-1.5 pl-8 pr-3 text-[14px] text-[var(--color-text)] outline-none data-[highlighted]:bg-[var(--color-sunken)]"
                 >
                   <SelectPrimitive.ItemIndicator className="absolute left-2 inline-flex items-center">
                     <Check className="h-4 w-4 text-[var(--color-accent)]" />

@@ -50,7 +50,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={t.id}
             role="status"
-            className={`flex items-center justify-between gap-3 rounded-[8px] border px-4 py-3 text-[13px] font-medium ${toneStyles[t.tone]}`}
+            className={`flex items-center justify-between gap-3 rounded-[16px] border px-4 py-3 text-[13px] font-medium ${toneStyles[t.tone]}`}
             style={{ boxShadow: 'var(--shadow-overlay)' }}
           >
             <span>{t.message}</span>

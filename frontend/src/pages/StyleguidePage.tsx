@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { Briefcase, Calendar, CheckCircle2, FileText } from 'lucide-react';
 import {
   Badge,
   Button,
   Checkbox,
+  CompanyTile,
   DateTimeField,
   Dialog,
   EmptyState,
@@ -10,10 +12,13 @@ import {
   FileUpload,
   Input,
   Pagination,
+  PersonAvatar,
+  ProgressBar,
   Select,
   SidePanel,
   Skeleton,
   StageBadge,
+  StatTile,
   Table,
   TableSkeleton,
   Tabs,
@@ -46,15 +51,18 @@ export function StyleguidePage() {
   return (
     <div className="min-h-screen bg-[var(--color-canvas)] px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-[1200px] space-y-10">
-        <header className="border-b border-[var(--color-border)] pb-4">
+        <header
+          className="rounded-[16px] border border-[var(--color-border)] p-6"
+          style={{ background: 'var(--gradient-header-wash)' }}
+        >
           <p className="text-[12px] font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
             Development styleguide
           </p>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight text-[var(--color-text)]">
+          <h1 className="mt-1 text-[30px] font-semibold leading-tight text-[var(--color-text)]">
             Smart Recruitment ATS Design System
           </h1>
           <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">
-            Tokens, typography, stage badges, and reusable UI components.
+            Tokens, typography, tinted stat tiles, initials avatars, pill badges, and reusable UI components.
           </p>
         </header>
 
@@ -68,25 +76,92 @@ export function StyleguidePage() {
               ['Border', '--color-border'],
               ['Text', '--color-text'],
               ['Muted', '--color-text-muted'],
-              ['Accent', '--color-accent'],
-              ['Accent soft', '--color-accent-soft'],
+              ['Primary', '--color-primary'],
+              ['Violet', '--color-violet'],
               ['Success', '--color-success'],
               ['Warning', '--color-warning'],
               ['Danger', '--color-danger'],
               ['Info', '--color-info'],
             ].map(([name, token]) => (
-              <div
-                key={token}
-                className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-3"
-              >
+              <div key={token} className="saas-card p-3">
                 <div
-                  className="h-10 w-full rounded-[4px] border border-[var(--color-border)]"
+                  className="h-10 w-full rounded-[10px] border border-[var(--color-border)]"
                   style={{ backgroundColor: `var(${token})` }}
                 />
                 <p className="mt-2 text-[13px] font-medium text-[var(--color-text)]">{name}</p>
                 <p className="font-mono-id text-[var(--color-text-muted)]">{token}</p>
               </div>
             ))}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="saas-card p-4">
+              <div
+                className="h-12 w-full rounded-[10px]"
+                style={{ background: 'var(--gradient-brand)' }}
+              />
+              <p className="mt-2 text-[13px] font-medium text-[var(--color-text)]">Brand gradient</p>
+              <p className="font-mono-id text-[12px] text-[var(--color-text-muted)]">
+                --gradient-brand
+              </p>
+            </div>
+            <div className="saas-card p-4">
+              <div
+                className="h-12 w-full rounded-[10px]"
+                style={{ background: 'var(--gradient-sidebar)' }}
+              />
+              <p className="mt-2 text-[13px] font-medium text-[var(--color-text)]">Sidebar gradient</p>
+              <p className="font-mono-id text-[12px] text-[var(--color-text-muted)]">
+                --gradient-sidebar
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-[20px] font-semibold text-[var(--color-text)]">
+            Tinted stat tiles, avatars, and progress
+          </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatTile
+              label="Open jobs"
+              value={10}
+              sublabel="Published roles"
+              tone="blue"
+              icon={<Briefcase className="h-5 w-5" />}
+            />
+            <StatTile
+              label="Hired"
+              value={6}
+              sublabel="Completed offers"
+              tone="green"
+              icon={<CheckCircle2 className="h-5 w-5" />}
+            />
+            <StatTile
+              label="Applications"
+              value={61}
+              sublabel="Active pipeline"
+              tone="violet"
+              icon={<FileText className="h-5 w-5" />}
+            />
+            <StatTile
+              label="Interviews this week"
+              value={9}
+              sublabel="Scheduled slots"
+              tone="amber"
+              icon={<Calendar className="h-5 w-5" />}
+            />
+          </div>
+          <div className="saas-card flex flex-wrap items-center justify-between gap-6 p-5">
+            <div className="flex items-center gap-3">
+              <PersonAvatar name="Asha Nair" size="lg" />
+              <PersonAvatar name="Rohan Mehta" size="md" />
+              <PersonAvatar name="Kavya Sharma" size="sm" />
+              <CompanyTile name="Tidewell Labs" size="md" />
+              <CompanyTile name="Northstar Health" size="sm" />
+            </div>
+            <div className="w-full max-w-[320px]">
+              <ProgressBar value={75} label="Onboarding progress" />
+            </div>
           </div>
         </section>
 
@@ -215,14 +290,30 @@ export function StyleguidePage() {
                 label: 'Empty and error states',
                 content: (
                   <div className="space-y-4">
-                    <EmptyState
-                      message="No applications match the selected filters."
-                      action={
-                        <Button variant="secondary" size="sm">
-                          Clear filters
-                        </Button>
-                      }
-                    />
+                    <div className="grid gap-4 md:grid-cols-3">
+                      <EmptyState
+                        illustration="calendar"
+                        message="No interviews scheduled yet."
+                        action={
+                          <Button variant="secondary" size="sm">
+                            View my applications
+                          </Button>
+                        }
+                      />
+                      <EmptyState
+                        illustration="search"
+                        message="No open jobs match your search filters."
+                        action={
+                          <Button variant="secondary" size="sm">
+                            Clear filters
+                          </Button>
+                        }
+                      />
+                      <EmptyState
+                        illustration="clipboard"
+                        message="No onboarding items assigned yet."
+                      />
+                    </div>
                     <ErrorState
                       message="Could not load applications from the server."
                       onRetry={() => showToast('Retrying request', 'info')}

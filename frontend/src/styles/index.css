@@ -9,6 +9,9 @@
   html,
   body {
     background-color: var(--color-canvas);
+    background-image: radial-gradient(circle at 12% 0%, rgba(36, 87, 214, 0.06), transparent 45%),
+      radial-gradient(circle at 88% 4%, rgba(91, 63, 208, 0.06), transparent 40%);
+    background-attachment: fixed;
     color: var(--color-text);
     font-family: var(--font-sans);
     font-size: 14px;
@@ -17,7 +20,7 @@
   }
 
   *:focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 }
@@ -29,6 +32,17 @@
 .font-mono-id {
   font-family: var(--font-mono);
   font-size: 12px;
+}
+
+.saas-card {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.brand-gradient {
+  background-image: var(--gradient-brand);
 }
 
 @media (prefers-reduced-motion: reduce) {
