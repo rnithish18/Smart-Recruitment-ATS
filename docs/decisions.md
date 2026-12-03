@@ -50,3 +50,21 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Decision:** Keep `docs/brand/logo-banner.png` unchanged in `docs/brand/` and extract only the `R` + swirl emblem onto a `#0F1B3D`–`#1B2A63` rounded-square tile (`frontend/public/brand/logo-mark.png`) plus favicons (`32px`, `180px`, `192px`, `512px`) for the app, `README.md`, and presentation title slide.
 - **Why:** The full banner includes promotional copy (`AI-Powered Hiring` and `Seamless Onboarding`) and dark neon stage lighting that conflict with our rule-based product truthfulness and WCAG/SaaS UI design tokens. Cropping only the `R` + swirl mark preserves the visual identity on light and dark backgrounds without introducing prohibited claims or neon interface styling.
 - **Trade-off:** Downscaling the detailed glowing banner emblem cleanly shows minor softening at `32px` inside small interior bracket details; the mark is never placed on candidate emails or offer letters, which belong to the hiring company.
+
+## 9. Private-by-Default Candidate Profile Photos (`sharp`, 256px WebP, EXIF Stripped)
+
+- **Decision:** Add optional candidate profile photo uploads (`POST/GET/DELETE /me/photo`), validate magic bytes + file size (`<= 2 MB`), re-encode to square `256x256` WebP via `sharp` with EXIF/GPS metadata stripped, and keep visibility to recruiters disabled by default (`showPhotoToRecruiters = false`) unless explicitly toggled by the candidate.
+- **Why:** Photos are hidden from recruiters by default to reduce visual bias risk during screening. Re-encoding on the server neutralizes polyglot payloads and strips embedded camera/location metadata, while `Cache-Control: private, no-store` and company-applicant checks prevent unauthorized access.
+- **Trade-off:** Adds `sharp` (with prebuilt `libvips` native binaries) to `backend/node_modules`; HR/Admin only see initials until a candidate consents and applies to their company.
+
+## 10. Validated Profile Links Without Server Fetching & 8-Item Profile Strength
+
+- **Decision:** Validate optional platform and website links (`LinkedIn`, `GitHub`, `LeetCode`, `HackerRank`, `Kaggle`, `Portfolio`, `Other`) strictly on the server with Zod (`https://` only, no embedded credentials, `<= 200` chars, domain allowlists for the five platforms, no unknown fields), render them with `rel="noopener noreferrer nofollow"`, and never fetch or scrape URLs from the server. Count photo and at least one link in the 8-item profile strength indicator while keeping them optional for job applications.
+- **Why:** Never fetching candidate links prevents SSRF attacks, outbound dependency flakiness, and display of noisy vanity metrics (solved counts or follower numbers). Separating 8-item profile strength from the 5-core-field + resume apply requirement avoids forcing candidates to share a photo or social link before applying.
+- **Trade-off:** Invalid or dead links are not flagged via live HTTP checks, so accuracy stays self-reported by the candidate.
+
+## 11. Rule-Based Next Best Step, Saved Jobs & Keyboard Quick Search (`Ctrl+K`)
+
+- **Decision:** Implement candidate Next Best Step prioritization, bookmarked `saved_jobs`, upcoming-interview `"Prepare"` links, and the `Ctrl+K` quick-search dialog using deterministic local queries and static client/server logic.
+- **Why:** Keeps every recommendation predictable, instant, explainable in one line, and free of external data sharing.
+- **Trade-off:** Job "closing soon" detection relies on an optional `closingAt` job date when set on a posting (with clear fallback when no closing date is specified).

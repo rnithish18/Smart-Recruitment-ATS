@@ -61,6 +61,11 @@ The system supports several companies. Each company's data is isolated.
 | Resume check analysis | No | Own resumes | No | No |
 | Interview practice bank | No | Own | No | No |
 | One-click apply with saved profile | No | Own | No | No |
+| Upload, view, or delete own profile photo | No | Own | No | No |
+| View candidate profile photo | No | Own | Applicants to own company (if consented) | Applicants to own company (if consented) |
+| Edit own profile links | No | Own | No | No |
+| View candidate profile links | No | Own | Applicants to own company | Applicants to own company |
+| Save, remove, or view own saved jobs | No | Own | No | No |
 
 Account rules:
 - Only candidates can self-register. A registration request can never choose a role or company.
@@ -121,7 +126,7 @@ Account rules:
 - Archived jobs are hidden by default but stay in analytics.
 
 ### 6.2 Profile, resume and application
-- Profile: full name, phone (optional), city, headline, years of experience, skills. Do not collect date of birth, gender, photo or government IDs.
+- Profile: full name, phone (optional), city, headline, years of experience, skills, plus optional profile photo (hidden from recruiters by default) and optional profile links. Do not collect date of birth, gender or government IDs.
 - Resume: PDF or DOCX, maximum 5 MB (configurable). Check extension, declared type and file signature; a DOCX must contain `word/document.xml`. The database stores only metadata and a storage key.
 - An application needs a complete profile (full name, city, headline, years of experience and at least one skill) and a resume. The cover note is optional (2000 characters).
 - One application per candidate per job, including after rejection or withdrawal, enforced by a database constraint. Check inside the transaction that the job is still published.
@@ -235,11 +240,11 @@ Codes: 400 invalid, 401 signed out, 403 role not allowed or bad CSRF token, 404 
 |---|---|
 | Auth | GET /auth/csrf, GET /auth/me, POST /auth/register, /auth/login, /auth/logout, /auth/change-password |
 | Public | GET /public/jobs, /public/jobs/:slug |
-| My profile | GET, PUT /me/profile; GET, POST /me/resumes; GET /me/resumes/:id/file; DELETE /me/resumes/:id |
-| My applications | POST /me/jobs/:jobId/application-start; POST /me/jobs/:jobId/applications; GET /me/applications, /me/applications/:id; POST /me/applications/:id/withdraw |
+| My profile | GET, PUT /me/profile; GET, POST, DELETE /me/photo; GET, POST /me/resumes; GET /me/resumes/:id/file; DELETE /me/resumes/:id |
+| My saved jobs & applications | GET /me/saved-jobs; POST, DELETE /me/saved-jobs/:jobId; POST /me/jobs/:jobId/application-start; POST /me/jobs/:jobId/applications; GET /me/applications, /me/applications/:id; POST /me/applications/:id/withdraw |
 | My interviews, offers, onboarding | GET /me/interviews, /me/offers, /me/offers/:id, /me/offers/:id/pdf, /me/onboarding; POST /me/offers/:id/accept, /me/offers/:id/decline, /me/onboarding/:taskId/complete |
 | Jobs | GET, POST /jobs; GET, PATCH /jobs/:id; POST /jobs/:id/publish, /jobs/:id/close, /jobs/:id/archive |
-| Applications | GET /applications, /applications/:id, /applications/:id/history, /applications/:id/resume, /candidates; POST /applications/:id/transitions |
+| Applications | GET /applications, /applications/:id, /applications/:id/history, /applications/:id/resume, /candidates, /candidates/:id/photo; POST /applications/:id/transitions |
 | Interviews | GET, POST /interviews; GET, PATCH /interviews/:id; POST /interviews/:id/cancel, /interviews/:id/complete, /interviews/:id/feedback |
 | Staff list | GET /staff (ID and name of active staff in your company, for choosing participants) |
 | Templates | GET, POST /offer-templates; PATCH /offer-templates/:id; POST /offer-templates/:id/approve |
@@ -414,3 +419,29 @@ All candidate-assistance features are rule-based and run inside our own server w
 3. **Resume check:** `POST /me/resumes/:id/analysis` extracts text in memory from the candidate's own PDF or DOCX on the server without storing or logging the text, returning an `"Automated checklist, not a hiring decision"` covering contact details, standard sections (Experience, Education, Skills), length, bullet points, profile skill coverage, and optional job keyword coverage. Rate limited.
 4. **Interview practice:** `/candidate/practice` lets candidates choose a job and review built-in behavioural, role-based, and skill-based practice questions with STAR-method tips. Typed practice notes remain in browser state only.
 5. **One-click apply:** `"Apply with saved profile"` uses the saved profile and most recent resume behind a confirmation dialog naming the job and resume, then submits via existing application validation and duplicate checks.
+
+## 20. Profile Photos, Links, Visual Refresh & Extended Candidate Features
+
+All features below run locally with deterministic server rules, without external APIs, external image/link fetching, or "AI" wording.
+
+### 20.1 Profile Photo Upload & Privacy
+- Candidates may upload an optional profile photo (JPG, PNG, or WebP, max 2 MB) via drag-and-drop or `"Change photo"`, and remove it anytime (`"Remove photo"`).
+- Server validates image magic bytes (JPG/PNG/WebP) and re-encodes via `sharp` to a square `256x256` WebP in memory (auto-orienting EXIF before stripping all EXIF/GPS/XMP metadata), then saves to the private upload folder under a random UUID key.
+- Authorized endpoints: `POST /me/photo`, `GET /me/photo`, `DELETE /me/photo` (candidate-only own photo) and `GET /candidates/:id/photo` (HR/Admin for applicants of their own company only when `showPhotoToRecruiters` is enabled; returns `404` otherwise, serving `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`).
+- `showPhotoToRecruiters` defaults to `false` (off) to mitigate bias during initial screening, accompanied by a one-line privacy note and a `"Preview as recruiter"` view on the candidate profile.
+
+### 20.2 Profile Links (Validated, Never Server-Fetched)
+- Optional candidate profile links: `linkedin`, `github`, `leetcode`, `hackerrank`, `kaggle`, `portfolio`, and one custom link (`otherLabel` + `otherUrl`).
+- Server-side Zod validation requires `https://` only, rejects embedded credentials (`user:pass@`), enforces max 200 characters, matches exact platform domains (`linkedin.com`, `github.com`, `leetcode.com`, `hackerrank.com`, `kaggle.com` or their subdomains), permits any HTTPS host for `portfolio` and `otherUrl`, and rejects `javascript:`, `data:`, and unknown fields.
+- Displayed as icon buttons with labels opening in a new tab (`rel="noopener noreferrer nofollow"`). Staff see candidate links only for applicants of their own company. The server never fetches or scrapes links and never displays solved or follower counts.
+
+### 20.3 Profile Strength (8 Items) vs. Core Apply Requirements
+- Profile strength tracks eight items (`name`, `city`, `headline`, `years of experience`, `skills`, `resume`, `photo`, and `at least one link`) via a completion ring and clickable tips on missing items.
+- Because photo and links are optional and private by default, applying for a job continues to require the five core fields (`fullName`, `city`, `headline`, `yearsExperience`, `skills`) plus a valid resume.
+
+### 20.4 Visual Polish & Candidate Productivity Features
+- Fixed viewport left sidebar with bottom-pinned user card, refined role dashboards, lighter WCAG-AA-compliant placeholder text starting with `"e.g."`, original inline SVG illustrations across greeting, public home laptop checklist, onboarding clipboard, and empty states, plus gentle reduced-motion-safe entrances, count-ups, and one-shot bar/ring animations.
+- **Next best step:** Single rule-based card selecting the top priority in strict order: (1) missing profile items, (2) no resume uploaded, (3) an issued offer waiting for a reply, (4) an interview scheduled in the next 7 days (linking to `/candidate/practice?jobId=...`), (5) a saved job closing soon (within 7 days), otherwise (6) `"Browse jobs"`, shown with a one-line reason.
+- **Saved jobs:** Candidate-only `saved_jobs` table (`POST/DELETE /me/saved-jobs/:jobId`, `GET /me/saved-jobs`), bookmark button on job cards and details, and a Candidate Saved Jobs view (`/candidate/saved-jobs`).
+- **Quick search (`Ctrl+K` / top bar):** Keyboard-accessible command dialog (`Ctrl+K` / `Cmd+K` and top bar trigger) to jump to workspace pages and search open jobs/candidates cleanly with focus management.
+- **Interview prep:** `"Prepare"` action on each upcoming interview opening `/candidate/practice?jobId=...` for that role.

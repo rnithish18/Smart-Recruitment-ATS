@@ -45,7 +45,7 @@ Modern SaaS dashboard: soft pastel page background with a faint blue-violet wash
 
 ### Do not do this
 
-- No glass blur, glows, neon shadows, 3D renders, emoji, or photos of people.
+- No glass blur, glows, neon shadows, 3D renders, emoji, or animated logo; no stock or placeholder photos (the only photos are ones a candidate uploads for themselves).
 - No invented numbers, no hardcoded demo data, and no "+32%" trend badge unless computed from real data. Show "Not enough data" when there is not enough data.
 - No marketing words such as seamless, elevate, unlock, supercharge, empower, or AI-powered. Never write "AI" anywhere in the product.
 - No lorem ipsum, "John Doe", "Acme", or real company logos. Companies stay the fictional ones from the seed.
@@ -73,7 +73,7 @@ Shape & elevation:
 
 Icons & avatars:
 - Lucide icons, 20px, inside a 40px rounded tinted chip on stat tiles.
-- People are shown as initials in a coloured circle. Companies are shown as initials in a coloured rounded square.
+- People are shown as initials in a coloured circle, or a candidate-uploaded photo when permitted. Companies are shown as initials in a coloured rounded square.
 
 ### Components
 
