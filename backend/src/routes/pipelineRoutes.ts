@@ -37,3 +37,8 @@ pipelineRouter.get(
   requireRole('HR', 'ADMIN'),
   pipelineController.listCandidates,
 );
+pipelineRouter.get(
+  '/candidates/:id/photo',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.getCandidatePhoto,
+);

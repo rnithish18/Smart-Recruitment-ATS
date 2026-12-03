@@ -324,13 +324,13 @@ async function main() {
   // 10 Jobs across all statuses
   const jobSpecs = [
     { companyId: tidewell.id, createdBy: twHr1.id, slug: 'senior-backend-engineer-tidewell', title: 'Senior Backend Engineer', department: 'Engineering', location: 'Bengaluru', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, skills: ['Node.js', 'TypeScript', 'PostgreSQL', 'REST APIs', 'Docker'], minExperienceYears: 4, salaryMin: 1800000, salaryMax: 2400000, openingsCount: 2, status: JobStatus.PUBLISHED, publishedAt: daysAgo(60) },
-    { companyId: tidewell.id, createdBy: twHr1.id, slug: 'frontend-engineer-react-tidewell', title: 'Frontend Engineer (React)', department: 'Engineering', location: 'Bengaluru', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, skills: ['React', 'TypeScript', 'CSS', 'Accessibility', 'Tailwind CSS'], minExperienceYears: 2, salaryMin: 1200000, salaryMax: 1600000, openingsCount: 2, status: JobStatus.PUBLISHED, publishedAt: daysAgo(45) },
+    { companyId: tidewell.id, createdBy: twHr1.id, slug: 'frontend-engineer-react-tidewell', title: 'Frontend Engineer (React)', department: 'Engineering', location: 'Bengaluru', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, skills: ['React', 'TypeScript', 'CSS', 'Accessibility', 'Tailwind CSS'], minExperienceYears: 2, salaryMin: 1200000, salaryMax: 1600000, openingsCount: 2, status: JobStatus.PUBLISHED, publishedAt: daysAgo(45), closingAt: daysFromNow(4) },
     { companyId: tidewell.id, createdBy: twHr2.id, slug: 'qa-automation-engineer-tidewell', title: 'QA Automation Engineer', department: 'Quality', location: 'Hyderabad', workMode: WorkMode.REMOTE, employmentType: EmploymentType.FULL_TIME, skills: ['Playwright', 'TypeScript', 'API Testing', 'CI/CD', 'SQL'], minExperienceYears: 3, salaryMin: 1000000, salaryMax: 1400000, openingsCount: 1, status: JobStatus.PUBLISHED, publishedAt: daysAgo(30) },
     { companyId: tidewell.id, createdBy: twHr2.id, slug: 'product-designer-tidewell', title: 'Product Designer', department: 'Design', location: 'Bengaluru', workMode: WorkMode.ONSITE, employmentType: EmploymentType.FULL_TIME, skills: ['Figma', 'Design Systems', 'User Research', 'WCAG'], minExperienceYears: 3, salaryMin: 1400000, salaryMax: 1900000, openingsCount: 1, status: JobStatus.CLOSED, publishedAt: daysAgo(85), closedAt: daysAgo(10) },
     { companyId: tidewell.id, createdBy: twHr1.id, slug: 'security-engineer-intern-tidewell', title: 'Security Engineering Intern', department: 'Security', location: 'Bengaluru', workMode: WorkMode.HYBRID, employmentType: EmploymentType.INTERNSHIP, skills: ['AppSec', 'OWASP', 'Node.js', 'Git'], minExperienceYears: 0, salaryMin: 300000, salaryMax: 420000, openingsCount: 1, status: JobStatus.DRAFT },
     { companyId: tidewell.id, createdBy: twHr1.id, slug: 'data-analyst-archived-tidewell', title: 'Junior Data Analyst', department: 'Analytics', location: 'Chennai', workMode: WorkMode.REMOTE, employmentType: EmploymentType.FULL_TIME, skills: ['SQL', 'Python', 'Statistics', 'Reporting'], minExperienceYears: 1, salaryMin: 700000, salaryMax: 900000, openingsCount: 1, status: JobStatus.ARCHIVED, publishedAt: daysAgo(90), closedAt: daysAgo(30), archivedAt: daysAgo(20) },
     { companyId: marigold.id, createdBy: mfHr1.id, slug: 'operations-coordinator-marigold', title: 'Operations Coordinator', department: 'Operations', location: 'Mumbai', workMode: WorkMode.ONSITE, employmentType: EmploymentType.FULL_TIME, skills: ['Logistics', 'Fleet Planning', 'Dispatch', 'Excel', 'SQL'], minExperienceYears: 2, salaryMin: 600000, salaryMax: 850000, openingsCount: 3, status: JobStatus.PUBLISHED, publishedAt: daysAgo(55) },
-    { companyId: marigold.id, createdBy: mfHr1.id, slug: 'supply-chain-analyst-marigold', title: 'Supply Chain Analyst', department: 'Analytics', location: 'Chennai', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, skills: ['SQL', 'Forecasting', 'Inventory', 'Excel', 'ERP'], minExperienceYears: 3, salaryMin: 900000, salaryMax: 1200000, openingsCount: 1, status: JobStatus.PUBLISHED, publishedAt: daysAgo(40) },
+    { companyId: marigold.id, createdBy: mfHr1.id, slug: 'supply-chain-analyst-marigold', title: 'Supply Chain Analyst', department: 'Analytics', location: 'Chennai', workMode: WorkMode.HYBRID, employmentType: EmploymentType.FULL_TIME, skills: ['SQL', 'Forecasting', 'Inventory', 'Excel', 'ERP'], minExperienceYears: 3, salaryMin: 900000, salaryMax: 1200000, openingsCount: 1, status: JobStatus.PUBLISHED, publishedAt: daysAgo(40), closingAt: daysFromNow(5) },
     { companyId: marigold.id, createdBy: mfHr2.id, slug: 'fleet-dispatch-lead-marigold', title: 'Fleet Dispatch Lead', department: 'Operations', location: 'Delhi', workMode: WorkMode.ONSITE, employmentType: EmploymentType.CONTRACT, skills: ['Dispatch', 'Route Optimization', 'Compliance', 'Freight'], minExperienceYears: 4, salaryMin: 800000, salaryMax: 1000000, openingsCount: 1, status: JobStatus.CLOSED, publishedAt: daysAgo(75), closedAt: daysAgo(15) },
     { companyId: marigold.id, createdBy: mfHr2.id, slug: 'warehouse-supervisor-marigold', title: 'Warehouse Supervisor', department: 'Logistics', location: 'Pune', workMode: WorkMode.ONSITE, employmentType: EmploymentType.FULL_TIME, skills: ['Inventory Control', 'Safety', 'Shift Planning', 'ERP'], minExperienceYears: 3, salaryMin: 550000, salaryMax: 750000, openingsCount: 2, status: JobStatus.DRAFT },
   ];
@@ -347,6 +347,14 @@ async function main() {
     });
     jobs.push(job);
   }
+
+  // Seed saved job closing soon for Candidate 1 (without touching privacy-by-default photo/links)
+  await prisma.savedJob.create({
+    data: {
+      candidateId: candidateUsers[0]!.id,
+      jobId: jobs[1]!.id,
+    },
+  });
 
   // ~60 Applications across all stages with valid history, interviews, offers, onboarding
   // Eligible jobs for applications: published or closed (and archived job only has final-stage apps!)

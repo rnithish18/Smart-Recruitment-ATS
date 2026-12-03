@@ -1,8 +1,10 @@
 import { TZDate } from '@date-fns/tz';
+import { computeNextBestStep, computeProfileStrength } from '@ats/shared';
 import { endOfWeek, startOfWeek } from 'date-fns';
 import { prisma } from '../db/prisma.js';
 import { forbidden } from '../utils/errors.js';
 import { getRecommendedJobs } from './candidateAssistService.js';
+import { hasAnyProfileLink } from './candidateService.js';
 
 export interface BellNotificationItem {
   id: string;
@@ -24,8 +26,9 @@ export async function getCandidateOverview(candidateId: string) {
     pendingOffers,
     onboardingTasks,
     recommendedResult,
+    savedJobRows,
   ] = await Promise.all([
-    prisma.user.findUnique({ where: { id: candidateId }, select: { fullName: true } }),
+    prisma.user.findUnique({ where: { id: candidateId }, select: { fullName: true, email: true } }),
     prisma.candidateProfile.findUnique({ where: { userId: candidateId } }),
     prisma.resume.count({ where: { candidateId, deletedAt: null } }),
     prisma.job.count({ where: { status: 'PUBLISHED' } }),
@@ -52,7 +55,10 @@ export async function getCandidateOverview(candidateId: string) {
       },
       include: {
         application: {
-          select: { id: true, job: { select: { title: true, company: { select: { name: true } } } } },
+          select: {
+            id: true,
+            job: { select: { id: true, title: true, company: { select: { name: true } } } },
+          },
         },
       },
       orderBy: { startsAt: 'asc' },
@@ -75,24 +81,78 @@ export async function getCandidateOverview(candidateId: string) {
         application: { candidateId },
         ownerType: 'CANDIDATE',
       },
-      select: { status: true },
+      select: { id: true, title: true, dueDate: true, status: true },
+      orderBy: { dueDate: 'asc' },
     }),
-    getRecommendedJobs(candidateId, 3),
+    getRecommendedJobs(candidateId, 12),
+    prisma.savedJob.findMany({
+      where: { candidateId, job: { status: 'PUBLISHED' } },
+      include: {
+        job: {
+          select: {
+            id: true,
+            slug: true,
+            title: true,
+            company: { select: { name: true } },
+            closingAt: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    }),
   ]);
 
-  const missingProfileFields: string[] = [];
-  if (!user?.fullName || user.fullName.trim().length < 2) missingProfileFields.push('Full name');
-  if (!profile?.city) missingProfileFields.push('City');
-  if (!profile?.headline) missingProfileFields.push('Headline');
-  if (profile?.yearsExperience === null || profile?.yearsExperience === undefined) {
-    missingProfileFields.push('Years of experience');
-  }
-  if (!profile?.skills || profile.skills.length === 0) missingProfileFields.push('Skills');
-  if (resumeCount === 0) missingProfileFields.push('Resume');
+  const appliedJobIds = new Set(applications.map((a) => a.jobId));
+  const hasPhoto = Boolean(profile?.photoKey);
+  const hasAnyLink = hasAnyProfileLink(profile);
+  const profileStrength = computeProfileStrength({
+    fullName: user?.fullName,
+    city: profile?.city,
+    headline: profile?.headline,
+    yearsExperience: profile?.yearsExperience,
+    skills: profile?.skills,
+    resumeCount,
+    hasPhoto,
+    hasAnyLink,
+  });
 
-  const totalChecklistSteps = 6;
-  const completedSteps = Math.max(0, totalChecklistSteps - missingProfileFields.length);
-  const profileCompletionPercent = Math.round((completedSteps / totalChecklistSteps) * 100);
+  const mappedOffers = pendingOffers.map((o) => ({
+    id: o.id,
+    applicationId: o.application.id,
+    jobTitle: o.application.job.title,
+    companyName: o.application.job.company.name,
+    salary: o.salary,
+    currency: o.currency,
+    issuedAt: o.issuedAt?.toISOString() ?? null,
+  }));
+
+  const mappedInterviews = upcomingInterviews.map((iv) => ({
+    id: iv.id,
+    jobId: iv.application.job.id,
+    title: iv.title,
+    jobTitle: iv.application.job.title,
+    companyName: iv.application.job.company.name,
+    startsAt: iv.startsAt.toISOString(),
+    timeZone: iv.timeZone,
+    type: iv.type,
+  }));
+
+  const mappedSavedJobs = savedJobRows.map((s) => ({
+    id: s.job.id,
+    slug: s.job.slug,
+    title: s.job.title,
+    companyName: s.job.company.name,
+    closingAt: s.job.closingAt?.toISOString() ?? null,
+    alreadyApplied: appliedJobIds.has(s.job.id),
+  }));
+
+  const nextBestStep = computeNextBestStep({
+    missingCoreItems: profileStrength.missingCoreItems,
+    resumeCount,
+    pendingOffers: mappedOffers,
+    upcomingInterviews: mappedInterviews,
+    savedJobs: mappedSavedJobs,
+  });
 
   const onboardingTotalTasks = onboardingTasks.length;
   const onboardingCompletedTasks = onboardingTasks.filter((t) => t.status === 'DONE').length;
@@ -121,11 +181,39 @@ export async function getCandidateOverview(candidateId: string) {
     })),
   ];
 
+  const linksCount = [
+    profile?.linkedinUrl,
+    profile?.githubUrl,
+    profile?.leetcodeUrl,
+    profile?.hackerrankUrl,
+    profile?.kaggleUrl,
+    profile?.portfolioUrl,
+    profile?.otherLinkUrl,
+  ].filter(Boolean).length;
+
   return {
-    profileComplete: missingProfileFields.length === 0,
-    profileCompletionPercent,
-    missingProfileFields,
+    profileComplete: profileStrength.coreComplete,
+    profileCompletionPercent: profileStrength.percent,
+    missingProfileFields: profileStrength.missingItems,
+    profileStrength,
+    profileSummary: {
+      fullName: user?.fullName ?? '',
+      email: user?.email ?? '',
+      city: profile?.city ?? '',
+      headline: profile?.headline ?? '',
+      yearsExperience: profile?.yearsExperience ?? 0,
+      hasPhoto,
+      showPhotoToRecruiters: profile?.showPhotoToRecruiters ?? false,
+      photoUrl:
+        hasPhoto && profile
+          ? `/api/me/photo?v=${encodeURIComponent(profile.updatedAt.toISOString())}`
+          : null,
+      linksCount,
+    },
+    nextBestStep,
     openJobsCount,
+    savedJobsCount: mappedSavedJobs.length,
+    savedJobs: mappedSavedJobs.slice(0, 5),
     applicationsCount: applications.length,
     applications: applications.slice(0, 5).map((a) => ({
       id: a.id,
@@ -136,28 +224,18 @@ export async function getCandidateOverview(candidateId: string) {
       submittedAt: a.submittedAt.toISOString(),
       statusChangedAt: a.statusChangedAt.toISOString(),
     })),
-    upcomingInterviews: upcomingInterviews.map((iv) => ({
-      id: iv.id,
-      title: iv.title,
-      jobTitle: iv.application.job.title,
-      companyName: iv.application.job.company.name,
-      startsAt: iv.startsAt.toISOString(),
-      timeZone: iv.timeZone,
-      type: iv.type,
-    })),
-    pendingOffers: pendingOffers.map((o) => ({
-      id: o.id,
-      applicationId: o.application.id,
-      jobTitle: o.application.job.title,
-      companyName: o.application.job.company.name,
-      salary: o.salary,
-      currency: o.currency,
-      issuedAt: o.issuedAt?.toISOString() ?? null,
-    })),
+    upcomingInterviews: mappedInterviews,
+    pendingOffers: mappedOffers,
     pendingOnboardingTasks: pendingTasks,
     onboardingTotalTasks,
     onboardingCompletedTasks,
     onboardingPercent,
+    onboardingTasksPreview: onboardingTasks.slice(0, 4).map((t) => ({
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      dueDate: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null,
+    })),
     recommendedJobs: recommendedResult.data,
     notifications,
   };

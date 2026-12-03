@@ -140,6 +140,7 @@ model User {
   issuedOffers           Offer[]                 @relation("OfferIssuer")
   notifications          Notification[]
   activityLogs           ActivityLog[]
+  savedJobs              SavedJob[]
 
   @@index([companyId])
   @@index([roleCode])
@@ -175,6 +176,7 @@ model Job {
   openingsCount     Int                @default(1) @map("openings_count")
   status            JobStatus          @default(DRAFT)
   publishedAt       DateTime?          @map("published_at") @db.Timestamptz(6)
+  closingAt         DateTime?          @map("closing_at") @db.Timestamptz(6)
   closedAt          DateTime?          @map("closed_at") @db.Timestamptz(6)
   archivedAt        DateTime?          @map("archived_at") @db.Timestamptz(6)
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -184,6 +186,7 @@ model Job {
   creator           User               @relation("JobCreator", fields: [createdBy], references: [id])
   applicationStarts ApplicationStart[]
   applications      Application[]
+  savedBy           SavedJob[]
 
   @@index([companyId])
   @@index([status])
@@ -191,19 +194,44 @@ model Job {
 }
 
 model CandidateProfile {
-  id              String   @id @default(uuid()) @db.Uuid
-  userId          String   @unique @map("user_id") @db.Uuid
-  phone           String?  @db.VarChar(32)
-  city            String?  @db.VarChar(100)
-  headline        String?  @db.VarChar(180)
-  yearsExperience Int?     @map("years_experience")
-  skills          String[] @default([])
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                    String   @id @default(uuid()) @db.Uuid
+  userId                String   @unique @map("user_id") @db.Uuid
+  phone                 String?  @db.VarChar(32)
+  city                  String?  @db.VarChar(100)
+  headline              String?  @db.VarChar(180)
+  yearsExperience       Int?     @map("years_experience")
+  skills                String[] @default([])
+  photoKey              String?  @map("photo_key") @db.VarChar(255)
+  showPhotoToRecruiters Boolean  @default(false) @map("show_photo_to_recruiters")
+  linkedinUrl           String?  @map("linkedin_url") @db.VarChar(200)
+  githubUrl             String?  @map("github_url") @db.VarChar(200)
+  leetcodeUrl           String?  @map("leetcode_url") @db.VarChar(200)
+  hackerrankUrl         String?  @map("hackerrank_url") @db.VarChar(200)
+  kaggleUrl             String?  @map("kaggle_url") @db.VarChar(200)
+  portfolioUrl          String?  @map("portfolio_url") @db.VarChar(200)
+  otherLinkLabel        String?  @map("other_link_label") @db.VarChar(60)
+  otherLinkUrl          String?  @map("other_link_url") @db.VarChar(200)
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("candidate_profiles")
+}
+
+model SavedJob {
+  id          String   @id @default(uuid()) @db.Uuid
+  candidateId String   @map("candidate_id") @db.Uuid
+  jobId       String   @map("job_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  candidate User @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  job       Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([candidateId, jobId])
+  @@index([candidateId])
+  @@index([jobId])
+  @@map("saved_jobs")
 }
 
 model Resume {

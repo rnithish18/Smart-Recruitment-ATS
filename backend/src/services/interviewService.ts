@@ -597,7 +597,7 @@ export async function listCandidateInterviews(candidateId: string) {
       application: {
         select: {
           id: true,
-          job: { select: { title: true, company: { select: { name: true } } } },
+          job: { select: { id: true, title: true, company: { select: { name: true } } } },
         },
       },
     },
@@ -607,6 +607,7 @@ export async function listCandidateInterviews(candidateId: string) {
   return rows.map((iv) => ({
     id: iv.id,
     applicationId: iv.application.id,
+    jobId: iv.application.job.id,
     jobTitle: iv.application.job.title,
     companyName: iv.application.job.company.name,
     title: iv.title,

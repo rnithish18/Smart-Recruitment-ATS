@@ -1,6 +1,67 @@
 import { z } from 'zod';
 import { ApplicationStatusSchema } from '../enums.js';
 
+export function validateProfileUrl(
+  raw: string,
+  allowedDomain?: string,
+): { ok: true; value: string } | { ok: false; message: string } {
+  const trimmed = raw.trim();
+  if (trimmed.length > 200) {
+    return { ok: false, message: 'URL must be at most 200 characters' };
+  }
+  if (/\s/.test(trimmed)) {
+    return { ok: false, message: 'URL cannot contain spaces' };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, message: 'Enter a valid HTTPS URL' };
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, message: 'Only https:// links are allowed' };
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    return { ok: false, message: 'URL must not include credentials' };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!host || !host.includes('.')) {
+    return { ok: false, message: 'Enter a valid web hostname' };
+  }
+
+  if (allowedDomain) {
+    const domain = allowedDomain.toLowerCase();
+    if (host !== domain && !host.endsWith(`.${domain}`)) {
+      return { ok: false, message: `URL must belong to ${domain}` };
+    }
+  }
+
+  return { ok: true, value: trimmed };
+}
+
+function optionalHttpsLink(allowedDomain?: string) {
+  return z
+    .preprocess((val) => {
+      if (val === undefined) return undefined;
+      if (val === null) return null;
+      if (typeof val === 'string' && val.trim() === '') return null;
+      return val;
+    }, z.string().nullable().optional())
+    .superRefine((val, ctx) => {
+      if (val === undefined || val === null) return;
+      const checked = validateProfileUrl(val, allowedDomain);
+      if (!checked.ok) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: checked.message,
+        });
+      }
+    });
+}
+
 export const candidateProfileSchema = z
   .object({
     fullName: z.string().trim().min(2, 'Enter your full name').max(120),
@@ -12,6 +73,25 @@ export const candidateProfileSchema = z
       .array(z.string().trim().min(1).max(50))
       .min(1, 'Add at least one skill')
       .max(30),
+    showPhotoToRecruiters: z.boolean().optional(),
+    linkedinUrl: optionalHttpsLink('linkedin.com'),
+    githubUrl: optionalHttpsLink('github.com'),
+    leetcodeUrl: optionalHttpsLink('leetcode.com'),
+    hackerrankUrl: optionalHttpsLink('hackerrank.com'),
+    kaggleUrl: optionalHttpsLink('kaggle.com'),
+    portfolioUrl: optionalHttpsLink(),
+    otherLinkLabel: z
+      .preprocess(
+        (val) => (typeof val === 'string' && val.trim() === '' ? null : val),
+        z.string().trim().max(60, 'Label must be at most 60 characters').nullable().optional(),
+      ),
+    otherLinkUrl: optionalHttpsLink(),
+  })
+  .strict();
+
+export const photoVisibilitySchema = z
+  .object({
+    showPhotoToRecruiters: z.boolean(),
   })
   .strict();
 
@@ -49,6 +129,7 @@ export const analyzeResumeSchema = z
   .strict();
 
 export type CandidateProfileInput = z.infer<typeof candidateProfileSchema>;
+export type PhotoVisibilityInput = z.infer<typeof photoVisibilitySchema>;
 export type SubmitApplicationInput = z.infer<typeof submitApplicationSchema>;
 export type TransitionApplicationInput = z.infer<typeof transitionApplicationSchema>;
 export type AnalyzeResumeInput = z.infer<typeof analyzeResumeSchema>;

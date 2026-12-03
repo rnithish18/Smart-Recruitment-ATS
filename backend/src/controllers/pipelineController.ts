@@ -103,3 +103,18 @@ export const listCandidates: RequestHandler = async (req, res, next) => {
     next(err);
   }
 };
+
+export const getCandidatePhoto: RequestHandler = async (req, res, next) => {
+  try {
+    const fullPath = await pipelineService.getApplicantPhotoForStaff(
+      req.currentUser!.companyId,
+      String(req.params.id),
+    );
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    fs.createReadStream(fullPath).pipe(res);
+  } catch (err) {
+    next(err);
+  }
+};

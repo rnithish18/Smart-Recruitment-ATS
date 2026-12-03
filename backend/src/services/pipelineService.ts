@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Prisma } from '@prisma/client';
 import {
   canTransitionStatus,
@@ -7,6 +9,10 @@ import {
 } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
+import { getUploadsRoot, pickProfileLinks } from './candidateService.js';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function transitionApplicationStatus(params: {
   applicationId: string;
@@ -285,7 +291,31 @@ export async function getStaffApplicationDetail(companyId: string | null, applic
     orderBy: { createdAt: 'desc' },
   });
 
-  return { application: app, activity };
+  const cp = app.candidate.candidateProfile;
+  const hasVisiblePhoto = Boolean(cp?.photoKey && cp.showPhotoToRecruiters);
+
+  return {
+    application: {
+      ...app,
+      candidate: {
+        id: app.candidate.id,
+        fullName: app.candidate.fullName,
+        email: app.candidate.email,
+        photoUrl: hasVisiblePhoto ? `/api/candidates/${app.candidate.id}/photo` : null,
+        candidateProfile: cp
+          ? {
+              phone: cp.phone,
+              city: cp.city,
+              headline: cp.headline,
+              yearsExperience: cp.yearsExperience,
+              skills: cp.skills,
+              ...pickProfileLinks(cp),
+            }
+          : null,
+      },
+    },
+    activity,
+  };
 }
 
 export async function getStaffApplicationHistory(companyId: string | null, applicationId: string) {
@@ -357,25 +387,66 @@ export async function searchCompanyCandidates(
   ]);
 
   return {
-    data: users.map((u) => ({
-      id: u.id,
-      fullName: u.fullName,
-      email: u.email,
-      city: u.candidateProfile?.city ?? null,
-      headline: u.candidateProfile?.headline ?? null,
-      yearsExperience: u.candidateProfile?.yearsExperience ?? null,
-      skills: u.candidateProfile?.skills ?? [],
-      applicationsCount: u.applications.length,
-      latestApplication: u.applications[0]
-        ? {
-            id: u.applications[0].id,
-            jobTitle: u.applications[0].job.title,
-            status: u.applications[0].status,
-          }
-        : null,
-    })),
+    data: users.map((u) => {
+      const cp = u.candidateProfile;
+      const hasVisiblePhoto = Boolean(cp?.photoKey && cp.showPhotoToRecruiters);
+      return {
+        id: u.id,
+        fullName: u.fullName,
+        email: u.email,
+        city: cp?.city ?? null,
+        headline: cp?.headline ?? null,
+        yearsExperience: cp?.yearsExperience ?? null,
+        skills: cp?.skills ?? [],
+        photoUrl: hasVisiblePhoto ? `/api/candidates/${u.id}/photo` : null,
+        links: pickProfileLinks(cp ?? null),
+        applicationsCount: u.applications.length,
+        latestApplication: u.applications[0]
+          ? {
+              id: u.applications[0].id,
+              jobTitle: u.applications[0].job.title,
+              status: u.applications[0].status,
+            }
+          : null,
+      };
+    }),
     page,
     pageSize,
     total,
   };
+}
+
+export async function getApplicantPhotoForStaff(companyId: string | null, candidateId: string) {
+  if (!companyId) throw forbidden();
+  if (!UUID_REGEX.test(candidateId)) {
+    throw notFound('Candidate photo not found');
+  }
+
+  const candidate = await prisma.user.findFirst({
+    where: {
+      id: candidateId,
+      roleCode: 'CANDIDATE',
+      applications: { some: { job: { companyId } } },
+    },
+    include: {
+      candidateProfile: {
+        select: { photoKey: true, showPhotoToRecruiters: true },
+      },
+    },
+  });
+
+  if (
+    !candidate?.candidateProfile?.photoKey ||
+    !candidate.candidateProfile.showPhotoToRecruiters
+  ) {
+    throw notFound('Candidate photo not found');
+  }
+
+  const root = path.resolve(getUploadsRoot());
+  const fullPath = path.resolve(root, candidate.candidateProfile.photoKey);
+  if (!fullPath.startsWith(root + path.sep) || !fs.existsSync(fullPath)) {
+    throw notFound('Candidate photo not found');
+  }
+
+  return fullPath;
 }

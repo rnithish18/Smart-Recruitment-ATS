@@ -1,10 +1,17 @@
 import path from 'node:path';
+import sharp from 'sharp';
 
 export interface FileCheckResult {
   ok: boolean;
   reason?: string;
   extension?: '.pdf' | '.docx';
 }
+
+export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
+export type ImageCheckResult =
+  | { ok: true; webpBuffer: Buffer }
+  | { ok: false; status: 400 | 413 | 415; reason: string };
 
 const PDF_MIME = 'application/pdf';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -52,4 +59,88 @@ export function validateResumeBuffer(
   }
 
   return { ok: false, reason: 'Only PDF and DOCX resume files are allowed' };
+}
+
+function detectImageSignature(buffer: Buffer): 'jpeg' | 'png' | 'webp' | null {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'jpeg';
+  }
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'png';
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'webp';
+  }
+  return null;
+}
+
+export async function validateAndNormalizePhotoBuffer(
+  originalName: string,
+  mimeType: string,
+  buffer: Buffer,
+  maxBytes: number = MAX_PHOTO_BYTES,
+): Promise<ImageCheckResult> {
+  if (buffer.length === 0) {
+    return { ok: false, status: 400, reason: 'Uploaded photo is empty' };
+  }
+  if (buffer.length > maxBytes) {
+    return { ok: false, status: 413, reason: 'Profile photo exceeds maximum size of 2 MB' };
+  }
+
+  const ext = path.extname(originalName).toLowerCase();
+  const normalizedMime = mimeType.toLowerCase();
+  const detected = detectImageSignature(buffer);
+
+  if (!detected) {
+    return {
+      ok: false,
+      status: 415,
+      reason: 'File content is not a valid JPG, PNG, or WebP image',
+    };
+  }
+
+  const expectedByFormat: Record<'jpeg' | 'png' | 'webp', { exts: string[]; mimes: string[] }> = {
+    jpeg: { exts: ['.jpg', '.jpeg'], mimes: ['image/jpeg', 'image/jpg'] },
+    png: { exts: ['.png'], mimes: ['image/png'] },
+    webp: { exts: ['.webp'], mimes: ['image/webp'] },
+  };
+  const expected = expectedByFormat[detected];
+  if (!expected.exts.includes(ext) || !expected.mimes.includes(normalizedMime)) {
+    return {
+      ok: false,
+      status: 415,
+      reason: 'Image extension or MIME type does not match the file content',
+    };
+  }
+
+  try {
+    // Re-encode to 256x256 square WebP after EXIF auto-orientation, stripping EXIF/GPS/XMP metadata
+    const webpBuffer = await sharp(buffer, { limitInputPixels: 25_000_000 })
+      .rotate()
+      .resize(256, 256, { fit: 'cover', position: 'centre' })
+      .webp({ quality: 82 })
+      .toBuffer();
+
+    return { ok: true, webpBuffer };
+  } catch {
+    return {
+      ok: false,
+      status: 415,
+      reason: 'Could not decode image file. Upload a valid JPG, PNG, or WebP photo.',
+    };
+  }
 }

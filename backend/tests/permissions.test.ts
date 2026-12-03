@@ -25,6 +25,7 @@ describe('Table-driven Permission Matrix (7 Actors across 2 Companies)', () => {
   let companyAId = '';
   let companyBId = '';
   let jobAId = '';
+  let cand1Id = '';
   let cand1ResumeId = '';
   let cand1AppId = '';
   let tplAId = '';
@@ -143,8 +144,8 @@ describe('Table-driven Permission Matrix (7 Actors across 2 Companies)', () => {
       .set('x-csrf-token', clients.cand1.csrf)
       .send({ resumeId: cand1ResumeId });
     cand1AppId = appCreate.body.application.id as string;
+    cand1Id = cand1.id;
     void adminA;
-    void cand1;
   });
 
   afterAll(async () => {
@@ -222,6 +223,24 @@ describe('Table-driven Permission Matrix (7 Actors across 2 Companies)', () => {
         method: 'post' as const,
         path: `/api/offer-templates/${tplAId}/approve`,
         expected: { visitor: 403, cand1: 403, cand2: 403, hrA: 403, adminB: 404, hrB: 403, adminA: 200 },
+      },
+      {
+        label: 'Saved jobs endpoint',
+        method: 'get' as const,
+        path: '/api/me/saved-jobs',
+        expected: { visitor: 401, cand1: 200, cand2: 200, hrA: 403, adminA: 403, hrB: 403, adminB: 403 },
+      },
+      {
+        label: 'Candidate own photo endpoint',
+        method: 'get' as const,
+        path: '/api/me/photo',
+        expected: { visitor: 401, cand1: 404, cand2: 404, hrA: 403, adminA: 403, hrB: 403, adminB: 403 },
+      },
+      {
+        label: 'Staff candidate photo endpoint (hidden by default)',
+        method: 'get' as const,
+        path: `/api/candidates/${cand1Id}/photo`,
+        expected: { visitor: 401, cand1: 403, cand2: 403, hrA: 404, adminA: 404, hrB: 404, adminB: 404 },
       },
     ];
 

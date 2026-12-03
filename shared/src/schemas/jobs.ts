@@ -18,6 +18,11 @@ const optionalNonNegativeYears = z.preprocess(
 
 const jobSkillsArray = z.array(z.string().trim().min(1).max(50)).max(30);
 
+const optionalClosingDate = z.preprocess(
+  (val) => (val === '' || val === null || val === undefined ? null : val),
+  z.string().datetime({ offset: true }).nullable().optional(),
+);
+
 export const createJobSchema = z
   .object({
     title: z.string().trim().min(2, 'Enter a job title').max(160),
@@ -33,6 +38,7 @@ export const createJobSchema = z
     salaryMax: optionalPositiveInt,
     salaryCurrency: optionalCurrency,
     openingsCount: z.coerce.number().int().min(1).max(500).default(1),
+    closingAt: optionalClosingDate,
   })
   .strict()
   .refine(
@@ -63,6 +69,7 @@ export const updateJobSchema = z
     salaryMax: optionalPositiveInt,
     salaryCurrency: optionalCurrency,
     openingsCount: z.coerce.number().int().min(1).max(500).optional(),
+    closingAt: optionalClosingDate,
   })
   .strict();
 

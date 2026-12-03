@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { RequestHandler } from 'express';
-import { analyzeResumeSchema, candidateProfileSchema, submitApplicationSchema } from '@ats/shared';
+import {
+  analyzeResumeSchema,
+  candidateProfileSchema,
+  photoVisibilitySchema,
+  submitApplicationSchema,
+} from '@ats/shared';
 import { env } from '../config/env.js';
 import * as candidateAssistService from '../services/candidateAssistService.js';
 import * as candidateService from '../services/candidateService.js';
@@ -174,6 +179,82 @@ export const analyzeResume: RequestHandler = async (req, res, next) => {
       input.jobId,
     );
     res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getMyPhoto: RequestHandler = async (req, res, next) => {
+  try {
+    const fullPath = await candidateService.getCandidatePhotoRecord(req.currentUser!.id);
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    fs.createReadStream(fullPath).pipe(res);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const uploadPhoto: RequestHandler = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      throw badRequest('Attach a JPG, PNG, or WebP profile photo');
+    }
+    const result = await candidateService.saveCandidatePhoto(req.currentUser!.id, req.file);
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deletePhoto: RequestHandler = async (req, res, next) => {
+  try {
+    await candidateService.deleteCandidatePhoto(req.currentUser!.id);
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updatePhotoVisibility: RequestHandler = async (req, res, next) => {
+  try {
+    const input = photoVisibilitySchema.parse(req.body);
+    const profile = await candidateService.updateCandidatePhotoVisibility(
+      req.currentUser!.id,
+      input.showPhotoToRecruiters,
+    );
+    res.json({ profile });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listSavedJobs: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await candidateService.listSavedJobs(req.currentUser!.id);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const saveJob: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await candidateService.saveCandidateJob(
+      req.currentUser!.id,
+      String(req.params.jobId),
+    );
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const removeSavedJob: RequestHandler = async (req, res, next) => {
+  try {
+    await candidateService.removeSavedJob(req.currentUser!.id, String(req.params.jobId));
+    res.status(204).send();
   } catch (err) {
     next(err);
   }

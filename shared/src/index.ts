@@ -3,6 +3,7 @@ export * from './types.js';
 export * from './transitions.js';
 export * from './matching.js';
 export * from './resumeCheck.js';
+export * from './candidateStrength.js';
 export * from './schemas/auth.js';
 export * from './schemas/jobs.js';
 export * from './schemas/applications.js';

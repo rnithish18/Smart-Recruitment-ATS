@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
-import { analyzeResumeSchema, candidateProfileSchema, submitApplicationSchema } from '@ats/shared';
+import {
+  analyzeResumeSchema,
+  candidateProfileSchema,
+  photoVisibilitySchema,
+  submitApplicationSchema,
+} from '@ats/shared';
 import { env } from '../config/env.js';
 import * as candidateController from '../controllers/candidateController.js';
 import { requireRole } from '../middleware/auth.js';
@@ -11,6 +16,14 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: env.MAX_UPLOAD_MB * 1024 * 1024,
+    files: 1,
+  },
+});
+
+const photoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 6 * 1024 * 1024,
     files: 1,
   },
 });
@@ -49,6 +62,30 @@ candidateRouter.put(
   requireRole('CANDIDATE'),
   validateBody(candidateProfileSchema),
   candidateController.updateProfile,
+);
+
+candidateRouter.get('/me/photo', requireRole('CANDIDATE'), candidateController.getMyPhoto);
+candidateRouter.post(
+  '/me/photo',
+  requireRole('CANDIDATE'),
+  uploadRateLimiter,
+  photoUpload.single('file'),
+  candidateController.uploadPhoto,
+);
+candidateRouter.delete('/me/photo', requireRole('CANDIDATE'), candidateController.deletePhoto);
+candidateRouter.patch(
+  '/me/photo-visibility',
+  requireRole('CANDIDATE'),
+  validateBody(photoVisibilitySchema),
+  candidateController.updatePhotoVisibility,
+);
+
+candidateRouter.get('/me/saved-jobs', requireRole('CANDIDATE'), candidateController.listSavedJobs);
+candidateRouter.post('/me/saved-jobs/:jobId', requireRole('CANDIDATE'), candidateController.saveJob);
+candidateRouter.delete(
+  '/me/saved-jobs/:jobId',
+  requireRole('CANDIDATE'),
+  candidateController.removeSavedJob,
 );
 
 candidateRouter.get('/me/resumes', requireRole('CANDIDATE'), candidateController.listResumes);

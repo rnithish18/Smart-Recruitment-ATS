@@ -10,7 +10,7 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function getRecommendedJobs(candidateId: string, limit = 50) {
-  const [profile, jobs, existingApps] = await Promise.all([
+  const [profile, jobs, existingApps, savedJobs] = await Promise.all([
     prisma.candidateProfile.findUnique({ where: { userId: candidateId } }),
     prisma.job.findMany({
       where: { status: 'PUBLISHED' },
@@ -21,9 +21,14 @@ export async function getRecommendedJobs(candidateId: string, limit = 50) {
       where: { candidateId },
       select: { jobId: true },
     }),
+    prisma.savedJob.findMany({
+      where: { candidateId },
+      select: { jobId: true },
+    }),
   ]);
 
   const appliedJobIds = new Set(existingApps.map((a) => a.jobId));
+  const savedJobIds = new Set(savedJobs.map((s) => s.jobId));
   const candidateData = {
     skills: profile?.skills ?? [],
     yearsExperience: profile?.yearsExperience ?? null,
@@ -51,10 +56,12 @@ export async function getRecommendedJobs(candidateId: string, limit = 50) {
           salaryCurrency: j.salaryCurrency,
           openingsCount: j.openingsCount,
           publishedAt: j.publishedAt?.toISOString() ?? null,
+          closingAt: j.closingAt?.toISOString() ?? null,
           companyName: j.company.name,
         },
         match,
         alreadyApplied: appliedJobIds.has(j.id),
+        saved: savedJobIds.has(j.id),
       };
     })
     .sort((a, b) => {

@@ -1,33 +1,107 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CandidateProfileInput, SubmitApplicationInput } from '@ats/shared';
+import {
+  computeProfileStrength,
+  computeSmartMatch,
+  type CandidateProfileInput,
+  type SubmitApplicationInput,
+} from '@ats/shared';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
-import { badRequest, conflict, notFound } from '../utils/errors.js';
-import { validateResumeBuffer } from '../utils/fileCheck.js';
+import { AppError, badRequest, conflict, notFound } from '../utils/errors.js';
+import { validateAndNormalizePhotoBuffer, validateResumeBuffer } from '../utils/fileCheck.js';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function getUploadsRoot(): string {
   const root = path.resolve(process.cwd(), env.UPLOAD_DIR);
   fs.mkdirSync(path.join(root, 'resumes'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'photos'), { recursive: true });
   return root;
 }
 
+export function pickProfileLinks(profile: {
+  linkedinUrl?: string | null;
+  githubUrl?: string | null;
+  leetcodeUrl?: string | null;
+  hackerrankUrl?: string | null;
+  kaggleUrl?: string | null;
+  portfolioUrl?: string | null;
+  otherLinkLabel?: string | null;
+  otherLinkUrl?: string | null;
+} | null) {
+  return {
+    linkedinUrl: profile?.linkedinUrl ?? null,
+    githubUrl: profile?.githubUrl ?? null,
+    leetcodeUrl: profile?.leetcodeUrl ?? null,
+    hackerrankUrl: profile?.hackerrankUrl ?? null,
+    kaggleUrl: profile?.kaggleUrl ?? null,
+    portfolioUrl: profile?.portfolioUrl ?? null,
+    otherLinkLabel: profile?.otherLinkLabel ?? null,
+    otherLinkUrl: profile?.otherLinkUrl ?? null,
+  };
+}
+
+export function hasAnyProfileLink(profile: {
+  linkedinUrl?: string | null;
+  githubUrl?: string | null;
+  leetcodeUrl?: string | null;
+  hackerrankUrl?: string | null;
+  kaggleUrl?: string | null;
+  portfolioUrl?: string | null;
+  otherLinkUrl?: string | null;
+} | null): boolean {
+  if (!profile) return false;
+  return Boolean(
+    profile.linkedinUrl ||
+      profile.githubUrl ||
+      profile.leetcodeUrl ||
+      profile.hackerrankUrl ||
+      profile.kaggleUrl ||
+      profile.portfolioUrl ||
+      profile.otherLinkUrl,
+  );
+}
+
 export async function getCandidateProfile(userId: string) {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: { candidateProfile: true },
-  });
+  const [user, resumeCount] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      include: { candidateProfile: true },
+    }),
+    prisma.resume.count({ where: { candidateId: userId, deletedAt: null } }),
+  ]);
   if (!user) throw notFound('Profile not found');
+
+  const p = user.candidateProfile;
+  const hasPhoto = Boolean(p?.photoKey);
+  const links = pickProfileLinks(p);
+  const strength = computeProfileStrength({
+    fullName: user.fullName,
+    city: p?.city,
+    headline: p?.headline,
+    yearsExperience: p?.yearsExperience,
+    skills: p?.skills,
+    resumeCount,
+    hasPhoto,
+    hasAnyLink: hasAnyProfileLink(p),
+  });
 
   return {
     fullName: user.fullName,
     email: user.email,
-    phone: user.candidateProfile?.phone ?? '',
-    city: user.candidateProfile?.city ?? '',
-    headline: user.candidateProfile?.headline ?? '',
-    yearsExperience: user.candidateProfile?.yearsExperience ?? 0,
-    skills: user.candidateProfile?.skills ?? [],
+    phone: p?.phone ?? '',
+    city: p?.city ?? '',
+    headline: p?.headline ?? '',
+    yearsExperience: p?.yearsExperience ?? 0,
+    skills: p?.skills ?? [],
+    hasPhoto,
+    photoUrl: hasPhoto && p ? `/api/me/photo?v=${encodeURIComponent(p.updatedAt.toISOString())}` : null,
+    showPhotoToRecruiters: p?.showPhotoToRecruiters ?? false,
+    ...links,
+    profileStrength: strength,
   };
 }
 
@@ -45,6 +119,17 @@ export async function updateCandidateProfile(userId: string, input: CandidatePro
         headline: input.headline,
         yearsExperience: input.yearsExperience,
         skills: input.skills,
+        ...(input.showPhotoToRecruiters !== undefined
+          ? { showPhotoToRecruiters: input.showPhotoToRecruiters }
+          : {}),
+        ...(input.linkedinUrl !== undefined ? { linkedinUrl: input.linkedinUrl } : {}),
+        ...(input.githubUrl !== undefined ? { githubUrl: input.githubUrl } : {}),
+        ...(input.leetcodeUrl !== undefined ? { leetcodeUrl: input.leetcodeUrl } : {}),
+        ...(input.hackerrankUrl !== undefined ? { hackerrankUrl: input.hackerrankUrl } : {}),
+        ...(input.kaggleUrl !== undefined ? { kaggleUrl: input.kaggleUrl } : {}),
+        ...(input.portfolioUrl !== undefined ? { portfolioUrl: input.portfolioUrl } : {}),
+        ...(input.otherLinkLabel !== undefined ? { otherLinkLabel: input.otherLinkLabel } : {}),
+        ...(input.otherLinkUrl !== undefined ? { otherLinkUrl: input.otherLinkUrl } : {}),
       },
       create: {
         userId,
@@ -53,11 +138,119 @@ export async function updateCandidateProfile(userId: string, input: CandidatePro
         headline: input.headline,
         yearsExperience: input.yearsExperience,
         skills: input.skills,
+        showPhotoToRecruiters: input.showPhotoToRecruiters ?? false,
+        linkedinUrl: input.linkedinUrl ?? null,
+        githubUrl: input.githubUrl ?? null,
+        leetcodeUrl: input.leetcodeUrl ?? null,
+        hackerrankUrl: input.hackerrankUrl ?? null,
+        kaggleUrl: input.kaggleUrl ?? null,
+        portfolioUrl: input.portfolioUrl ?? null,
+        otherLinkLabel: input.otherLinkLabel ?? null,
+        otherLinkUrl: input.otherLinkUrl ?? null,
       },
     });
   });
 
   return getCandidateProfile(userId);
+}
+
+export async function saveCandidatePhoto(
+  candidateId: string,
+  file: { originalname: string; mimetype: string; buffer: Buffer },
+) {
+  const checked = await validateAndNormalizePhotoBuffer(
+    file.originalname,
+    file.mimetype,
+    file.buffer,
+  );
+  if (!checked.ok) {
+    const code =
+      checked.status === 413
+        ? 'FILE_TOO_LARGE'
+        : checked.status === 415
+          ? 'UNSUPPORTED_MEDIA_TYPE'
+          : 'BAD_REQUEST';
+    throw new AppError(checked.status, code, checked.reason);
+  }
+
+  const root = getUploadsRoot();
+  const storageKey = `photos/${crypto.randomUUID()}.webp`;
+  const fullPath = path.join(root, storageKey);
+
+  const existingProfile = await prisma.candidateProfile.findUnique({
+    where: { userId: candidateId },
+    select: { photoKey: true },
+  });
+
+  await fs.promises.writeFile(fullPath, checked.webpBuffer);
+
+  const updated = await prisma.candidateProfile.upsert({
+    where: { userId: candidateId },
+    update: { photoKey: storageKey },
+    create: { userId: candidateId, photoKey: storageKey },
+  });
+
+  if (existingProfile?.photoKey && existingProfile.photoKey !== storageKey) {
+    const oldPath = path.resolve(root, existingProfile.photoKey);
+    if (oldPath.startsWith(root + path.sep) && fs.existsSync(oldPath)) {
+      fs.unlinkSync(oldPath);
+    }
+  }
+
+  return {
+    hasPhoto: true,
+    photoUrl: `/api/me/photo?v=${encodeURIComponent(updated.updatedAt.toISOString())}`,
+    showPhotoToRecruiters: updated.showPhotoToRecruiters,
+  };
+}
+
+export async function getCandidatePhotoRecord(candidateId: string) {
+  const profile = await prisma.candidateProfile.findUnique({
+    where: { userId: candidateId },
+    select: { photoKey: true },
+  });
+  if (!profile?.photoKey) {
+    throw notFound('Profile photo not found');
+  }
+  const root = path.resolve(getUploadsRoot());
+  const fullPath = path.resolve(root, profile.photoKey);
+  if (!fullPath.startsWith(root + path.sep) || !fs.existsSync(fullPath)) {
+    throw notFound('Profile photo not found');
+  }
+  return fullPath;
+}
+
+export async function deleteCandidatePhoto(candidateId: string) {
+  const profile = await prisma.candidateProfile.findUnique({
+    where: { userId: candidateId },
+    select: { id: true, photoKey: true },
+  });
+  if (!profile) return;
+
+  await prisma.candidateProfile.update({
+    where: { userId: candidateId },
+    data: { photoKey: null },
+  });
+
+  if (profile.photoKey) {
+    const root = path.resolve(getUploadsRoot());
+    const oldPath = path.resolve(root, profile.photoKey);
+    if (oldPath.startsWith(root + path.sep) && fs.existsSync(oldPath)) {
+      fs.unlinkSync(oldPath);
+    }
+  }
+}
+
+export async function updateCandidatePhotoVisibility(
+  candidateId: string,
+  showPhotoToRecruiters: boolean,
+) {
+  await prisma.candidateProfile.upsert({
+    where: { userId: candidateId },
+    update: { showPhotoToRecruiters },
+    create: { userId: candidateId, showPhotoToRecruiters },
+  });
+  return getCandidateProfile(candidateId);
 }
 
 export async function listCandidateResumes(candidateId: string) {
@@ -333,4 +526,92 @@ export async function getCandidateApplicationDetail(candidateId: string, applica
       createdAt: h.createdAt.toISOString(),
     })),
   };
+}
+
+export async function listSavedJobs(candidateId: string) {
+  const [profile, savedRows, apps] = await Promise.all([
+    prisma.candidateProfile.findUnique({
+      where: { userId: candidateId },
+      select: { skills: true, yearsExperience: true },
+    }),
+    prisma.savedJob.findMany({
+      where: {
+        candidateId,
+        job: { status: 'PUBLISHED' },
+      },
+      include: {
+        job: {
+          include: { company: { select: { name: true } } },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.application.findMany({
+      where: { candidateId },
+      select: { jobId: true },
+    }),
+  ]);
+
+  const appliedIds = new Set(apps.map((a) => a.jobId));
+  const candData = {
+    skills: profile?.skills ?? [],
+    yearsExperience: profile?.yearsExperience ?? null,
+  };
+
+  return savedRows.map((row) => ({
+    savedAt: row.createdAt.toISOString(),
+    alreadyApplied: appliedIds.has(row.jobId),
+    match: computeSmartMatch(
+      { skills: row.job.skills, minExperienceYears: row.job.minExperienceYears },
+      candData,
+    ),
+    job: {
+      id: row.job.id,
+      slug: row.job.slug,
+      title: row.job.title,
+      department: row.job.department,
+      location: row.job.location,
+      workMode: row.job.workMode,
+      employmentType: row.job.employmentType,
+      skills: row.job.skills,
+      minExperienceYears: row.job.minExperienceYears,
+      salaryMin: row.job.salaryMin,
+      salaryMax: row.job.salaryMax,
+      salaryCurrency: row.job.salaryCurrency,
+      openingsCount: row.job.openingsCount,
+      publishedAt: row.job.publishedAt?.toISOString() ?? null,
+      closingAt: row.job.closingAt?.toISOString() ?? null,
+      companyName: row.job.company.name,
+    },
+  }));
+}
+
+export async function saveCandidateJob(candidateId: string, jobId: string) {
+  if (!UUID_REGEX.test(jobId)) {
+    throw notFound('Published job not found');
+  }
+  const job = await prisma.job.findFirst({
+    where: { id: jobId, status: 'PUBLISHED' },
+    select: { id: true },
+  });
+  if (!job) {
+    throw notFound('Published job not found');
+  }
+
+  const saved = await prisma.savedJob.upsert({
+    where: { candidateId_jobId: { candidateId, jobId } },
+    update: {},
+    create: { candidateId, jobId },
+  });
+
+  return { saved: true, jobId: saved.jobId, savedAt: saved.createdAt.toISOString() };
+}
+
+export async function removeSavedJob(candidateId: string, jobId: string) {
+  if (!UUID_REGEX.test(jobId)) {
+    throw notFound('Saved job not found');
+  }
+  await prisma.savedJob.deleteMany({
+    where: { candidateId, jobId },
+  });
 }

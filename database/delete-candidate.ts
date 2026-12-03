@@ -13,7 +13,7 @@ async function deleteCandidateData(emailArg: string | undefined) {
   const email = emailArg.trim().toLowerCase();
   const user = await prisma.user.findUnique({
     where: { email },
-    include: { resumes: true },
+    include: { resumes: true, candidateProfile: true },
   });
   if (!user || user.roleCode !== 'CANDIDATE') {
     console.error('Candidate account not found.');
@@ -25,6 +25,12 @@ async function deleteCandidateData(emailArg: string | undefined) {
     const filePath = path.join(uploadRoot, r.storageKey);
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
+    }
+  }
+  if (user.candidateProfile?.photoKey) {
+    const photoPath = path.join(uploadRoot, user.candidateProfile.photoKey);
+    if (fs.existsSync(photoPath)) {
+      fs.unlinkSync(photoPath);
     }
   }
 

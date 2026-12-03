@@ -81,6 +81,7 @@ export async function listPublicJobs(query: {
       salaryCurrency: j.salaryCurrency,
       openingsCount: j.openingsCount,
       publishedAt: j.publishedAt?.toISOString() ?? null,
+      closingAt: j.closingAt?.toISOString() ?? null,
       companyName: j.company.name,
     })),
     departments: deptRows.map((d) => d.department),
@@ -114,6 +115,7 @@ export async function getPublicJobBySlug(slug: string) {
     salaryCurrency: job.salaryCurrency,
     openingsCount: job.openingsCount,
     publishedAt: job.publishedAt?.toISOString() ?? null,
+    closingAt: job.closingAt?.toISOString() ?? null,
     companyName: job.company.name,
   };
 }
@@ -176,6 +178,7 @@ export async function listStaffJobs(
       status: j.status,
       applicationsCount: j._count.applications,
       publishedAt: j.publishedAt?.toISOString() ?? null,
+      closingAt: j.closingAt?.toISOString() ?? null,
       updatedAt: j.updatedAt.toISOString(),
     })),
     page,
@@ -222,6 +225,7 @@ export async function createStaffJob(
         salaryMax: input.salaryMax ?? null,
         salaryCurrency: input.salaryCurrency ?? company.currency,
         openingsCount: input.openingsCount,
+        closingAt: input.closingAt ? new Date(input.closingAt) : null,
         status: 'DRAFT',
       },
     });
@@ -282,6 +286,9 @@ export async function updateStaffJob(
         ...(input.salaryMax !== undefined ? { salaryMax: input.salaryMax } : {}),
         ...(input.salaryCurrency !== undefined ? { salaryCurrency: input.salaryCurrency } : {}),
         ...(input.openingsCount !== undefined ? { openingsCount: input.openingsCount } : {}),
+        ...(input.closingAt !== undefined
+          ? { closingAt: input.closingAt ? new Date(input.closingAt) : null }
+          : {}),
       },
     });
 
