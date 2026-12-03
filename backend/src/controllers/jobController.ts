@@ -11,6 +11,8 @@ import * as jobService from '../services/jobService.js';
 export const listPublicJobs: RequestHandler = async (req, res, next) => {
   try {
     const q = typeof req.query.q === 'string' ? req.query.q : undefined;
+    const department =
+      typeof req.query.department === 'string' ? req.query.department : undefined;
     const location = typeof req.query.location === 'string' ? req.query.location : undefined;
     const wm = WorkModeSchema.safeParse(req.query.workMode);
     const et = EmploymentTypeSchema.safeParse(req.query.employmentType);
@@ -19,6 +21,7 @@ export const listPublicJobs: RequestHandler = async (req, res, next) => {
 
     const result = await jobService.listPublicJobs({
       q,
+      department,
       location,
       workMode: wm.success ? wm.data : undefined,
       employmentType: et.success ? et.data : undefined,

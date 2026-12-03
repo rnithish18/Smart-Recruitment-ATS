@@ -42,6 +42,13 @@ export const transitionApplicationSchema = z
     },
   );
 
+export const analyzeResumeSchema = z
+  .object({
+    jobId: z.string().uuid('Select a valid job').optional(),
+  })
+  .strict();
+
 export type CandidateProfileInput = z.infer<typeof candidateProfileSchema>;
 export type SubmitApplicationInput = z.infer<typeof submitApplicationSchema>;
 export type TransitionApplicationInput = z.infer<typeof transitionApplicationSchema>;
+export type AnalyzeResumeInput = z.infer<typeof analyzeResumeSchema>;

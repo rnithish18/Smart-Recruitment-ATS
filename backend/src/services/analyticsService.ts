@@ -4,11 +4,14 @@ import type { ApplicationStatus, Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import { forbidden } from '../utils/errors.js';
 
+export type AnalyticsPeriod = 'this_month' | 'last_30_days' | 'last_90_days';
+
 export interface AnalyticsFilters {
   jobId?: string;
   dateFrom?: string;
   dateTo?: string;
   status?: ApplicationStatus;
+  period?: AnalyticsPeriod;
 }
 
 export interface RateMetric {
@@ -48,21 +51,40 @@ export function resolveDateRangeInZone(
   dateFrom: string | undefined,
   dateTo: string | undefined,
   timeZone: string,
+  period: AnalyticsPeriod = 'last_90_days',
 ): { start: Date; end: Date } {
   const nowInZone = new TZDate(new Date(), timeZone);
+  const todayStr = format(nowInZone, 'yyyy-MM-dd');
+
+  let defaultStartStr: string;
+  if (period === 'this_month') {
+    defaultStartStr = `${todayStr.slice(0, 7)}-01`;
+  } else if (period === 'last_30_days') {
+    defaultStartStr = format(new TZDate(new Date(nowInZone.getTime() - 30 * 24 * 60 * 60 * 1000), timeZone), 'yyyy-MM-dd');
+  } else {
+    defaultStartStr = format(new TZDate(new Date(nowInZone.getTime() - 90 * 24 * 60 * 60 * 1000), timeZone), 'yyyy-MM-dd');
+  }
+
   const start = dateFrom
     ? new TZDate(`${dateFrom}T00:00:00`, timeZone)
-    : new TZDate(
-        new Date(nowInZone.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) +
-          'T00:00:00',
-        timeZone,
-      );
+    : new TZDate(`${defaultStartStr}T00:00:00`, timeZone);
   const end = dateTo
     ? new TZDate(`${dateTo}T23:59:59.999`, timeZone)
-    : new TZDate(nowInZone.toISOString().slice(0, 10) + 'T23:59:59.999', timeZone);
+    : new TZDate(`${todayStr}T23:59:59.999`, timeZone);
 
   return { start: new Date(start.getTime()), end: new Date(end.getTime()) };
 }
+
+const ALL_STATUSES_ORDER: readonly ApplicationStatus[] = [
+  'APPLIED',
+  'SCREENING',
+  'INTERVIEW',
+  'SELECTED',
+  'OFFERED',
+  'HIRED',
+  'REJECTED',
+  'WITHDRAWN',
+];
 
 export const FUNNEL_ORDER: readonly ApplicationStatus[] = [
   'APPLIED',
@@ -82,6 +104,8 @@ export function calculateAnalyticsFromRecords(params: {
   cohortApps: Array<{
     id: string;
     submittedAt: Date;
+    currentStatus?: ApplicationStatus;
+    candidateSkills?: string[];
     historyStatuses: ApplicationStatus[];
     acceptedOfferRespondedAt: Date | null;
   }>;
@@ -96,6 +120,7 @@ export function calculateAnalyticsFromRecords(params: {
     status: string;
     rescheduleCount: number;
     participantsCount: number;
+    feedbackRatings?: number[];
   }>;
   notificationsInRange: Array<{ status: string }>;
 }) {
@@ -135,8 +160,31 @@ export function calculateAnalyticsFromRecords(params: {
     HIRED: 0,
   };
   const hireDays: number[] = [];
+  const currentStageCounts: Record<string, number> = {};
+  const skillCounts = new Map<string, { label: string; count: number }>();
 
   for (const app of params.cohortApps) {
+    const curStatus =
+      app.currentStatus ??
+      app.historyStatuses[app.historyStatuses.length - 1] ??
+      'APPLIED';
+    currentStageCounts[curStatus] = (currentStageCounts[curStatus] ?? 0) + 1;
+
+    const seenAppSkills = new Set<string>();
+    for (const rawSkill of app.candidateSkills ?? []) {
+      const trimmed = rawSkill.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (seenAppSkills.has(key)) continue;
+      seenAppSkills.add(key);
+      const prev = skillCounts.get(key);
+      if (prev) {
+        prev.count += 1;
+      } else {
+        skillCounts.set(key, { label: trimmed, count: 1 });
+      }
+    }
+
     const reached = new Set(app.historyStatuses);
     for (const stage of FUNNEL_ORDER) {
       if (reached.has(stage)) {
@@ -186,6 +234,7 @@ export function calculateAnalyticsFromRecords(params: {
   let reliableInterviews = 0;
   let cancelledInterviews = 0;
   let totalReschedules = 0;
+  const allRatings: number[] = [];
   for (const iv of params.interviewsInRange) {
     if (iv.endsAt.getTime() <= iv.startsAt.getTime()) {
       excludedCount++;
@@ -197,6 +246,11 @@ export function calculateAnalyticsFromRecords(params: {
     }
     if (iv.status === 'CANCELLED') cancelledInterviews++;
     totalReschedules += iv.rescheduleCount;
+    for (const r of iv.feedbackRatings ?? []) {
+      if (Number.isFinite(r) && r >= 1 && r <= 5) {
+        allRatings.push(r);
+      }
+    }
   }
 
   // 6. Notification success (SENT / SENT+FAILED; SIMULATED reported separately)
@@ -211,6 +265,25 @@ export function calculateAnalyticsFromRecords(params: {
     else pendingNotifications++;
   }
 
+  const cohortTotal = params.cohortApps.length;
+  const stageBreakdown = ALL_STATUSES_ORDER.map((status) => {
+    const count = currentStageCounts[status] ?? 0;
+    return {
+      status,
+      count,
+      percentage: cohortTotal > 0 ? Math.round((count / cohortTotal) * 1000) / 10 : null,
+    };
+  });
+
+  const topSkills = Array.from(skillCounts.values())
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .slice(0, 6)
+    .map((entry) => ({
+      skill: entry.label,
+      count: entry.count,
+      percentage: cohortTotal > 0 ? Math.round((entry.count / cohortTotal) * 1000) / 10 : null,
+    }));
+
   return {
     timeZone: params.timeZone,
     excludedCount,
@@ -219,9 +292,12 @@ export function calculateAnalyticsFromRecords(params: {
       totalOpenings: params.publishedOpeningsTotal,
     },
     applicationsTotal: params.volumeApps.length,
+    cohortTotal,
     completionRate: makeRate(completedStarts, validStarts),
     volumeByWeek,
     funnel: funnelSteps,
+    stageBreakdown,
+    topSkills,
     timeToHire: {
       sampleSize: hireDays.length,
       medianDays: computeMedian(hireDays),
@@ -238,6 +314,10 @@ export function calculateAnalyticsFromRecords(params: {
       cancelledCount: cancelledInterviews,
       rescheduleCount: totalReschedules,
     },
+    interviewRatings: {
+      averageRating: computeAverage(allRatings),
+      ratingCount: allRatings.length,
+    },
     notifications: {
       successRate: makeRate(sent, sent + failed),
       sent,
@@ -253,7 +333,12 @@ export async function getCompanyAnalytics(companyId: string | null, filters: Ana
   const company = await prisma.company.findUnique({ where: { id: companyId } });
   if (!company) throw forbidden();
 
-  const { start, end } = resolveDateRangeInZone(filters.dateFrom, filters.dateTo, company.timeZone);
+  const { start, end } = resolveDateRangeInZone(
+    filters.dateFrom,
+    filters.dateTo,
+    company.timeZone,
+    filters.period ?? 'last_90_days',
+  );
   const jobScope: Prisma.JobWhereInput = {
     companyId,
     ...(filters.jobId ? { id: filters.jobId } : {}),
@@ -292,10 +377,17 @@ export async function getCompanyAnalytics(companyId: string | null, filters: Ana
       where: {
         job: jobScope,
         submittedAt: { gte: start, lte: end },
+        ...(filters.status ? { status: filters.status } : {}),
       },
       select: {
         id: true,
+        status: true,
         submittedAt: true,
+        candidate: {
+          select: {
+            candidateProfile: { select: { skills: true } },
+          },
+        },
         history: { select: { toStatus: true } },
         offer: { select: { status: true, respondedAt: true } },
       },
@@ -318,6 +410,7 @@ export async function getCompanyAnalytics(companyId: string | null, filters: Ana
         status: true,
         rescheduleCount: true,
         _count: { select: { participants: true } },
+        feedback: { select: { rating: true } },
       },
     }),
     prisma.notification.findMany({
@@ -344,6 +437,8 @@ export async function getCompanyAnalytics(companyId: string | null, filters: Ana
       cohortApps: cohortApps.map((a) => ({
         id: a.id,
         submittedAt: a.submittedAt,
+        currentStatus: a.status,
+        candidateSkills: a.candidate.candidateProfile?.skills ?? [],
         historyStatuses: a.history.map((h) => h.toStatus),
         acceptedOfferRespondedAt:
           a.offer?.status === 'ACCEPTED' ? a.offer.respondedAt : null,
@@ -355,6 +450,7 @@ export async function getCompanyAnalytics(companyId: string | null, filters: Ana
         status: iv.status,
         rescheduleCount: iv.rescheduleCount,
         participantsCount: iv._count.participants,
+        feedbackRatings: iv.feedback.map((f) => f.rating),
       })),
       notificationsInRange,
     }),

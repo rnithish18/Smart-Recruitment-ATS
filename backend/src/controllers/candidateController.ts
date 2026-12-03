@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { RequestHandler } from 'express';
-import { candidateProfileSchema, submitApplicationSchema } from '@ats/shared';
+import { analyzeResumeSchema, candidateProfileSchema, submitApplicationSchema } from '@ats/shared';
 import { env } from '../config/env.js';
+import * as candidateAssistService from '../services/candidateAssistService.js';
 import * as candidateService from '../services/candidateService.js';
 import * as pipelineService from '../services/pipelineService.js';
 import { AppError, badRequest, notFound } from '../utils/errors.js';
@@ -137,6 +138,42 @@ export const getMyApplication: RequestHandler = async (req, res, next) => {
       String(req.params.id),
     );
     res.json({ application });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getRecommendedJobs: RequestHandler = async (req, res, next) => {
+  try {
+    const limit = Number(req.query.limit ?? 50) || 50;
+    const data = await candidateAssistService.getRecommendedJobs(req.currentUser!.id, limit);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getJobMatch: RequestHandler = async (req, res, next) => {
+  try {
+    const match = await candidateAssistService.getJobMatchForCandidate(
+      req.currentUser!.id,
+      String(req.params.jobId),
+    );
+    res.json(match);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const analyzeResume: RequestHandler = async (req, res, next) => {
+  try {
+    const input = analyzeResumeSchema.parse(req.body ?? {});
+    const result = await candidateAssistService.analyzeCandidateResume(
+      req.currentUser!.id,
+      String(req.params.id),
+      input.jobId,
+    );
+    res.json(result);
   } catch (err) {
     next(err);
   }

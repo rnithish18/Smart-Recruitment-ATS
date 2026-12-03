@@ -11,12 +11,13 @@
   },
   "dependencies": {
     "@ats/shared": "*",
+    "@date-fns/tz": "^1.2.0",
     "@prisma/client": "^6.5.0",
+    "adm-zip": "^0.5.16",
     "argon2": "^0.41.1",
     "connect-pg-simple": "^10.0.0",
     "csrf-sync": "^4.1.0",
     "date-fns": "^4.1.0",
-    "@date-fns/tz": "^1.2.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
@@ -28,9 +29,11 @@
     "pg": "^8.14.1",
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",
+    "unpdf": "^2.2.3",
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@types/adm-zip": "^0.5.8",
     "@types/connect-pg-simple": "^7.0.3",
     "@types/express": "^5.0.1",
     "@types/express-session": "^1.18.1",

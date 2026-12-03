@@ -16,6 +16,7 @@ function makeSlug(title: string): string {
 
 export async function listPublicJobs(query: {
   q?: string;
+  department?: string;
   location?: string;
   workMode?: WorkMode;
   employmentType?: EmploymentType;
@@ -27,6 +28,9 @@ export async function listPublicJobs(query: {
 
   const where: Prisma.JobWhereInput = {
     status: 'PUBLISHED',
+    ...(query.department
+      ? { department: { equals: query.department.trim(), mode: 'insensitive' } }
+      : {}),
     ...(query.workMode ? { workMode: query.workMode } : {}),
     ...(query.employmentType ? { employmentType: query.employmentType } : {}),
     ...(query.location
@@ -44,7 +48,7 @@ export async function listPublicJobs(query: {
       : {}),
   };
 
-  const [total, rows] = await Promise.all([
+  const [total, rows, deptRows] = await Promise.all([
     prisma.job.count({ where }),
     prisma.job.findMany({
       where,
@@ -52,6 +56,12 @@ export async function listPublicJobs(query: {
       orderBy: { publishedAt: 'desc' },
       skip: (page - 1) * pageSize,
       take: pageSize,
+    }),
+    prisma.job.findMany({
+      where: { status: 'PUBLISHED' },
+      distinct: ['department'],
+      select: { department: true },
+      orderBy: { department: 'asc' },
     }),
   ]);
 
@@ -64,6 +74,8 @@ export async function listPublicJobs(query: {
       location: j.location,
       workMode: j.workMode,
       employmentType: j.employmentType,
+      skills: j.skills,
+      minExperienceYears: j.minExperienceYears,
       salaryMin: j.salaryMin,
       salaryMax: j.salaryMax,
       salaryCurrency: j.salaryCurrency,
@@ -71,6 +83,7 @@ export async function listPublicJobs(query: {
       publishedAt: j.publishedAt?.toISOString() ?? null,
       companyName: j.company.name,
     })),
+    departments: deptRows.map((d) => d.department),
     page,
     pageSize,
     total,
@@ -94,6 +107,8 @@ export async function getPublicJobBySlug(slug: string) {
     employmentType: job.employmentType,
     description: job.description,
     requirements: job.requirements,
+    skills: job.skills,
+    minExperienceYears: job.minExperienceYears,
     salaryMin: job.salaryMin,
     salaryMax: job.salaryMax,
     salaryCurrency: job.salaryCurrency,
@@ -155,6 +170,8 @@ export async function listStaffJobs(
       location: j.location,
       workMode: j.workMode,
       employmentType: j.employmentType,
+      skills: j.skills,
+      minExperienceYears: j.minExperienceYears,
       openingsCount: j.openingsCount,
       status: j.status,
       applicationsCount: j._count.applications,
@@ -199,6 +216,8 @@ export async function createStaffJob(
         employmentType: input.employmentType,
         description: input.description,
         requirements: input.requirements,
+        skills: input.skills ?? [],
+        minExperienceYears: input.minExperienceYears ?? null,
         salaryMin: input.salaryMin ?? null,
         salaryMax: input.salaryMax ?? null,
         salaryCurrency: input.salaryCurrency ?? company.currency,
@@ -255,6 +274,10 @@ export async function updateStaffJob(
         ...(input.employmentType !== undefined ? { employmentType: input.employmentType } : {}),
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.requirements !== undefined ? { requirements: input.requirements } : {}),
+        ...(input.skills !== undefined ? { skills: input.skills } : {}),
+        ...(input.minExperienceYears !== undefined
+          ? { minExperienceYears: input.minExperienceYears }
+          : {}),
         ...(input.salaryMin !== undefined ? { salaryMin: input.salaryMin } : {}),
         ...(input.salaryMax !== undefined ? { salaryMax: input.salaryMax } : {}),
         ...(input.salaryCurrency !== undefined ? { salaryCurrency: input.salaryCurrency } : {}),

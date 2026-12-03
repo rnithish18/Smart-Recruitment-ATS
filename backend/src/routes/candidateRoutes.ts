@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
-import { candidateProfileSchema, submitApplicationSchema } from '@ats/shared';
+import { analyzeResumeSchema, candidateProfileSchema, submitApplicationSchema } from '@ats/shared';
 import { env } from '../config/env.js';
 import * as candidateController from '../controllers/candidateController.js';
 import { requireRole } from '../middleware/auth.js';
@@ -24,6 +24,19 @@ const uploadRateLimiter = rateLimit({
     error: {
       code: 'RATE_LIMITED',
       message: 'Too many upload requests. Try again later.',
+    },
+  },
+});
+
+const analyzeRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 100 : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many resume check requests. Try again later.',
     },
   },
 });
@@ -51,10 +64,28 @@ candidateRouter.get(
   requireRole('CANDIDATE'),
   candidateController.downloadMyResume,
 );
+candidateRouter.post(
+  '/me/resumes/:id/analysis',
+  requireRole('CANDIDATE'),
+  analyzeRateLimiter,
+  validateBody(analyzeResumeSchema),
+  candidateController.analyzeResume,
+);
 candidateRouter.delete(
   '/me/resumes/:id',
   requireRole('CANDIDATE'),
   candidateController.deleteResume,
+);
+
+candidateRouter.get(
+  '/me/recommended-jobs',
+  requireRole('CANDIDATE'),
+  candidateController.getRecommendedJobs,
+);
+candidateRouter.get(
+  '/me/jobs/:jobId/match',
+  requireRole('CANDIDATE'),
+  candidateController.getJobMatch,
 );
 
 candidateRouter.post(

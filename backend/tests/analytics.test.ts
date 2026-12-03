@@ -113,4 +113,49 @@ describe('Hiring analytics calculations', () => {
     expect(computeAverage([2, 4, 6])).toBe(4);
     expect(makeRate(1, 3).percentage).toBe(33.3);
   });
+
+  it('computes stage breakdown, top skills, and interview ratings accurately', () => {
+    const res = calculateAnalyticsFromRecords({
+      timeZone: 'Asia/Kolkata',
+      publishedJobsCount: 1,
+      publishedOpeningsTotal: 2,
+      starts: [],
+      volumeApps: [{ submittedAt: new Date('2026-11-10T10:00:00Z') }],
+      cohortApps: [
+        {
+          id: 'c1',
+          submittedAt: new Date('2026-11-10T10:00:00Z'),
+          currentStatus: 'INTERVIEW',
+          candidateSkills: ['Node.js', 'PostgreSQL'],
+          historyStatuses: ['APPLIED', 'SCREENING', 'INTERVIEW'],
+          acceptedOfferRespondedAt: null,
+        },
+        {
+          id: 'c2',
+          submittedAt: new Date('2026-11-11T10:00:00Z'),
+          currentStatus: 'APPLIED',
+          candidateSkills: ['Node.js', 'React'],
+          historyStatuses: ['APPLIED'],
+          acceptedOfferRespondedAt: null,
+        },
+      ],
+      offersInRange: [],
+      interviewsInRange: [
+        {
+          startsAt: new Date('2026-11-12T10:00:00Z'),
+          endsAt: new Date('2026-11-12T11:00:00Z'),
+          status: 'COMPLETED',
+          rescheduleCount: 0,
+          participantsCount: 1,
+          feedbackRatings: [4, 5],
+        },
+      ],
+      notificationsInRange: [],
+    });
+
+    expect(res.stageBreakdown.find((s) => s.status === 'INTERVIEW')?.count).toBe(1);
+    expect(res.stageBreakdown.find((s) => s.status === 'APPLIED')?.percentage).toBe(50);
+    expect(res.topSkills[0]).toEqual({ skill: 'Node.js', count: 2, percentage: 100 });
+    expect(res.interviewRatings).toEqual({ averageRating: 4.5, ratingCount: 2 });
+  });
 });
