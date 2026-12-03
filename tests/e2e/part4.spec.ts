@@ -70,8 +70,10 @@ test.describe('Part 3 & Part 4 Redesign + Candidate Assistance E2E', () => {
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/candidate$/);
     await expect(page.getByText('Welcome back, Asha')).toBeVisible();
-    await expect(page.getByText('100% complete').first()).toBeVisible();
-    await expect(page.getByText('Recommended jobs (rule-based smart match)')).toBeVisible();
+    await expect(page.getByText('6 of 8 profile items complete (75%)')).toBeVisible();
+    await expect(page.getByText('Next best step')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Open jobs' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Profile overview' })).toBeVisible();
     // Candidate must never see Schedule interview
     await expect(page.getByText('Schedule interview')).toHaveCount(0);
     await checkA11y(page, 'Candidate Dashboard 1440');
@@ -79,6 +81,24 @@ test.describe('Part 3 & Part 4 Redesign + Candidate Assistance E2E', () => {
       path: path.join(screenshotsDir, 'part4-candidate-dashboard-1440.png'),
       fullPage: true,
     });
+
+    // Quick search (Ctrl+K) dialog keyboard flow
+    await page.keyboard.press('Control+k');
+    await expect(page.getByRole('dialog', { name: 'Quick search' })).toBeVisible();
+    await page.getByLabel('Search pages and open jobs').fill('Saved jobs');
+    await page.screenshot({
+      path: path.join(screenshotsDir, 'part4-quick-search-1440.png'),
+      fullPage: true,
+    });
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/candidate\/saved-jobs$/);
+    await expect(page.getByRole('heading', { name: 'Saved jobs' })).toBeVisible();
+    await checkA11y(page, 'Candidate Saved Jobs 1440');
+    await page.screenshot({
+      path: path.join(screenshotsDir, 'part4-saved-jobs-1440.png'),
+      fullPage: true,
+    });
+    await page.goto('/candidate');
 
     // Check notification bell real items
     await page.getByRole('button', { name: 'Notifications' }).click();
@@ -128,9 +148,38 @@ test.describe('Part 3 & Part 4 Redesign + Candidate Assistance E2E', () => {
       await expect(page).toHaveURL(/\/candidate\/applications\//);
     }
 
-    // 4. Resume check on Candidate Profile (uses seeded PDF)
+    // 4. Candidate Profile (photo upload, recruiter preview, validated links, 8-item strength, Resume check)
     await page.goto('/candidate/profile');
     await expect(page.getByRole('button', { name: 'Edit profile' })).toBeVisible();
+    await expect(page.getByText('6 of 8 items complete')).toBeVisible();
+
+    const samplePng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    await page.getByTestId('photo-file-input').setInputFiles({
+      name: 'asha-avatar.png',
+      mimeType: 'image/png',
+      buffer: samplePng,
+    });
+    await expect(page.getByText('Profile photo updated')).toBeVisible();
+    await expect(page.getByText('7 of 8 items complete')).toBeVisible();
+
+    await page.getByLabel('GitHub').fill('https://github.com/asha-nair');
+    await page.getByRole('button', { name: 'Save profile' }).click();
+    await expect(page.getByText('Profile saved')).toBeVisible();
+    await expect(page.getByText('8 of 8 items complete')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Preview as recruiter' }).click();
+    await expect(page.getByText(/Photo sharing is off/)).toBeVisible();
+    await page.getByRole('button', { name: 'Close preview' }).click();
+
+    await checkA11y(page, 'Candidate Profile 1440');
+    await page.screenshot({
+      path: path.join(screenshotsDir, 'part4-candidate-profile-1440.png'),
+      fullPage: true,
+    });
+
     await page.getByRole('button', { name: 'Resume check' }).first().click();
     await expect(page.getByText(/Automated checklist, not a hiring decision/).first()).toBeVisible();
     await expect(page.getByText('Readable text extracted')).toBeVisible();
@@ -151,11 +200,27 @@ test.describe('Part 3 & Part 4 Redesign + Candidate Assistance E2E', () => {
       fullPage: true,
     });
 
-    // Applications status tabs + Interviews + Onboarding
+    // Applications status tabs + Interviews (Prepare link if upcoming) + Onboarding
     await page.goto('/candidate/applications');
     await expect(page.getByRole('tab', { name: /All/ })).toBeVisible();
     await page.goto('/candidate/interviews');
+    const prepareLink = page.getByRole('link', { name: 'Prepare' }).first();
+    if ((await prepareLink.count()) > 0) {
+      await expect(prepareLink).toHaveAttribute('href', /\/candidate\/practice\?jobId=/);
+    }
     await page.goto('/candidate/onboarding');
+
+    // Mobile 390px overflow checks on profile and saved jobs
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/candidate/profile');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+    await page.goto('/candidate/saved-jobs');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login$/);
@@ -170,6 +235,20 @@ test.describe('Part 3 & Part 4 Redesign + Candidate Assistance E2E', () => {
     await checkA11y(page, 'HR Dashboard 1440');
     await page.screenshot({
       path: path.join(screenshotsDir, 'part4-hr-dashboard-1440.png'),
+      fullPage: true,
+    });
+
+    await page.goto('/hr/candidates?q=Asha');
+    await expect(page.getByText('Asha Nair').first()).toBeVisible();
+    await page.getByText('Asha Nair').first().click();
+    await expect(page).toHaveURL(/\/hr\/applications\//);
+    const ghLink = page.getByRole('link', { name: /GitHub/ });
+    await expect(ghLink).toHaveAttribute('href', 'https://github.com/asha-nair');
+    await expect(ghLink).toHaveAttribute('rel', /noopener/);
+    await expect(page.locator('img[src*="/photo"]')).toHaveCount(0);
+    await checkA11y(page, 'HR Candidate Detail 1440');
+    await page.screenshot({
+      path: path.join(screenshotsDir, 'part4-hr-candidate-detail-1440.png'),
       fullPage: true,
     });
 

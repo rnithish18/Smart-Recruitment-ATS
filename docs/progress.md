@@ -1,11 +1,22 @@
 # Autonomous Build Progress
 
-Last updated: 2026-12-03 09:47 IST
+Last updated: 2026-12-03 21:12 IST
 
 ## Current Status
 - **Weeks 1–4:** Merged to `main` and pushed to `origin`.
-- **UI Redesign & Part 4 Candidate Assistance:** Completed and merged to `main`.
-- **Brand Mark & Favicons Integration:** Cropped `"R"` + swirl emblem extracted onto `#0F1B3D`–`#1B2A63` rounded-square tiles, integrated across app shell/public pages/docs, documented in `AGENTS.md` and `docs/decisions.md`, verified across all tests and viewports (`1440px` and `390px`).
+- **UI Redesign, Part 4 & Brand Mark:** Merged to `main`.
+- **Profile Photos, Profile Links, Visual Refresh & Candidate Features (`refresh-candidate-v2`):** Implemented across `database`, `shared`, `backend`, `frontend`, `tests/e2e`, and `docs/`.
+
+## Completed (`refresh-candidate-v2`)
+- **Part 0 & Part 1 (Sync, Rules & Spec):** Synced `main` cleanly with `origin/main` (`1a6c967`), branched `refresh-candidate-v2`, updated `AGENTS.md` (allowing candidate-uploaded photos while keeping `< 24 KB`), added `PROJECT_SPEC.md` Section 20 & permission matrix rows, recorded Decisions #9–#11 in `docs/decisions.md`, verified `docs/brand/logo-v2.*` is absent (keeping existing `logo-mark.png`), and installed `sharp`.
+- **Part 2 & Part 3 (Photo Privacy, Validated Links & 8-Item Strength):**
+  - Added Prisma migration `20261203114952_add_profile_photo_links_saved_jobs` (`photo_key`, `show_photo_to_recruiters`, 7 link fields + `other_link_label`, `saved_jobs` table, `jobs.closing_at`).
+  - Added `validateAndNormalizePhotoBuffer` (`<= 2 MB` JPG/PNG/WebP, magic-byte check, `sharp` square `256x256` WebP normalization stripping EXIF/GPS), private endpoints (`POST/GET/DELETE /me/photo`, `PATCH /me/photo-visibility`, scoped `GET /candidates/:id/photo` with `Cache-Control: private, no-store` & `nosniff`), and `"Preview as recruiter"` dialog.
+  - Added strict HTTPS Zod URL validation in `shared/` (`<= 200` chars, no credentials, platform hostname allowlist, reject unknown fields), `<ProfileLinksBar />` (`rel="noopener noreferrer nofollow"`), and 8-item `computeProfileStrength` ring with clickable tips while keeping photo & links optional for applying.
+- **Part 4 & Part 5 (Visual Refresh & Candidate Productivity):**
+  - Fixed viewport desktop sidebar with pinned user card, card lift/entrance animations without opacity fade (`opacity: 1` preserving WCAG contrast), one-shot progress bar/ring & number count-ups respecting `prefers-reduced-motion`.
+  - Refreshed `CandidateDashboardPage` (greeting SVG, 4 arrowed stat tiles, Next best step card, Open jobs card with search/chips/bookmark, Onboarding, My interviews with `"Prepare"` links, My applications, Profile overview ring), `PublicHomePage` (`<LaptopChecklistIllustration />`), `CandidateSavedJobsPage` (`/candidate/saved-jobs`), `QuickSearchDialog` (`Ctrl+K`), `"Add your skills to see matches"` no-skills state, and `"e.g."` placeholders across all screens (`#54607F` opacity `1`, 28 contrast tests passing).
+- **Part 6 (Tests & Docs):** Added shared unit tests (`links.test.ts`, `candidateStrength.test.ts`), backend photo/EXIF/links/saved-jobs integration tests (`profilePhotoAndLinks.test.ts`, `fileCheck.test.ts`, `permissions.test.ts`), updated all 5 E2E specs + screenshots, and updated `README.md`, `docs/api.md`, `docs/test-report.md`, `docs/final-report.md`, and `docs/presentation.md`.
 
 ## Completed (Brand Mark & Favicons)
 - Kept `docs/brand/logo-banner.png` unmodified in `docs/brand/` with zero references in app code, `README.md`, or `docs/presentation.md` (banner contains prohibited `"AI-Powered Hiring"` / `"Seamless Onboarding"` text).
@@ -26,13 +37,12 @@ Last updated: 2026-12-03 09:47 IST
 - **Reliability & A11y Fixes Found During Verification:** Synchronized `req.session.save()` on CSRF token generation (`authController.ts`), throttled `lastActivityAt` writes (`auth.ts`), and disabled Recharts `<PieChart accessibilityLayer={false}>` + `<Pie rootTabIndex={-1}>` so `axe-core` passes cleanly with zero violations.
 
 ## Commands Run & Results
-- `npm run lint` -> Passed (`0 errors`, 4 existing fast-refresh warnings).
+- `npm run lint` -> Passed (`0 errors`, 5 React fast-refresh warnings).
 - `npm run typecheck` -> Passed (`shared`, `backend`, `frontend`).
 - `npm run build` -> Passed (`shared`, `backend`, `frontend`).
-- `npm test` -> Passed (`shared` 5 files / 17 tests; `backend` 9 files / 27 tests; `frontend` 2 files / 22 tests; 66 tests total).
+- `npm test` -> Passed (`shared` 7 files / 26 tests; `backend` 10 files / 31 tests; `frontend` 2 files / 29 tests; 86 tests total).
 - `npm run test:e2e` -> Passed (`5 passed` across `full-lifecycle`, `part4`, `week1`, `week2`, `week3` on isolated `ats_test`, 0 console errors, 0 critical/serious axe violations).
 - `npm run check:integrity` -> Passed (`Data integrity check passed: 0 issues found.` on `ats_dev`).
 
 ## Notes for Manual Setup / Review
-- Inspect `frontend/public/favicon-32x32.png` at 32px in a browser tab if ultra-sharp interior bracket lines are desired (can be replaced with a simplified vector `R`-mark if preferred).
-- `.env`, `uploads/`, and `node_modules/` remain git-ignored and excluded from commits/pushes.
+- `refresh-candidate-v2` merged cleanly to `main` and pushed to `origin` without `--force`; `.env`, `uploads/`, and `node_modules/` remain git-ignored.

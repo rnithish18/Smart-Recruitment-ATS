@@ -31,7 +31,7 @@ Multi-Company Hiring Lifecycle Platform
 
 # Data Model & Integrity
 
-- 18 PostgreSQL tables with UUID primary keys, foreign keys, and SQL check constraints.
+- 19 PostgreSQL tables with UUID primary keys, foreign keys, and SQL check constraints (including `saved_jobs` and private photo/link columns).
 - Append-only `application_status_history` synced with `applications.status` and optimistic locking (`version`).
 - `npm run check:integrity` verifies status-history sync, offer-status alignment, and timestamp order.
 
@@ -85,15 +85,15 @@ Multi-Company Hiring Lifecycle Platform
 
 ---
 
-# Candidate Assistance (Rule-Based)
+# Candidate Assistance & Privacy (Rule-Based)
 
-- **Smart match (80% skills + 20% experience)** and **Skill gap** suggestions shown only to candidates.
+- **Smart match (80% skills + 20% experience)**, **Skill gap**, **Saved jobs**, **Next best step**, and **`Ctrl+K` quick search** run purely via deterministic local rules (not AI).
 - **Resume check** parses PDF (`unpdf`) / DOCX (`adm-zip`) in memory and outputs an `"Automated checklist, not a hiring decision"` without storing text.
-- **Interview practice** provides role/skill/STAR questions in browser state; **One-click apply** confirms saved profile & latest resume.
+- **Profile photos & HTTPS links** are optional and private by default: photos are re-encoded via `sharp` to EXIF-stripped `256px` WebP (`showPhotoToRecruiters` defaults off); links are Zod-verified and never server-fetched.
 
 ---
 
 # Testing & Quality Verification
 
-- **Unit, API Integration & WCAG Contrast:** Automated test suites across `shared`, `backend`, and `frontend` (including 7-actor permission matrix, PDF `₹` extraction, Part 4 rules, and 21 WCAG AA colour-contrast pairs).
+- **Unit, API Integration & WCAG Contrast:** Automated test suites across `shared`, `backend`, and `frontend` (including 7-actor permission matrix, `sharp` WebP/EXIF photo security, HTTPS link Zod tests, Next best step & 8-item strength checks, PDF `₹` extraction, and 28 WCAG AA contrast checks).
 - **E2E & Accessibility:** 5 Playwright specs against isolated `ats_test` across 1440px and 390px viewports with `axe-core` WCAG 2.2 AA verification and 0 console errors.

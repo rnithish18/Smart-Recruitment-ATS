@@ -45,7 +45,7 @@ test.describe('Week 1 Browser Verification', () => {
     await page.getByLabel('Password').fill(SEED_PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/candidate$/);
-    await expect(page.getByRole('heading', { name: /Recent applications/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /My applications/ })).toBeVisible();
     await page.screenshot({ path: path.join(screenshotsDir, 'week1-candidate-1440.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(screenshotsDir, 'week1-candidate-390.png'), fullPage: true });

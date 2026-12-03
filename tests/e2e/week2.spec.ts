@@ -54,7 +54,7 @@ test.describe('Week 2 Browser Verification', () => {
     await expect(page.getByText('Profile saved')).toBeVisible();
 
     // Upload valid PDF resume
-    const fileInput = page.locator('input[type="file"]');
+    const fileInput = page.locator('#profile-resumes input[type="file"]');
     await fileInput.setInputFiles({
       name: 'e2e-resume.pdf',
       mimeType: 'application/pdf',

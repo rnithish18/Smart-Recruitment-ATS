@@ -122,7 +122,7 @@ test.describe('Full Lifecycle E2E & Accessibility (Week 4)', () => {
     await page.getByRole('button', { name: 'Save profile' }).click();
     await expect(page.getByText('Profile saved')).toBeVisible();
 
-    await page.locator('input[type="file"]').setInputFiles({
+    await page.locator('#profile-resumes input[type="file"]').setInputFiles({
       name: 'lifecycle-cv.pdf',
       mimeType: 'application/pdf',
       buffer: Buffer.from('%PDF-1.4\n%%EOF', 'utf8'),
