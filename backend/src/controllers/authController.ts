@@ -7,9 +7,12 @@ import {
   registerCandidate,
 } from '../services/authService.js';
 
-export const getCsrf: RequestHandler = (req, res) => {
+export const getCsrf: RequestHandler = (req, res, next) => {
   const token = generateToken(req);
-  res.json({ csrfToken: token });
+  req.session.save((err) => {
+    if (err) return next(err);
+    res.json({ csrfToken: token });
+  });
 };
 
 export const getMe: RequestHandler = (req, res) => {
@@ -27,9 +30,10 @@ export const register: RequestHandler = async (req, res, next) => {
       req.session.userId = user.id;
       req.session.loginAt = now;
       req.session.lastActivityAt = now;
+      const csrfToken = generateToken(req, true);
       req.session.save((saveErr) => {
         if (saveErr) return next(saveErr);
-        res.status(201).json({ user });
+        res.status(201).json({ user, csrfToken });
       });
     });
   } catch (err) {
@@ -48,9 +52,10 @@ export const login: RequestHandler = async (req, res, next) => {
       req.session.userId = user.id;
       req.session.loginAt = now;
       req.session.lastActivityAt = now;
+      const csrfToken = generateToken(req, true);
       req.session.save((saveErr) => {
         if (saveErr) return next(saveErr);
-        res.json({ user });
+        res.json({ user, csrfToken });
       });
     });
   } catch (err) {

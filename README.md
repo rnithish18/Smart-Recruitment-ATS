@@ -5,7 +5,7 @@ A multi-company recruitment and applicant tracking system with separate experien
 ## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Vite, React Router, TanStack Query, TanStack Table, React Hook Form, Zod, Tailwind CSS v4, Radix UI, dnd-kit, date-fns, Recharts, Lucide icons, self-hosted IBM Plex Sans & Mono.
-- **Backend:** Node.js, Express, TypeScript, Prisma, PostgreSQL 17, Zod, `express-session` (`connect-pg-simple`), `argon2` (argon2id), `helmet`, `express-rate-limit`, `csrf-sync`, `multer`, Nodemailer, PDFKit, Pino.
+- **Backend:** Node.js, Express, TypeScript, Prisma, PostgreSQL 17, Zod, `express-session` (`connect-pg-simple`), `argon2` (argon2id), `helmet`, `express-rate-limit`, `csrf-sync`, `multer`, `unpdf`, `adm-zip`, Nodemailer, PDFKit, Pino.
 - **Testing:** Vitest, Supertest, Testing Library, Playwright, ESLint, Prettier.
 
 ## Prerequisites
@@ -75,9 +75,17 @@ All seeded accounts share the password configured in `SEED_PASSWORD` in `.env` (
 - `npm run lint` — run ESLint across all workspaces
 - `npm run typecheck` — run TypeScript type checking across `shared`, `backend`, and `frontend`
 - `npm run build` — build `shared`, `backend`, and `frontend`
-- `npm test` — run unit and API integration tests
-- `npm run test:e2e` — run Playwright end-to-end tests
+- `npm test` — run unit and API integration tests (uses `TEST_DATABASE_URL` / `ats_test`)
+- `npm run test:e2e` — run Playwright end-to-end tests on isolated servers (ports `3002`/`5174`, `ats_test`)
 - `npm run check:integrity` — verify database invariants
+
+## Candidate Features (Rule-Based)
+
+All candidate assistance tools run deterministically on our server without external services or stored text:
+- **Smart match & skill gap:** Compares candidate profile skills (`80%`) and years of experience (`20%`) against published job requirements (`GET /api/me/recommended-jobs`, `GET /api/me/jobs/:jobId/match`). Visible only to candidates.
+- **Resume check:** Extracts text purely in memory from PDF (`unpdf`) or DOCX (`adm-zip`) and returns an `"Automated checklist, not a hiring decision"` (`POST /api/me/resumes/:id/analysis`).
+- **Interview practice (`/candidate/practice`):** Built-in behavioural, role-based, and skill-based questions with STAR tips; practice notes stay in browser state only.
+- **One-click apply:** Confirmation dialog using saved profile details and latest uploaded resume.
 
 ## Known Limitations
 

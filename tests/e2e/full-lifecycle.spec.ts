@@ -141,6 +141,7 @@ test.describe('Full Lifecycle E2E & Accessibility (Week 4)', () => {
     await page.goto('/hr');
     await expect(page).toHaveURL(/\/403$/);
     await page.goto('/candidate');
+    await page.getByRole('button', { name: 'Account menu' }).click();
     await page.getByRole('button', { name: 'Sign out' }).click();
 
     // 5. HR screens, schedules/completes/feedbacks interview? Let's test screen -> interview -> reject/select or via API/UI

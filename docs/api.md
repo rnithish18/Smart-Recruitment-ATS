@@ -20,13 +20,16 @@ CSRF: Fetch token via `GET /api/auth/csrf`, send in `x-csrf-token` header on all
 - `POST /api/auth/change-password` -> `{ "currentPassword", "newPassword" }` -> `200` `{ "user": AuthUser }`
 
 ### Public Jobs
-- `GET /api/public/jobs?q=&location=&workMode=&employmentType=&page=&pageSize=` -> Paginated published jobs
+- `GET /api/public/jobs?q=&department=&location=&workMode=&employmentType=&page=&pageSize=` -> Paginated published jobs (`skills`, `minExperienceYears`, and available `departments`)
 - `GET /api/public/jobs/:slug` -> `{ "job": PublicJobDetail }`
 
 ### Candidate (`/api/me/*`)
-- `GET /api/me/overview` -> Dashboard summary
+- `GET /api/me/overview` -> Dashboard summary (includes profile completeness %, recommended top 3, onboarding %, notification bell items)
 - `GET, PUT /api/me/profile` -> Candidate profile
 - `GET, POST /api/me/resumes`, `GET /api/me/resumes/:id/file`, `DELETE /api/me/resumes/:id`
+- `POST /api/me/resumes/:id/analysis` -> Rate-limited, rule-based in-memory PDF/DOCX checklist (`{ "jobId"?: uuid }` -> `"Automated checklist, not a hiring decision"`; extracted text never stored or logged)
+- `GET /api/me/recommended-jobs` -> Candidate-only rule-based smart match list (80% skill match + 20% experience fit)
+- `GET /api/me/jobs/:jobId/match` -> Candidate-only smart match score & rule-based skill gap suggestions
 - `POST /api/me/jobs/:jobId/application-start`, `POST /api/me/jobs/:jobId/applications`
 - `GET /api/me/applications`, `GET /api/me/applications/:id`, `POST /api/me/applications/:id/withdraw`
 - `GET /api/me/interviews` (without feedback)
@@ -43,7 +46,7 @@ CSRF: Fetch token via `GET /api/auth/csrf`, send in `x-csrf-token` header on all
 - `GET /api/offers`, `POST /api/applications/:id/offers`, `GET, PATCH /api/offers/:id`, `POST /api/offers/:id/issue`, `GET /api/offers/:id/pdf`
 - `GET /api/onboarding`, `GET, POST /api/applications/:id/onboarding-tasks`, `PATCH /api/onboarding-tasks/:id`
 - `GET /api/dashboard/hr`
-- `GET /api/analytics/summary|volume|funnel|time-to-hire|offers`
+- `GET /api/analytics/summary|volume|funnel|time-to-hire|offers` -> Supports `?period=this_month|last_30_days|last_90_days`, explicit `dateFrom`/`dateTo`, `jobId`, `status`; returns `stageBreakdown`, `topSkills`, and `interviewRatings`
 
 ### Admin (`ADMIN`)
 - `GET /api/admin/overview`

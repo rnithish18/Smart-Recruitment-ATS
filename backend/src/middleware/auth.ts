@@ -53,7 +53,9 @@ export const loadSessionUser: RequestHandler = async (req, res, next) => {
     return;
   }
 
-  req.session.lastActivityAt = now;
+  if (now - lastActivityAt > 60_000) {
+    req.session.lastActivityAt = now;
+  }
   req.currentUser = {
     id: user.id,
     email: user.email,

@@ -77,14 +77,21 @@ Multi-Company Hiring Lifecycle Platform
 
 # Hiring Analytics
 
-- Filters: job, date range in company time zone (`Asia/Kolkata`), and status (volume only).
+- Filters: period (`this_month`, `last_30_days`, `last_90_days`), job, date range in `Asia/Kolkata`, and status.
 - Explicit numerators/denominators, `"Not enough data"` on zero denominator, and exclusion of inconsistent dates.
-- Recharts funnel & weekly volume charts with table alternatives.
+- Recharts stage donut, top applicant skills, funnel cohort, and weekly trend line charts with table alternatives.
+
+---
+
+# Candidate Assistance (Rule-Based)
+
+- **Smart match (80% skills + 20% experience)** and **Skill gap** suggestions shown only to candidates.
+- **Resume check** parses PDF (`unpdf`) / DOCX (`adm-zip`) in memory and outputs an `"Automated checklist, not a hiring decision"` without storing text.
+- **Interview practice** provides role/skill/STAR questions in browser state; **One-click apply** confirms saved profile & latest resume.
 
 ---
 
 # Testing & Quality Verification
 
-- **Unit & API Integration:** 30 passing tests across `shared`, `backend`, and `frontend` (including 7-actor table-driven permission matrix and PDF `₹` extraction).
-- **E2E & Accessibility:** Playwright suites across 1440px and 390px viewports with `axe-core` WCAG 2.2 AA verification.
-- **Fresh Clone:** Verified setup from scratch following `README.md`.
+- **Unit, API Integration & WCAG Contrast:** Automated test suites across `shared`, `backend`, and `frontend` (including 7-actor permission matrix, PDF `₹` extraction, Part 4 rules, and 21 WCAG AA colour-contrast pairs).
+- **E2E & Accessibility:** 5 Playwright specs against isolated `ats_test` across 1440px and 390px viewports with `axe-core` WCAG 2.2 AA verification and 0 console errors.

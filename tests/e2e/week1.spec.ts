@@ -56,6 +56,7 @@ test.describe('Week 1 Browser Verification', () => {
     await expect(page).toHaveURL(/\/403$/);
 
     await page.goto('/candidate');
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login$/);
 
@@ -83,7 +84,7 @@ test.describe('Week 1 Browser Verification', () => {
     await page.getByLabel('Password').fill(SEED_PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByText('Active staff')).toBeVisible();
+    await expect(page.getByText('Users by role & email health')).toBeVisible();
     await page.screenshot({ path: path.join(screenshotsDir, 'week1-admin-1440.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: path.join(screenshotsDir, 'week1-admin-390.png'), fullPage: true });

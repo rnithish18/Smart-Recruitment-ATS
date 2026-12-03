@@ -38,3 +38,9 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Decision:** Configure Playwright (`playwright.config.ts`) to launch its own backend and Vite dev servers on dedicated ports (`3002` / `5174`) with `NODE_ENV=test` (targeting `TEST_DATABASE_URL` / `ats_test`) and seed `ats_test` cleanly in global setup.
 - **Why:** Running E2E tests against `ats_dev` polluted the demo database with synthetic E2E test jobs (`Lifecycle Engineer ...`). Isolating E2E to `ats_test` keeps `ats_dev` pristine for local demos.
 - **Trade-off:** Playwright runs slightly longer at startup to launch and verify its dedicated test server, in exchange for zero dev database pollution and parallel safety.
+
+## 7. In-Memory Resume Extraction (`unpdf` & `adm-zip`) and CSRF Session Synchronization
+
+- **Decision:** Replaced legacy `pdf-parse` with `unpdf` for PDF text extraction alongside `adm-zip` for DOCX XML parsing, and updated `GET /api/auth/csrf` and `POST /api/auth/login|register` to synchronize `req.session.save()` before returning and throttle `lastActivityAt` updates to 60-second intervals.
+- **Why:** `pdf-parse@1.1.1` bundled an outdated `pdf.js` build that failed to parse valid PDFKit documents (`bad XRef entry`), whereas `unpdf` parses both PDFKit and standard PDFs cleanly without native bindings. Explicit session saves before CSRF responses eliminate concurrent GET/POST session overwrite races in PostgreSQL (`connect-pg-simple`).
+- **Trade-off:** `unpdf` adds modern PDF.js serverless runtime code to `backend/node_modules`, and throttling `lastActivityAt` makes idle timeout tracking accurate to within 60 seconds rather than per-request milliseconds.

@@ -325,27 +325,30 @@ export function HrAnalyticsPage() {
                 ) : (
                   <div className="grid items-center gap-4 sm:grid-cols-2">
                     <div className="relative h-[220px] w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={activeStages}
-                            dataKey="count"
-                            nameKey="status"
-                            innerRadius={56}
-                            outerRadius={84}
-                            paddingAngle={2}
-                            isAnimationActive={false}
-                          >
-                            {activeStages.map((entry) => (
-                              <Cell
-                                key={entry.status}
-                                fill={STAGE_COLOURS[entry.status] ?? '#2457D6'}
-                              />
-                            ))}
-                          </Pie>
-                          <Tooltip />
-                        </PieChart>
-                      </ResponsiveContainer>
+                      <div aria-hidden="true" className="h-full w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart accessibilityLayer={false}>
+                            <Pie
+                              data={activeStages}
+                              dataKey="count"
+                              nameKey="status"
+                              innerRadius={56}
+                              outerRadius={84}
+                              paddingAngle={2}
+                              rootTabIndex={-1}
+                              isAnimationActive={false}
+                            >
+                              {activeStages.map((entry) => (
+                                <Cell
+                                  key={entry.status}
+                                  fill={STAGE_COLOURS[entry.status] ?? '#2457D6'}
+                                />
+                              ))}
+                            </Pie>
+                            <Tooltip />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
                       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                         <span className="text-[22px] font-semibold text-[var(--color-text)] tabular-nums">
                           {stageTotal}
