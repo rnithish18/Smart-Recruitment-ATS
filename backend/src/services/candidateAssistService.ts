@@ -75,7 +75,10 @@ export async function getRecommendedJobs(candidateId: string, limit = 50) {
     })
     .slice(0, Math.min(100, Math.max(1, limit)));
 
-  return { data: ranked };
+  return {
+    candidateHasSkills: (profile?.skills?.length ?? 0) > 0,
+    data: ranked,
+  };
 }
 
 export async function getJobMatchForCandidate(candidateId: string, jobIdOrSlug: string) {
@@ -119,6 +122,7 @@ export async function getJobMatchForCandidate(candidateId: string, jobIdOrSlug: 
     jobId: job.id,
     slug: job.slug,
     title: job.title,
+    candidateHasSkills: (profile?.skills?.length ?? 0) > 0,
     match,
   };
 }

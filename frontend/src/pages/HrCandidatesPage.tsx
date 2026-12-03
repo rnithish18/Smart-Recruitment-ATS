@@ -22,6 +22,7 @@ interface CandidateRow {
   headline: string | null;
   yearsExperience: number | null;
   skills: string[];
+  photoUrl?: string | null;
   applicationsCount: number;
   latestApplication: {
     id: string;
@@ -94,7 +95,7 @@ export function HrCandidatesPage() {
                   header: 'Candidate',
                   render: (r) => (
                     <div className="flex items-center gap-3">
-                      <PersonAvatar name={r.fullName} size="sm" />
+                      <PersonAvatar name={r.fullName} size="sm" photoUrl={r.photoUrl} />
                       <div>
                         <p className="font-medium">{r.fullName}</p>
                         <p className="text-[12px] text-[var(--color-text-muted)]">{r.email}</p>

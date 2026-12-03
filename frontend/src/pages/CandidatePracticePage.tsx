@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { MessageSquare } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -13,6 +13,10 @@ export function CandidatePracticePage() {
   const initialJobId = searchParams.get('jobId') ?? 'GENERAL';
   const [selectedJobId, setSelectedJobId] = useState(initialJobId);
   const [notesByQuestion, setNotesByQuestion] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setSelectedJobId(searchParams.get('jobId') ?? 'GENERAL');
+  }, [searchParams]);
 
   const jobsQuery = useQuery({
     queryKey: ['public', 'jobs', 'practice-list'],
@@ -111,7 +115,7 @@ export function CandidatePracticePage() {
               <Textarea
                 label="Your practice notes (browser only)"
                 rows={3}
-                placeholder="Outline Situation, Task, Action, and Result..."
+                placeholder="e.g. Situation, Task, Action, and Result"
                 value={notesByQuestion[q.id] ?? ''}
                 onChange={(e) =>
                   setNotesByQuestion((prev) => ({

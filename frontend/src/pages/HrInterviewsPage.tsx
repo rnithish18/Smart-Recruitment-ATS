@@ -701,7 +701,7 @@ export function HrInterviewsPage() {
             rows={4}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Summarize technical and role evaluation..."
+            placeholder="e.g. Strong SQL modeling and clear architecture explanations"
           />
           <div className="flex justify-end gap-2">
             <Button variant="quiet" onClick={() => setFeedbackTarget(null)}>

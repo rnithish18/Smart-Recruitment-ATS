@@ -140,10 +140,10 @@ export function CandidateApplicationsPage() {
                 <input
                   type="search"
                   aria-label="Filter applications"
-                  placeholder="Search by job title, company, or city"
+                  placeholder="e.g. Backend Engineer, Tidewell, Bengaluru"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="min-h-[44px] sm:min-h-[38px] w-full rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] pl-9 pr-3 text-[14px]"
+                  className="min-h-[44px] sm:min-h-[38px] w-full rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] pl-9 pr-3 text-[14px] placeholder:text-[var(--color-text-muted)]"
                 />
               </div>
 

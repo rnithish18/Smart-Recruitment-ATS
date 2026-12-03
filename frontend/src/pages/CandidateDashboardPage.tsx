@@ -1,26 +1,40 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowRight,
+  Bookmark,
   Briefcase,
   Calendar,
   Compass,
   FileText,
   Gift,
   MessageSquare,
+  Search,
   UserCheck,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import type { ApplicationStatus, SmartMatchResult } from '@ats/shared';
+import type {
+  ApplicationStatus,
+  NextBestStepResult,
+  ProfileStrengthResult,
+  SmartMatchResult,
+} from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
   CompanyTile,
+  CompletionRing,
+  EmptyIllustrationSvg,
   EmptyState,
   ErrorState,
+  GreetingIllustration,
+  PersonAvatar,
   ProgressBar,
   Skeleton,
   StageBadge,
   StatTile,
   Table,
+  useToast,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
@@ -36,17 +50,33 @@ interface RecommendedJobEntry {
     employmentType: string;
     skills: string[];
     minExperienceYears: number | null;
+    closingAt?: string | null;
     companyName: string;
   };
   match: SmartMatchResult;
   alreadyApplied: boolean;
+  saved?: boolean;
 }
 
 interface CandidateOverview {
   profileComplete: boolean;
-  profileCompletionPercent?: number;
+  profileCompletionPercent: number;
   missingProfileFields: string[];
-  openJobsCount?: number;
+  profileStrength?: ProfileStrengthResult;
+  profileSummary?: {
+    fullName: string;
+    email: string;
+    city: string;
+    headline: string;
+    yearsExperience: number;
+    hasPhoto: boolean;
+    showPhotoToRecruiters: boolean;
+    photoUrl: string | null;
+    linksCount: number;
+  };
+  nextBestStep?: NextBestStepResult;
+  openJobsCount: number;
+  savedJobsCount?: number;
   applicationsCount: number;
   applications: Array<{
     id: string;
@@ -59,6 +89,7 @@ interface CandidateOverview {
   }>;
   upcomingInterviews: Array<{
     id: string;
+    jobId: string;
     title: string;
     jobTitle: string;
     companyName: string;
@@ -79,11 +110,22 @@ interface CandidateOverview {
   onboardingTotalTasks?: number;
   onboardingCompletedTasks?: number;
   onboardingPercent?: number | null;
+  onboardingTasksPreview?: Array<{
+    id: string;
+    title: string;
+    status: string;
+    dueDate: string | null;
+  }>;
   recommendedJobs?: RecommendedJobEntry[];
 }
 
 export function CandidateDashboardPage() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+  const [jobQuery, setJobQuery] = useState('');
+  const [jobChip, setJobChip] = useState<string>('ALL');
+
   const firstName = user?.fullName.split(/\s+/)[0] ?? 'there';
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -91,9 +133,63 @@ export function CandidateDashboardPage() {
     queryFn: () => apiRequest<CandidateOverview>('/api/me/overview'),
   });
 
-  const completionPct =
-    data?.profileCompletionPercent ??
-    (data ? Math.round(((6 - data.missingProfileFields.length) / 6) * 100) : 0);
+  const saveToggleMutation = useMutation({
+    mutationFn: ({ jobId, isSaved }: { jobId: string; isSaved: boolean }) =>
+      apiRequest(`/api/me/saved-jobs/${jobId}`, { method: isSaved ? 'DELETE' : 'POST' }),
+    onSuccess: async (_res, vars) => {
+      await queryClient.invalidateQueries({ queryKey: ['candidate'] });
+      showToast(vars.isSaved ? 'Removed from saved jobs' : 'Saved job');
+    },
+    onError: () => {
+      showToast('Could not update saved jobs', 'error');
+    },
+  });
+
+  const completionPct = data?.profileStrength?.percent ?? data?.profileCompletionPercent ?? 0;
+  const hasSkills =
+    data?.profileStrength?.items.find((i) => i.key === 'skills')?.complete ?? false;
+
+  const jobsList = useMemo(() => data?.recommendedJobs ?? [], [data?.recommendedJobs]);
+  const availableTypeChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string }> = [{ key: 'ALL', label: 'All' }];
+    if (jobsList.some((r) => r.job.employmentType === 'FULL_TIME')) {
+      chips.push({ key: 'FULL_TIME', label: 'Full time' });
+    }
+    if (jobsList.some((r) => r.job.employmentType === 'PART_TIME')) {
+      chips.push({ key: 'PART_TIME', label: 'Part time' });
+    }
+    if (jobsList.some((r) => r.job.workMode === 'REMOTE')) {
+      chips.push({ key: 'REMOTE', label: 'Remote' });
+    }
+    if (jobsList.some((r) => r.job.workMode === 'HYBRID')) {
+      chips.push({ key: 'HYBRID', label: 'Hybrid' });
+    }
+    return chips;
+  }, [jobsList]);
+
+  const filteredDashboardJobs = useMemo(() => {
+    const q = jobQuery.trim().toLowerCase();
+    return jobsList
+      .filter(({ job }) => {
+        if (jobChip === 'FULL_TIME' && job.employmentType !== 'FULL_TIME') return false;
+        if (jobChip === 'PART_TIME' && job.employmentType !== 'PART_TIME') return false;
+        if (jobChip === 'REMOTE' && job.workMode !== 'REMOTE') return false;
+        if (jobChip === 'HYBRID' && job.workMode !== 'HYBRID') return false;
+        if (
+          q &&
+          !job.title.toLowerCase().includes(q) &&
+          !job.companyName.toLowerCase().includes(q) &&
+          !job.location.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .slice(0, 3);
+  }, [jobsList, jobQuery, jobChip]);
+
+  const nextBest = data?.nextBestStep;
+  const profileSummary = data?.profileSummary;
 
   return (
     <CandidateShell
@@ -110,16 +206,21 @@ export function CandidateDashboardPage() {
       }
     >
       <div className="space-y-6">
+        {/* Greeting banner with small original SVG */}
         <section
-          className="rounded-[16px] border border-[var(--color-border)] px-6 py-5"
+          className="flex items-center justify-between gap-4 rounded-[16px] border border-[var(--color-border)] px-6 py-5"
           style={{ background: 'var(--gradient-header-wash)' }}
         >
-          <h2 className="text-[20px] font-semibold text-[var(--color-text)]">
-            Welcome back, {firstName}
-          </h2>
-          <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">
-            Track your applications, review rule-based job matches, and prepare for interviews.
-          </p>
+          <div>
+            <h2 className="text-[20px] font-semibold text-[var(--color-text)]">
+              Welcome back, {firstName}
+            </h2>
+            <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">
+              Track your applications, inspect rule-based job matches, and prepare for upcoming
+              interviews.
+            </p>
+          </div>
+          <GreetingIllustration />
         </section>
 
         {isLoading && (
@@ -130,7 +231,7 @@ export function CandidateDashboardPage() {
               <Skeleton className="h-28" />
               <Skeleton className="h-28" />
             </div>
-            <Skeleton className="h-48 w-full" />
+            <Skeleton className="h-56 w-full" />
           </div>
         )}
 
@@ -143,348 +244,494 @@ export function CandidateDashboardPage() {
 
         {data && (
           <>
-            {/* Profile completion card */}
-            <section className="saas-card p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                    Profile completeness
-                  </h2>
-                  <p className="text-[13px] text-[var(--color-text-muted)]">
-                    {data.profileComplete
-                      ? 'All five profile fields and your resume are ready.'
-                      : `Missing: ${data.missingProfileFields.join(', ')}.`}
-                  </p>
-                </div>
-                <Link
-                  to="/candidate/profile"
-                  className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                >
-                  Update profile
-                </Link>
-              </div>
-              <ProgressBar value={completionPct} label={`${completionPct}% complete`} />
-            </section>
-
-            {/* Four tinted stat tiles */}
+            {/* Four tinted stat tiles with arrows opening the matching list */}
             <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <StatTile
                 label="Open jobs"
                 value={data.openJobsCount ?? 0}
-                sublabel="Published roles"
+                sublabel="Browse openings"
                 tone="blue"
                 icon={<Briefcase className="h-5 w-5" />}
+                to="/jobs"
               />
               <StatTile
                 label="My applications"
                 value={data.applicationsCount}
-                sublabel="Submitted total"
+                sublabel="Track stages"
                 tone="violet"
                 icon={<FileText className="h-5 w-5" />}
+                to="/candidate/applications"
               />
               <StatTile
                 label="Upcoming interviews"
                 value={data.upcomingInterviews.length}
-                sublabel="Scheduled sessions"
+                sublabel="View schedule"
                 tone="amber"
                 icon={<Calendar className="h-5 w-5" />}
+                to="/candidate/interviews"
               />
               <StatTile
                 label="Pending offers"
                 value={data.pendingOffers.length}
-                sublabel="Awaiting reply"
+                sublabel={
+                  data.pendingOffers.length > 0
+                    ? 'Review reply'
+                    : `${data.savedJobsCount ?? 0} saved ${(data.savedJobsCount ?? 0) === 1 ? 'job' : 'jobs'}`
+                }
                 tone="green"
                 icon={<Gift className="h-5 w-5" />}
+                to={
+                  data.pendingOffers[0]
+                    ? `/candidate/offers/${data.pendingOffers[0].id}`
+                    : '/candidate/saved-jobs'
+                }
               />
             </section>
 
-            {data.pendingOffers.length > 0 && (
-              <section className="saas-card p-5 space-y-3">
-                <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                  Offers awaiting your reply
-                </h2>
-                <div className="divide-y divide-[var(--color-border)]">
-                  {data.pendingOffers.map((o) => (
-                    <div
-                      key={o.id}
-                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-                    >
-                      <div className="flex items-center gap-3">
-                        <CompanyTile name={o.companyName} size="sm" />
-                        <div>
-                          <p className="text-[14px] font-semibold text-[var(--color-text)]">
-                            {o.jobTitle}
-                          </p>
-                          <p className="text-[13px] text-[var(--color-text-muted)]">
-                            {o.companyName} ·{' '}
-                            {new Intl.NumberFormat('en-IN', {
-                              style: 'currency',
-                              currency: o.currency,
-                              maximumFractionDigits: 0,
-                            }).format(o.salary)}
-                          </p>
-                        </div>
-                      </div>
-                      <Link
-                        to={`/candidate/offers/${o.id}`}
-                        className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
-                        style={{ background: 'var(--gradient-brand)' }}
-                      >
-                        Review offer
-                      </Link>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Recommended jobs + Quick actions */}
             <div className="grid gap-6 lg:grid-cols-3">
-              <section className="saas-card p-5 lg:col-span-2 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                      Recommended jobs (rule-based smart match)
-                    </h2>
-                    <p className="text-[12px] text-[var(--color-text-muted)]">
-                      Top roles ranked by your listed skills and years of experience
-                    </p>
+              {/* Left 2 columns: Open jobs, My interviews, My applications */}
+              <div className="min-w-0 space-y-6 lg:col-span-2">
+                {/* Open jobs card */}
+                <section className="saas-card p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                        Open jobs
+                      </h2>
+                      <p className="text-[12px] text-[var(--color-text-muted)]">
+                        Rule-based matches from published roles
+                      </p>
+                    </div>
+                    <Link
+                      to="/jobs"
+                      className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
+                    >
+                      View all ({data.openJobsCount})
+                    </Link>
                   </div>
-                  <Link
-                    to="/jobs"
-                    className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
-                  >
-                    See all
-                  </Link>
-                </div>
 
-                {!data.recommendedJobs || data.recommendedJobs.length === 0 ? (
-                  <EmptyState
-                    illustration="search"
-                    message="No published openings are available right now."
-                  />
-                ) : (
-                  <div className="space-y-3">
-                    {data.recommendedJobs.map(({ job, match, alreadyApplied }) => (
-                      <div
-                        key={job.id}
-                        className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 flex flex-wrap items-start justify-between gap-3"
-                      >
-                        <div className="flex items-start gap-3 min-w-0">
-                          <CompanyTile name={job.companyName} size="md" />
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Link
-                                to={`/jobs/${job.slug}`}
-                                className="text-[15px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)]"
-                              >
-                                {job.title}
-                              </Link>
-                              <Badge tone={match.score >= 70 ? 'success' : 'violet'}>
-                                {match.score}% match · {match.summaryText}
-                              </Badge>
-                              {alreadyApplied && <Badge tone="info">Applied</Badge>}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="relative flex-1 min-w-[200px]">
+                      <Search
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+                      />
+                      <input
+                        type="search"
+                        aria-label="Filter dashboard open jobs"
+                        placeholder="e.g. React, Bengaluru"
+                        value={jobQuery}
+                        onChange={(e) => setJobQuery(e.target.value)}
+                        className="min-h-[40px] w-full rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] pl-9 pr-3 text-[13px] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableTypeChips.map((chip) => {
+                        const active = jobChip === chip.key;
+                        return (
+                          <button
+                            key={chip.key}
+                            type="button"
+                            onClick={() => setJobChip(chip.key)}
+                            className={`inline-flex min-h-[32px] items-center rounded-full px-3 text-[12px] font-medium cursor-pointer transition-colors ${
+                              active
+                                ? 'text-white'
+                                : 'border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                            }`}
+                            style={active ? { background: 'var(--gradient-brand)' } : undefined}
+                          >
+                            {chip.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {filteredDashboardJobs.length === 0 ? (
+                    <EmptyState
+                      illustration="search"
+                      message="No open jobs match that filter right now."
+                      action={
+                        <Link
+                          to="/jobs"
+                          className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                        >
+                          Browse all jobs
+                        </Link>
+                      }
+                    />
+                  ) : (
+                    <div className="space-y-3">
+                      {filteredDashboardJobs.map(({ job, match, alreadyApplied, saved }) => (
+                        <div
+                          key={job.id}
+                          className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 flex flex-wrap items-start justify-between gap-3"
+                        >
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                            <CompanyTile name={job.companyName} size="md" />
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Link
+                                  to={`/jobs/${job.slug}`}
+                                  className="text-[15px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)]"
+                                >
+                                  {job.title}
+                                </Link>
+                                {hasSkills ? (
+                                  <Badge tone={match.score >= 70 ? 'success' : 'violet'}>
+                                    {match.score}% match · {match.summaryText}
+                                  </Badge>
+                                ) : (
+                                  <Badge tone="neutral">Add your skills to see matches</Badge>
+                                )}
+                                {alreadyApplied && <Badge tone="info">Applied</Badge>}
+                              </div>
+                              <p className="text-[12px] text-[var(--color-text-muted)]">
+                                {job.companyName} · {job.department} · {job.location} ·{' '}
+                                {job.workMode} · {job.employmentType.replace('_', ' ')}
+                              </p>
                             </div>
-                            <p className="text-[12px] text-[var(--color-text-muted)]">
-                              {job.companyName} · {job.department} · {job.location} ·{' '}
-                              {job.workMode.toLowerCase()}
-                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              aria-label={saved ? `Remove ${job.title} from saved jobs` : `Save ${job.title}`}
+                              aria-pressed={Boolean(saved)}
+                              onClick={() =>
+                                saveToggleMutation.mutate({ jobId: job.id, isSaved: Boolean(saved) })
+                              }
+                              className={`inline-flex h-9 w-9 items-center justify-center rounded-[10px] border cursor-pointer transition-colors ${
+                                saved
+                                  ? 'border-[var(--color-primary)] bg-[var(--color-accent-soft)] text-[var(--color-primary)]'
+                                  : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-primary)]'
+                              }`}
+                            >
+                              <Bookmark className={`h-4 w-4 ${saved ? 'fill-current' : ''}`} />
+                            </button>
+                            <Link
+                              to={`/jobs/${job.slug}`}
+                              className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                            >
+                              View details
+                            </Link>
                           </div>
                         </div>
-                        <Link
-                          to={`/jobs/${job.slug}`}
-                          className="inline-flex min-h-[36px] shrink-0 items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                        >
-                          View details
-                        </Link>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
+                      ))}
+                    </div>
+                  )}
+                </section>
 
-              <section
-                className="flex flex-col justify-between rounded-[16px] p-6 text-white"
-                style={{
-                  background: 'var(--gradient-brand)',
-                  boxShadow: 'var(--shadow-card)',
-                }}
-              >
-                <div className="space-y-1.5">
-                  <h2 className="text-[18px] font-semibold text-white">Quick actions</h2>
-                  <p className="text-[13px] text-white/90">
-                    Find matching openings, keep your profile current, or practise questions.
+                {/* My interviews card */}
+                <section className="saas-card p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                      My interviews
+                    </h2>
+                    <Link
+                      to="/candidate/interviews"
+                      className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
+                    >
+                      All interviews
+                    </Link>
+                  </div>
+                  {data.upcomingInterviews.length === 0 ? (
+                    <EmptyState
+                      illustration="calendar"
+                      message="No upcoming interviews scheduled yet."
+                      action={
+                        <Link
+                          to="/candidate/practice"
+                          className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                        >
+                          Practise interview questions
+                        </Link>
+                      }
+                    />
+                  ) : (
+                    <div className="divide-y divide-[var(--color-border)]">
+                      {data.upcomingInterviews.map((iv) => (
+                        <div
+                          key={iv.id}
+                          className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[14px] font-medium text-[var(--color-text)]">
+                              {iv.title} · {iv.jobTitle}
+                            </p>
+                            <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                              {iv.companyName} · {iv.type} ·{' '}
+                              {new Date(iv.startsAt).toLocaleString('en-IN')} ({iv.timeZone})
+                            </p>
+                          </div>
+                          <Link
+                            to={`/candidate/practice?jobId=${encodeURIComponent(iv.jobId)}`}
+                            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-primary)] hover:bg-[var(--color-sunken)]"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            Prepare
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* My applications card */}
+                <section className="saas-card p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                      My applications
+                    </h2>
+                    <Link
+                      to="/candidate/applications"
+                      className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
+                    >
+                      View all ({data.applicationsCount})
+                    </Link>
+                  </div>
+                  {data.applications.length === 0 ? (
+                    <EmptyState
+                      illustration="search"
+                      message="You have not applied to any roles yet."
+                      action={
+                        <Link
+                          to="/jobs"
+                          className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                        >
+                          Browse open jobs
+                        </Link>
+                      }
+                    />
+                  ) : (
+                    <Table
+                      data={data.applications}
+                      rowKey={(r) => r.id}
+                      columns={[
+                        {
+                          key: 'jobTitle',
+                          header: 'Role',
+                          render: (r) => (
+                            <Link
+                              to={`/candidate/applications/${r.id}`}
+                              className="font-medium text-[var(--color-text)] hover:text-[var(--color-primary)]"
+                            >
+                              {r.jobTitle}
+                            </Link>
+                          ),
+                        },
+                        {
+                          key: 'companyName',
+                          header: 'Company',
+                          render: (r) => (
+                            <div className="flex items-center gap-2.5">
+                              <CompanyTile name={r.companyName} size="sm" />
+                              <span>{r.companyName}</span>
+                            </div>
+                          ),
+                        },
+                        {
+                          key: 'status',
+                          header: 'Stage',
+                          render: (r) => <StageBadge status={r.status} />,
+                        },
+                        {
+                          key: 'submittedAt',
+                          header: 'Submitted',
+                          align: 'right',
+                          render: (r) => new Date(r.submittedAt).toLocaleDateString('en-IN'),
+                        },
+                      ]}
+                    />
+                  )}
+                </section>
+              </div>
+
+              {/* Right column: Next best step, Profile overview with ring, Onboarding, Quick actions */}
+              <div className="min-w-0 space-y-6">
+                {/* Next best step card (Part 5 #1) */}
+                {nextBest && (
+                  <section
+                    className="rounded-[16px] p-5 text-white space-y-3"
+                    style={{
+                      background: 'var(--gradient-brand)',
+                      boxShadow: 'var(--shadow-card)',
+                    }}
+                  >
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-white/85">
+                      Next best step
+                    </p>
+                    <h2 className="text-[18px] font-semibold text-white">{nextBest.title}</h2>
+                    <p className="text-[13px] text-white/90">{nextBest.reason}</p>
+                    <Link
+                      to={nextBest.href}
+                      className="inline-flex min-h-[40px] w-full items-center justify-between rounded-[10px] bg-white px-4 text-[13px] font-semibold text-[var(--color-text)] hover:bg-white/95"
+                    >
+                      <span>{nextBest.ctaLabel}</span>
+                      <ArrowRight className="h-4 w-4 text-[var(--color-primary)]" />
+                    </Link>
+                  </section>
+                )}
+
+                {/* Profile overview card */}
+                <section className="saas-card p-5 space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <PersonAvatar
+                        name={profileSummary?.fullName || user?.fullName || 'Candidate'}
+                        size="md"
+                        photoUrl={profileSummary?.photoUrl}
+                      />
+                      <div className="min-w-0">
+                        <h2 className="truncate text-[16px] font-semibold text-[var(--color-text)]">
+                          Profile overview
+                        </h2>
+                        <p className="truncate text-[13px] font-medium text-[var(--color-text)]">
+                          {profileSummary?.fullName || user?.fullName}
+                        </p>
+                        <p className="truncate text-[12px] text-[var(--color-text-muted)]">
+                          {profileSummary?.headline || 'Add a headline'}
+                        </p>
+                        {profileSummary?.city && (
+                          <p className="text-[12px] text-[var(--color-text-muted)]">
+                            {profileSummary.city} · {profileSummary.yearsExperience ?? 0} yrs
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <CompletionRing percent={completionPct} size={74} strokeWidth={7} />
+                  </div>
+
+                  <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                    {data.profileStrength
+                      ? `${data.profileStrength.completedCount} of ${data.profileStrength.totalCount} profile items complete (${completionPct}%).`
+                      : `${completionPct}% complete.`}
+                    {data.missingProfileFields.length > 0
+                      ? ` Missing: ${data.missingProfileFields.join(', ')}.`
+                      : ''}
                   </p>
-                </div>
-                <div className="mt-5 space-y-2.5">
+
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      to="/candidate/profile"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                    >
+                      <UserCheck className="h-4 w-4 text-[var(--color-primary)]" />
+                      Update profile
+                    </Link>
+                    <Link
+                      to="/candidate/saved-jobs"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                    >
+                      <Bookmark className="h-4 w-4 text-[var(--color-primary)]" />
+                      Saved ({data.savedJobsCount ?? 0})
+                    </Link>
+                  </div>
+                </section>
+
+                {/* Onboarding card */}
+                <section className="saas-card p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <EmptyIllustrationSvg kind="clipboard" />
+                      <div>
+                        <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                          Onboarding
+                        </h2>
+                        <p className="text-[12px] text-[var(--color-text-muted)]">
+                          Pre-joining checklist
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      to="/candidate/onboarding"
+                      className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
+                    >
+                      Open
+                    </Link>
+                  </div>
+                  {data.onboardingTotalTasks && data.onboardingTotalTasks > 0 ? (
+                    <div className="space-y-3">
+                      <ProgressBar
+                        value={data.onboardingPercent ?? 0}
+                        label={`${data.onboardingCompletedTasks} of ${data.onboardingTotalTasks} tasks`}
+                      />
+                      {data.onboardingTasksPreview && data.onboardingTasksPreview.length > 0 && (
+                        <ul className="space-y-1.5 text-[12px]">
+                          {data.onboardingTasksPreview.map((task) => (
+                            <li
+                              key={task.id}
+                              className="flex items-center justify-between gap-2 rounded-[8px] bg-[var(--color-canvas)] px-2.5 py-1.5"
+                            >
+                              <span className="truncate text-[var(--color-text)]">{task.title}</span>
+                              <Badge tone={task.status === 'DONE' ? 'success' : 'warning'}>
+                                {task.status}
+                              </Badge>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[13px] text-[var(--color-text-muted)]">
+                      Your onboarding checklist unlocks after you accept a job offer.
+                    </p>
+                  )}
+                </section>
+
+                {/* Pending offers quick list if multiple */}
+                {data.pendingOffers.length > 0 && (
+                  <section className="saas-card p-5 space-y-3">
+                    <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                      Pending offers
+                    </h2>
+                    <div className="space-y-2">
+                      {data.pendingOffers.map((o) => (
+                        <div
+                          key={o.id}
+                          className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-[13px] font-semibold text-[var(--color-text)]">
+                              {o.jobTitle}
+                            </p>
+                            <p className="truncate text-[12px] text-[var(--color-text-muted)]">
+                              {o.companyName}
+                            </p>
+                          </div>
+                          <Link
+                            to={`/candidate/offers/${o.id}`}
+                            className="inline-flex min-h-[34px] shrink-0 items-center rounded-[10px] px-3 text-[12px] font-medium text-white"
+                            style={{ background: 'var(--gradient-brand)' }}
+                          >
+                            Review
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                <section className="saas-card p-5 space-y-2.5">
+                  <h2 className="text-[15px] font-semibold text-[var(--color-text)]">
+                    Shortcuts
+                  </h2>
                   <Link
                     to="/jobs"
-                    className="flex min-h-[42px] items-center justify-between rounded-[10px] bg-white px-4 text-[13px] font-semibold text-[var(--color-text)] hover:bg-white/95"
+                    className="flex min-h-[38px] items-center justify-between rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:border-[var(--color-primary)]"
                   >
-                    <span>Browse jobs</span>
+                    <span>Explore open roles</span>
                     <Compass className="h-4 w-4 text-[var(--color-primary)]" />
                   </Link>
                   <Link
-                    to="/candidate/profile"
-                    className="flex min-h-[42px] items-center justify-between rounded-[10px] border border-white/30 bg-[#0F1B3D]/35 px-4 text-[13px] font-medium text-white hover:bg-[#0F1B3D]/50"
-                  >
-                    <span>Update profile</span>
-                    <UserCheck className="h-4 w-4" />
-                  </Link>
-                  <Link
                     to="/candidate/practice"
-                    className="flex min-h-[42px] items-center justify-between rounded-[10px] border border-white/30 bg-[#0F1B3D]/35 px-4 text-[13px] font-medium text-white hover:bg-[#0F1B3D]/50"
+                    className="flex min-h-[38px] items-center justify-between rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:border-[var(--color-primary)]"
                   >
-                    <span>Practise interview</span>
-                    <MessageSquare className="h-4 w-4" />
+                    <span>Interview practice bank</span>
+                    <MessageSquare className="h-4 w-4 text-[var(--color-primary)]" />
                   </Link>
-                </div>
-              </section>
-            </div>
-
-            {/* Upcoming interviews + Onboarding progress */}
-            <div className="grid gap-6 lg:grid-cols-2">
-              <section className="saas-card p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                    Upcoming interviews
-                  </h2>
-                  <Link
-                    to="/candidate/interviews"
-                    className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
-                  >
-                    All interviews
-                  </Link>
-                </div>
-                {data.upcomingInterviews.length === 0 ? (
-                  <EmptyState
-                    illustration="calendar"
-                    message="No upcoming interviews scheduled yet."
-                  />
-                ) : (
-                  <div className="divide-y divide-[var(--color-border)]">
-                    {data.upcomingInterviews.map((iv) => (
-                      <div
-                        key={iv.id}
-                        className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-1 last:pb-1"
-                      >
-                        <div>
-                          <p className="text-[14px] font-medium text-[var(--color-text)]">
-                            {iv.title} · {iv.jobTitle}
-                          </p>
-                          <p className="text-[12px] text-[var(--color-text-muted)]">
-                            {iv.companyName} · {iv.type}
-                          </p>
-                        </div>
-                        <p className="text-[13px] text-[var(--color-text)] tabular-nums">
-                          {new Date(iv.startsAt).toLocaleString('en-IN')} ({iv.timeZone})
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              <section className="saas-card p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                    Onboarding progress
-                  </h2>
-                  <Link
-                    to="/candidate/onboarding"
-                    className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
-                  >
-                    Open checklist
-                  </Link>
-                </div>
-                {data.onboardingTotalTasks && data.onboardingTotalTasks > 0 ? (
-                  <div className="space-y-3">
-                    <ProgressBar
-                      value={data.onboardingPercent ?? 0}
-                      label={`${data.onboardingPercent ?? 0}% complete`}
-                    />
-                    <p className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
-                      {data.onboardingCompletedTasks} of {data.onboardingTotalTasks} tasks completed
-                      ({data.pendingOnboardingTasks} remaining).
-                    </p>
-                  </div>
-                ) : (
-                  <EmptyState
-                    illustration="clipboard"
-                    message="Onboarding checklist unlocks after you accept an offer."
-                  />
-                )}
-              </section>
-            </div>
-
-            {/* Recent applications */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                  Recent applications
-                </h2>
-                <Link
-                  to="/candidate/applications"
-                  className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
-                >
-                  View all ({data.applicationsCount})
-                </Link>
+                </section>
               </div>
-              {data.applications.length === 0 ? (
-                <EmptyState
-                  illustration="search"
-                  message="You have not applied to any roles yet."
-                  action={
-                    <Link
-                      to="/jobs"
-                      className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                    >
-                      Find open jobs
-                    </Link>
-                  }
-                />
-              ) : (
-                <Table
-                  data={data.applications}
-                  rowKey={(r) => r.id}
-                  columns={[
-                    {
-                      key: 'jobTitle',
-                      header: 'Role',
-                      render: (r) => (
-                        <Link
-                          to={`/candidate/applications/${r.id}`}
-                          className="font-medium text-[var(--color-text)] hover:text-[var(--color-primary)]"
-                        >
-                          {r.jobTitle}
-                        </Link>
-                      ),
-                    },
-                    {
-                      key: 'companyName',
-                      header: 'Company',
-                      render: (r) => (
-                        <div className="flex items-center gap-2.5">
-                          <CompanyTile name={r.companyName} size="sm" />
-                          <span>{r.companyName}</span>
-                        </div>
-                      ),
-                    },
-                    {
-                      key: 'status',
-                      header: 'Stage',
-                      render: (r) => <StageBadge status={r.status} />,
-                    },
-                    {
-                      key: 'submittedAt',
-                      header: 'Submitted',
-                      align: 'right',
-                      render: (r) => new Date(r.submittedAt).toLocaleDateString('en-IN'),
-                    },
-                  ]}
-                />
-              )}
-            </section>
+            </div>
           </>
         )}
       </div>

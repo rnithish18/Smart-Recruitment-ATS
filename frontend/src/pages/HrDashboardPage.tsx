@@ -145,6 +145,7 @@ export function HrDashboardPage() {
                 sublabel="Published roles"
                 tone="blue"
                 icon={<Briefcase className="h-5 w-5" />}
+                to="/hr/jobs"
               />
               <StatTile
                 label="Applications"
@@ -152,6 +153,7 @@ export function HrDashboardPage() {
                 sublabel="Total submitted"
                 tone="violet"
                 icon={<FileText className="h-5 w-5" />}
+                to="/hr/pipeline"
               />
               <StatTile
                 label="Interviews this week"
@@ -159,6 +161,7 @@ export function HrDashboardPage() {
                 sublabel="Scheduled slots"
                 tone="amber"
                 icon={<Calendar className="h-5 w-5" />}
+                to="/hr/interviews"
               />
               <StatTile
                 label="Hired"
@@ -166,6 +169,7 @@ export function HrDashboardPage() {
                 sublabel="Accepted & placed"
                 tone="green"
                 icon={<CheckCircle2 className="h-5 w-5" />}
+                to="/hr/offers"
               />
             </section>
 

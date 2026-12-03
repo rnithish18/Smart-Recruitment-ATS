@@ -330,10 +330,10 @@ export function HrPipelinePage() {
             <input
               id="pipe-q"
               type="search"
-              placeholder="Candidate name, email, or job"
+              placeholder="e.g. Asha Nair, Backend Engineer"
               value={q}
               onChange={(e) => updateParam('q', e.target.value)}
-              className="min-h-[44px] sm:min-h-[36px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
+              className="min-h-[44px] sm:min-h-[36px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px] placeholder:text-[var(--color-text-muted)]"
             />
           </div>
 

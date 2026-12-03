@@ -1,4 +1,7 @@
 import React from 'react';
+import { ArrowUpRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CountUpNumber } from './CompletionRing';
 
 export type StatTileTone = 'blue' | 'green' | 'violet' | 'amber';
 
@@ -30,22 +33,31 @@ export interface StatTileProps {
   sublabel?: string;
   tone: StatTileTone;
   icon: React.ReactNode;
+  to?: string;
+  linkLabel?: string;
 }
 
-export function StatTile({ label, value, sublabel, tone, icon }: StatTileProps) {
+export function StatTile({ label, value, sublabel, tone, icon, to, linkLabel }: StatTileProps) {
   const style = tileStyles[tone];
-  return (
+  const renderedValue = typeof value === 'number' ? <CountUpNumber value={value} /> : value;
+
+  const inner = (
     <div
-      className={`flex items-start justify-between gap-3 rounded-[16px] border p-5 ${style.card}`}
+      className={`flex h-full items-start justify-between gap-3 rounded-[16px] border p-5 transition-transform duration-150 ${style.card} ${
+        to ? 'hover:-translate-y-[2px]' : ''
+      }`}
       style={{ boxShadow: 'var(--shadow-card)' }}
     >
       <div className="min-w-0 space-y-1">
         <p className="text-[12px] font-medium text-[var(--color-text-muted)]">{label}</p>
         <p className="text-[24px] font-semibold leading-tight text-[var(--color-text)] tabular-nums">
-          {value}
+          {renderedValue}
         </p>
         {sublabel && (
-          <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">{sublabel}</p>
+          <div className="flex items-center gap-1.5 text-[12px] text-[var(--color-text-muted)] tabular-nums">
+            <span>{sublabel}</span>
+            {to && <ArrowUpRight className="h-3.5 w-3.5 text-[var(--color-primary)]" aria-hidden="true" />}
+          </div>
         )}
       </div>
       <div
@@ -56,4 +68,18 @@ export function StatTile({ label, value, sublabel, tone, icon }: StatTileProps) 
       </div>
     </div>
   );
+
+  if (to) {
+    return (
+      <Link
+        to={to}
+        aria-label={linkLabel ?? `Open ${label.toLowerCase()}`}
+        className="block rounded-[16px] focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
+      >
+        {inner}
+      </Link>
+    );
+  }
+
+  return inner;
 }

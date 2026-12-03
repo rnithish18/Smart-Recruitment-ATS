@@ -40,6 +40,13 @@ describe('WCAG AA color contrast tokens', () => {
     { label: 'Sidebar primary text on #1B2A63', fg: '#E6EAF7', bg: '#1B2A63', min: 4.5 },
     { label: 'Sidebar muted text on #0F1B3D', fg: '#A9B4D6', bg: '#0F1B3D', min: 4.5 },
     { label: 'Sidebar muted text on #1B2A63', fg: '#A9B4D6', bg: '#1B2A63', min: 4.5 },
+    { label: 'Placeholder text (#54607F) on input surface', fg: '#54607F', bg: '#FFFFFF', min: 4.5 },
+    { label: 'Placeholder text (#54607F) on canvas search', fg: '#54607F', bg: '#F4F6FB', min: 4.5 },
+    { label: 'Primary heading on soft blue stat tile', fg: '#111A33', bg: '#F4F8FF', min: 4.5 },
+    { label: 'Muted sublabel on soft blue stat tile', fg: '#54607F', bg: '#F4F8FF', min: 4.5 },
+    { label: 'Primary heading on soft green stat tile', fg: '#111A33', bg: '#F2FBF6', min: 4.5 },
+    { label: 'Primary heading on soft violet stat tile', fg: '#111A33', bg: '#F7F4FF', min: 4.5 },
+    { label: 'Primary heading on soft amber stat tile', fg: '#111A33', bg: '#FFF9ED', min: 4.5 },
   ];
 
   const uiPairs: Array<{ label: string; fg: string; bg: string; min: number }> = [

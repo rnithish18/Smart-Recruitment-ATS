@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, CircleAlert, MessageSquare } from 'lucide-react';
+import { Bookmark, CheckCircle2, CircleAlert, Clock, MessageSquare } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { SmartMatchResult } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
@@ -22,6 +22,7 @@ import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
 interface PublicJobDetail extends PublicJobSummary {
   description: string;
   requirements: string;
+  closingAt?: string | null;
 }
 
 interface ResumeSummary {
@@ -51,8 +52,16 @@ export function PublicJobDetailPage() {
   const matchQuery = useQuery({
     queryKey: ['candidate', 'job-match', job?.id],
     queryFn: () =>
-      apiRequest<{ jobId: string; match: SmartMatchResult }>(`/api/me/jobs/${job!.id}/match`),
+      apiRequest<{ jobId: string; candidateHasSkills?: boolean; match: SmartMatchResult }>(
+        `/api/me/jobs/${job!.id}/match`,
+      ),
     enabled: Boolean(isCandidate && job?.id),
+  });
+
+  const savedQuery = useQuery({
+    queryKey: ['candidate', 'saved-jobs'],
+    queryFn: () => apiRequest<{ data: Array<{ job: { id: string } }> }>('/api/me/saved-jobs'),
+    enabled: isCandidate,
   });
 
   const resumesQuery = useQuery({
@@ -67,6 +76,7 @@ export function PublicJobDetailPage() {
       apiRequest<{
         profileComplete: boolean;
         missingProfileFields: string[];
+        profileStrength?: { missingCoreItems: string[] };
         applications: Array<{ jobSlug?: string; id: string }>;
       }>('/api/me/overview'),
     enabled: isCandidate,
@@ -74,6 +84,19 @@ export function PublicJobDetailPage() {
 
   const latestResume = resumesQuery.data?.data[0] ?? null;
   const existingApp = overviewQuery.data?.applications.find((a) => a.jobSlug === job?.slug);
+  const isSaved = Boolean(job && savedQuery.data?.data.some((s) => s.job.id === job.id));
+
+  const saveToggleMutation = useMutation({
+    mutationFn: () =>
+      apiRequest(`/api/me/saved-jobs/${job!.id}`, { method: isSaved ? 'DELETE' : 'POST' }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['candidate'] });
+      showToast(isSaved ? 'Removed from saved jobs' : 'Saved job');
+    },
+    onError: () => {
+      showToast('Could not update saved jobs', 'error');
+    },
+  });
 
   const quickApplyMutation = useMutation({
     mutationFn: async () => {
@@ -143,37 +166,55 @@ export function PublicJobDetailPage() {
                       <Badge tone="outline">Min {job.minExperienceYears}+ yrs exp</Badge>
                     )}
                     {salary && <Badge tone="violet">{salary}</Badge>}
+                    {job.closingAt && (
+                      <Badge tone="warning">
+                        <Clock className="mr-1 inline h-3 w-3" />
+                        Closes {new Date(job.closingAt).toLocaleDateString('en-IN')}
+                      </Badge>
+                    )}
                   </div>
                 </div>
               </div>
 
               {isCandidate ? (
-                existingApp ? (
-                  <Link
-                    to={`/candidate/applications/${existingApp.id}`}
-                    className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    aria-pressed={isSaved}
+                    loading={saveToggleMutation.isPending}
+                    onClick={() => saveToggleMutation.mutate()}
                   >
-                    View my application
-                  </Link>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="primary"
-                      onClick={() => {
-                        setQuickApplyError(null);
-                        setQuickApplyOpen(true);
-                      }}
-                    >
-                      Apply with saved profile
-                    </Button>
+                    <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-current text-[var(--color-primary)]' : ''}`} />
+                    {isSaved ? 'Saved' : 'Save job'}
+                  </Button>
+                  {existingApp ? (
                     <Link
-                      to={`/candidate/apply/${job.id}`}
-                      className="inline-flex min-h-[44px] sm:min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                      to={`/candidate/applications/${existingApp.id}`}
+                      className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
                     >
-                      Apply for role
+                      View my application
                     </Link>
-                  </div>
-                )
+                  ) : (
+                    <>
+                      <Button
+                        variant="primary"
+                        onClick={() => {
+                          setQuickApplyError(null);
+                          setQuickApplyOpen(true);
+                        }}
+                      >
+                        Apply with saved profile
+                      </Button>
+                      <Link
+                        to={`/candidate/apply/${job.id}`}
+                        className="inline-flex min-h-[44px] sm:min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                      >
+                        Apply for role
+                      </Link>
+                    </>
+                  )}
+                </div>
               ) : user ? null : (
                 <Link
                   to="/login"
@@ -216,79 +257,101 @@ export function PublicJobDetailPage() {
           {/* Smart Match & Skill Gap card (Candidate only) */}
           {isCandidate && match && (
             <section className="saas-card p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-[18px] font-semibold text-[var(--color-text)]">
-                    Smart match & skill gap (rule-based)
-                  </h2>
-                  <p className="text-[13px] text-[var(--color-text-muted)]">
-                    {match.summaryText} · {match.experienceNote}
-                  </p>
-                </div>
-                <Badge tone={match.score >= 70 ? 'success' : 'violet'}>
-                  {match.score}% match
-                </Badge>
-              </div>
-
-              <ProgressBar value={match.score} label="Rule-based compatibility (80% skills + 20% experience)" />
-
-              <div className="grid gap-5 md:grid-cols-2">
-                <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--color-success)]">
-                    <CheckCircle2 className="h-4 w-4" />
-                    <span>Matched skills ({match.matchedSkills.length})</span>
-                  </div>
-                  {match.matchedSkills.length === 0 ? (
-                    <p className="text-[13px] text-[var(--color-text-muted)]">
-                      None of the required skills are on your profile yet.
+              {matchQuery.data?.candidateHasSkills === false ? (
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h2 className="text-[18px] font-semibold text-[var(--color-text)]">
+                      Smart match & skill gap (rule-based)
+                    </h2>
+                    <p className="text-[14px] text-[var(--color-text-muted)]">
+                      Add your skills to see matches and compare required competencies for this role.
                     </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {match.matchedSkills.map((s) => (
-                        <Badge key={s} tone="success">
-                          {s}
-                        </Badge>
-                      ))}
+                  </div>
+                  <Link
+                    to="/candidate/profile#profile-skills"
+                    className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
+                    style={{ background: 'var(--gradient-brand)' }}
+                  >
+                    Add skills
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-[18px] font-semibold text-[var(--color-text)]">
+                        Smart match & skill gap (rule-based)
+                      </h2>
+                      <p className="text-[13px] text-[var(--color-text-muted)]">
+                        {match.summaryText} · {match.experienceNote}
+                      </p>
                     </div>
-                  )}
-                </div>
-
-                <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--color-warning)]">
-                    <CircleAlert className="h-4 w-4" />
-                    <span>Missing skills & study suggestions ({match.missingSkills.length})</span>
+                    <Badge tone={match.score >= 70 ? 'success' : 'violet'}>
+                      {match.score}% match
+                    </Badge>
                   </div>
-                  {match.missingSkills.length === 0 ? (
-                    <p className="text-[13px] text-[var(--color-success)]">
-                      Your profile covers every required skill listed for this job.
-                    </p>
-                  ) : (
-                    <ul className="space-y-2 text-[13px]">
-                      {match.skillSuggestions.map((item) => (
-                        <li key={item.skill} className="space-y-0.5">
-                          <span className="font-semibold text-[var(--color-text)]">
-                            {item.skill}:
-                          </span>{' '}
-                          <span className="text-[var(--color-text-muted)]">{item.suggestion}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] pt-4">
-                <p className="text-[12px] text-[var(--color-text-muted)]">
-                  Shown only to you as guidance; hiring teams do not see this score.
-                </p>
-                <Link
-                  to={`/candidate/practice?jobId=${job.id}`}
-                  className="inline-flex min-h-[36px] items-center gap-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                >
-                  <MessageSquare className="h-4 w-4 text-[var(--color-primary)]" />
-                  Practise questions for this role
-                </Link>
-              </div>
+                  <ProgressBar value={match.score} label="Rule-based compatibility (80% skills + 20% experience)" />
+
+                  <div className="grid gap-5 md:grid-cols-2">
+                    <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 space-y-2">
+                      <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--color-success)]">
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>Matched skills ({match.matchedSkills.length})</span>
+                      </div>
+                      {match.matchedSkills.length === 0 ? (
+                        <p className="text-[13px] text-[var(--color-text-muted)]">
+                          None of the required skills are on your profile yet.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {match.matchedSkills.map((s) => (
+                            <Badge key={s} tone="success">
+                              {s}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 space-y-2">
+                      <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--color-warning)]">
+                        <CircleAlert className="h-4 w-4" />
+                        <span>Missing skills & study suggestions ({match.missingSkills.length})</span>
+                      </div>
+                      {match.missingSkills.length === 0 ? (
+                        <p className="text-[13px] text-[var(--color-success)]">
+                          Your profile covers every required skill listed for this job.
+                        </p>
+                      ) : (
+                        <ul className="space-y-2 text-[13px]">
+                          {match.skillSuggestions.map((item) => (
+                            <li key={item.skill} className="space-y-0.5">
+                              <span className="font-semibold text-[var(--color-text)]">
+                                {item.skill}:
+                              </span>{' '}
+                              <span className="text-[var(--color-text-muted)]">{item.suggestion}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] pt-4">
+                    <p className="text-[12px] text-[var(--color-text-muted)]">
+                      Shown only to you as guidance; hiring teams do not see this score.
+                    </p>
+                    <Link
+                      to={`/candidate/practice?jobId=${job.id}`}
+                      className="inline-flex min-h-[36px] items-center gap-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                    >
+                      <MessageSquare className="h-4 w-4 text-[var(--color-primary)]" />
+                      Practise questions for this role
+                    </Link>
+                  </div>
+                </>
+              )}
             </section>
           )}
         </>
@@ -309,7 +372,10 @@ export function PublicJobDetailPage() {
             {overviewQuery.data && !overviewQuery.data.profileComplete ? (
               <div className="space-y-3">
                 <ErrorState
-                  message={`Complete your profile before applying. Missing: ${overviewQuery.data.missingProfileFields.join(', ')}.`}
+                  message={`Complete your profile before applying. Missing: ${(
+                    overviewQuery.data.profileStrength?.missingCoreItems ??
+                    overviewQuery.data.missingProfileFields
+                  ).join(', ')}.`}
                 />
                 <div className="flex justify-end gap-2">
                   <Button variant="quiet" onClick={() => setQuickApplyOpen(false)}>

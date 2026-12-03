@@ -10,6 +10,7 @@ import {
   CompanyTile,
   EmptyState,
   ErrorState,
+  LaptopChecklistIllustration,
   Skeleton,
 } from '../components/ui';
 import { apiRequest } from '../lib/api';
@@ -101,45 +102,49 @@ export function PublicHomePage() {
         style={{ background: 'var(--gradient-brand)' }}
       >
         <div className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 space-y-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-[620px] space-y-2.5">
-              <div className="flex items-center gap-3 py-1">
-                <img
-                  src="/brand/logo-mark.png"
-                  alt="Smart Recruitment ATS"
-                  width={36}
-                  height={36}
-                  className="h-9 w-9 shrink-0 rounded-[9px]"
-                />
-                <p className="text-[12px] font-semibold uppercase tracking-wide text-white/95">
-                  Hire smarter. Grow faster.
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex-1 space-y-4">
+              <div className="max-w-[620px] space-y-2.5">
+                <div className="flex items-center gap-3 py-1">
+                  <img
+                    src="/brand/logo-mark.png"
+                    alt="Smart Recruitment ATS"
+                    width={36}
+                    height={36}
+                    className="h-9 w-9 shrink-0 rounded-[9px]"
+                  />
+                  <p className="text-[12px] font-semibold uppercase tracking-wide text-white/95">
+                    Hire smarter. Grow faster.
+                  </p>
+                </div>
+                <h1 className="text-[28px] sm:text-[32px] font-semibold leading-tight text-white">
+                  Open positions at hiring companies
+                </h1>
+                <p className="text-[14px] text-white/90">
+                  Search published roles, submit your application cleanly, and track every stage
+                  through onboarding.
                 </p>
               </div>
-              <h1 className="text-[28px] sm:text-[32px] font-semibold leading-tight text-white">
-                Open positions at hiring companies
-              </h1>
-              <p className="text-[14px] text-white/90">
-                Search published roles, submit your application cleanly, and track every stage
-                through onboarding.
-              </p>
+              <form onSubmit={handleSearch} className="flex w-full max-w-[480px] flex-col gap-2 sm:flex-row">
+                <input
+                  type="search"
+                  aria-label="Search open jobs"
+                  placeholder="e.g. Backend Engineer, Engineering, Bengaluru"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="min-h-[44px] sm:min-h-[40px] flex-1 rounded-[10px] border border-white/30 bg-[var(--color-surface)] px-3.5 text-[14px] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
+                />
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  className="border-white bg-white text-[var(--color-text)] hover:bg-white/90"
+                >
+                  Search jobs
+                </Button>
+              </form>
             </div>
-            <form onSubmit={handleSearch} className="flex w-full max-w-[460px] flex-col gap-2 sm:flex-row">
-              <input
-                type="search"
-                aria-label="Search open jobs"
-                placeholder="Search by job title, department, or city"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="min-h-[44px] sm:min-h-[40px] flex-1 rounded-[10px] border border-white/30 bg-[var(--color-surface)] px-3.5 text-[14px] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
-              />
-              <Button
-                type="submit"
-                variant="secondary"
-                className="border-white bg-white text-[var(--color-text)] hover:bg-white/90"
-              >
-                Search jobs
-              </Button>
-            </form>
+
+            <LaptopChecklistIllustration />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

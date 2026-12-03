@@ -89,10 +89,10 @@ export function HrJobsPage() {
             <input
               id="hr-jobs-q"
               type="search"
-              placeholder="Title, department, location"
+              placeholder="e.g. Backend Engineer, Bengaluru"
               value={q}
               onChange={(e) => updateParam('q', e.target.value)}
-              className="min-h-[44px] sm:min-h-[36px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
+              className="min-h-[44px] sm:min-h-[36px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px] placeholder:text-[var(--color-text-muted)]"
             />
           </div>
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bookmark } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { PaginatedResponse, SmartMatchResult } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
@@ -20,9 +21,10 @@ import { ApiClientError, apiRequest } from '../lib/api';
 import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
 
 interface RecommendedJobEntry {
-  job: PublicJobSummary;
+  job: PublicJobSummary & { closingAt?: string | null };
   match: SmartMatchResult;
   alreadyApplied: boolean;
+  saved?: boolean;
 }
 
 interface ResumeSummary {
@@ -76,7 +78,10 @@ export function PublicJobsPage() {
 
   const recQuery = useQuery({
     queryKey: ['candidate', 'recommended-jobs'],
-    queryFn: () => apiRequest<{ data: RecommendedJobEntry[] }>('/api/me/recommended-jobs'),
+    queryFn: () =>
+      apiRequest<{ candidateHasSkills?: boolean; data: RecommendedJobEntry[] }>(
+        '/api/me/recommended-jobs',
+      ),
     enabled: isCandidate,
   });
 
@@ -89,14 +94,31 @@ export function PublicJobsPage() {
   const overviewQuery = useQuery({
     queryKey: ['candidate', 'overview'],
     queryFn: () =>
-      apiRequest<{ profileComplete: boolean; missingProfileFields: string[] }>('/api/me/overview'),
+      apiRequest<{
+        profileComplete: boolean;
+        missingProfileFields: string[];
+        profileStrength?: { missingCoreItems: string[] };
+      }>('/api/me/overview'),
     enabled: isCandidate,
+  });
+
+  const saveToggleMutation = useMutation({
+    mutationFn: ({ jobId, isSaved }: { jobId: string; isSaved: boolean }) =>
+      apiRequest(`/api/me/saved-jobs/${jobId}`, { method: isSaved ? 'DELETE' : 'POST' }),
+    onSuccess: async (_res, vars) => {
+      await queryClient.invalidateQueries({ queryKey: ['candidate'] });
+      showToast(vars.isSaved ? 'Removed from saved jobs' : 'Saved job');
+    },
+    onError: () => {
+      showToast('Could not update saved jobs', 'error');
+    },
   });
 
   const matchByJobId = new Map<string, RecommendedJobEntry>();
   for (const entry of recQuery.data?.data ?? []) {
     matchByJobId.set(entry.job.id, entry);
   }
+  const candidateHasSkills = recQuery.data?.candidateHasSkills ?? true;
 
   const latestResume = resumesQuery.data?.data[0] ?? null;
 
@@ -164,10 +186,10 @@ export function PublicJobsPage() {
             <input
               id="jobs-q"
               type="search"
-              placeholder="Title, department, company"
+              placeholder="e.g. React, Engineering, Tidewell"
               value={q}
               onChange={(e) => updateParam('q', e.target.value)}
-              className="min-h-[44px] sm:min-h-[38px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
+              className="min-h-[44px] sm:min-h-[38px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px] placeholder:text-[var(--color-text-muted)]"
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -180,7 +202,7 @@ export function PublicJobsPage() {
               placeholder="e.g. Bengaluru, Mumbai"
               value={location}
               onChange={(e) => updateParam('location', e.target.value)}
-              className="min-h-[44px] sm:min-h-[38px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
+              className="min-h-[44px] sm:min-h-[38px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px] placeholder:text-[var(--color-text-muted)]"
             />
           </div>
         </div>
@@ -309,11 +331,15 @@ export function PublicJobsPage() {
                         >
                           {job.title}
                         </Link>
-                        {isCandidate && recEntry && (
-                          <Badge tone={recEntry.match.score >= 70 ? 'success' : 'violet'}>
-                            {recEntry.match.score}% match
-                          </Badge>
-                        )}
+                        {isCandidate &&
+                          recEntry &&
+                          (candidateHasSkills ? (
+                            <Badge tone={recEntry.match.score >= 70 ? 'success' : 'violet'}>
+                              {recEntry.match.score}% match
+                            </Badge>
+                          ) : (
+                            <Badge tone="neutral">Add your skills to see matches</Badge>
+                          ))}
                       </div>
                       <p className="text-[13px] text-[var(--color-text-muted)]">
                         {job.companyName} · {job.department} · {job.location}
@@ -349,21 +375,44 @@ export function PublicJobsPage() {
                       View details
                     </Link>
 
-                    {isCandidate &&
-                      (recEntry?.alreadyApplied ? (
-                        <Badge tone="success">Already applied</Badge>
-                      ) : (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => {
-                            setQuickApplyError(null);
-                            setQuickApplyJob(job);
-                          }}
+                    {isCandidate && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          aria-label={
+                            recEntry?.saved ? `Remove ${job.title} from saved jobs` : `Save ${job.title}`
+                          }
+                          aria-pressed={Boolean(recEntry?.saved)}
+                          onClick={() =>
+                            saveToggleMutation.mutate({
+                              jobId: job.id,
+                              isSaved: Boolean(recEntry?.saved),
+                            })
+                          }
+                          className={`inline-flex h-9 w-9 items-center justify-center rounded-[10px] border cursor-pointer transition-colors ${
+                            recEntry?.saved
+                              ? 'border-[var(--color-primary)] bg-[var(--color-accent-soft)] text-[var(--color-primary)]'
+                              : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-primary)]'
+                          }`}
                         >
-                          Apply with saved profile
-                        </Button>
-                      ))}
+                          <Bookmark className={`h-4 w-4 ${recEntry?.saved ? 'fill-current' : ''}`} />
+                        </button>
+                        {recEntry?.alreadyApplied ? (
+                          <Badge tone="success">Already applied</Badge>
+                        ) : (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => {
+                              setQuickApplyError(null);
+                              setQuickApplyJob(job);
+                            }}
+                          >
+                            Apply with saved profile
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -402,7 +451,10 @@ export function PublicJobsPage() {
             {overviewQuery.data && !overviewQuery.data.profileComplete ? (
               <div className="space-y-3">
                 <ErrorState
-                  message={`Complete your profile before applying. Missing: ${overviewQuery.data.missingProfileFields.join(', ')}.`}
+                  message={`Complete your profile before applying. Missing: ${(
+                    overviewQuery.data.profileStrength?.missingCoreItems ??
+                    overviewQuery.data.missingProfileFields
+                  ).join(', ')}.`}
                 />
                 <div className="flex justify-end gap-2">
                   <Button variant="quiet" onClick={() => setQuickApplyJob(null)}>

@@ -10,6 +10,8 @@ import {
   EmptyState,
   ErrorState,
   Input,
+  PersonAvatar,
+  ProfileLinksBar,
   Select,
   Skeleton,
   StageBadge,
@@ -32,12 +34,21 @@ interface ApplicationDetailResponse {
       id: string;
       fullName: string;
       email: string;
+      photoUrl?: string | null;
       candidateProfile: {
         phone: string | null;
         city: string | null;
         headline: string | null;
         yearsExperience: number | null;
         skills: string[];
+        linkedinUrl?: string | null;
+        githubUrl?: string | null;
+        leetcodeUrl?: string | null;
+        hackerrankUrl?: string | null;
+        kaggleUrl?: string | null;
+        portfolioUrl?: string | null;
+        otherLinkLabel?: string | null;
+        otherLinkUrl?: string | null;
       } | null;
     };
     resume: { id: string; originalName: string; sizeBytes: number };
@@ -226,24 +237,34 @@ export function HrApplicationDetailPage() {
                   label: 'Overview',
                   content: (
                     <div className="space-y-6">
-                      <div className="saas-card p-5 space-y-3">
-                        <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                          Candidate profile
-                        </h2>
-                        <p className="text-[14px] text-[var(--color-text)]">
-                          {app.candidate.candidateProfile?.headline ?? 'No headline provided'}
-                        </p>
-                        <p className="text-[13px] text-[var(--color-text-muted)]">
-                          {app.candidate.candidateProfile?.city ?? 'City not set'} ·{' '}
-                          {app.candidate.candidateProfile?.yearsExperience ?? 0} years experience
-                        </p>
-                        <div className="flex flex-wrap gap-1.5 pt-1">
+                      <div className="saas-card p-5 space-y-4">
+                        <div className="flex items-start gap-3.5">
+                          <PersonAvatar
+                            name={app.candidate.fullName}
+                            size="lg"
+                            photoUrl={app.candidate.photoUrl}
+                          />
+                          <div className="min-w-0 space-y-1">
+                            <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                              Candidate profile
+                            </h2>
+                            <p className="text-[14px] text-[var(--color-text)]">
+                              {app.candidate.candidateProfile?.headline ?? 'No headline provided'}
+                            </p>
+                            <p className="text-[13px] text-[var(--color-text-muted)]">
+                              {app.candidate.candidateProfile?.city ?? 'City not set'} ·{' '}
+                              {app.candidate.candidateProfile?.yearsExperience ?? 0} years experience
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
                           {(app.candidate.candidateProfile?.skills ?? []).map((skill) => (
                             <Badge key={skill} tone="neutral">
                               {skill}
                             </Badge>
                           ))}
                         </div>
+                        <ProfileLinksBar links={app.candidate.candidateProfile} />
                       </div>
 
                       <div className="saas-card p-5 space-y-2">

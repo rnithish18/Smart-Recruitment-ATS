@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { usePrefersReducedMotion } from './CompletionRing';
+
 export function ProgressBar({
   value,
   label,
@@ -6,6 +9,18 @@ export function ProgressBar({
   label?: string;
 }) {
   const clamped = Math.max(0, Math.min(100, Math.round(value)));
+  const reducedMotion = usePrefersReducedMotion();
+  const [fillWidth, setFillWidth] = useState(() => (reducedMotion ? clamped : 0));
+
+  useEffect(() => {
+    if (reducedMotion) {
+      setFillWidth(clamped);
+      return;
+    }
+    const raf = requestAnimationFrame(() => setFillWidth(clamped));
+    return () => cancelAnimationFrame(raf);
+  }, [clamped, reducedMotion]);
+
   return (
     <div className="space-y-1.5">
       {label && (
@@ -23,8 +38,8 @@ export function ProgressBar({
         className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-sunken)]"
       >
         <div
-          className="h-full rounded-full transition-all duration-150"
-          style={{ width: `${clamped}%`, backgroundImage: 'var(--gradient-brand)' }}
+          className="h-full rounded-full transition-all duration-300 ease-out"
+          style={{ width: `${fillWidth}%`, backgroundImage: 'var(--gradient-brand)' }}
         />
       </div>
     </div>

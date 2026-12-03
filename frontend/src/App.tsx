@@ -18,6 +18,7 @@ import { CandidateOfferPage } from './pages/CandidateOfferPage';
 import { CandidateOnboardingPage } from './pages/CandidateOnboardingPage';
 import { CandidatePracticePage } from './pages/CandidatePracticePage';
 import { CandidateProfilePage } from './pages/CandidateProfilePage';
+import { CandidateSavedJobsPage } from './pages/CandidateSavedJobsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { ForbiddenPage, NotFoundPage } from './pages/ErrorPages';
 import { HrApplicationDetailPage } from './pages/HrApplicationDetailPage';
@@ -177,6 +178,14 @@ export function App() {
                 element={
                   <RequireRole roles={['CANDIDATE']}>
                     <CandidateOnboardingPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/candidate/saved-jobs"
+                element={
+                  <RequireRole roles={['CANDIDATE']}>
+                    <CandidateSavedJobsPage />
                   </RequireRole>
                 }
               />

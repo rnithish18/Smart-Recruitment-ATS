@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 const PERSON_PALETTES = [
   'bg-[#E7EFF9] text-[#1D5FA8]',
   'bg-[#E5F5EC] text-[#1F7A4D]',
@@ -30,17 +32,39 @@ function hashIndex(text: string, mod: number): number {
 export function PersonAvatar({
   name,
   size = 'md',
+  photoUrl,
 }: {
   name: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+  photoUrl?: string | null;
 }) {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [photoUrl]);
+
   const palette = PERSON_PALETTES[hashIndex(name, PERSON_PALETTES.length)]!;
   const sizeClass =
-    size === 'lg'
-      ? 'h-16 w-16 text-[20px]'
-      : size === 'sm'
-        ? 'h-8 w-8 text-[12px]'
-        : 'h-10 w-10 text-[13px]';
+    size === 'xl'
+      ? 'h-20 w-20 text-[24px]'
+      : size === 'lg'
+        ? 'h-16 w-16 text-[20px]'
+        : size === 'sm'
+          ? 'h-8 w-8 text-[12px]'
+          : 'h-10 w-10 text-[13px]';
+
+  if (photoUrl && !imgError) {
+    return (
+      <img
+        src={photoUrl}
+        alt=""
+        aria-hidden="true"
+        onError={() => setImgError(true)}
+        className={`shrink-0 rounded-full border border-[var(--color-border)] object-cover ${sizeClass}`}
+      />
+    );
+  }
 
   return (
     <span

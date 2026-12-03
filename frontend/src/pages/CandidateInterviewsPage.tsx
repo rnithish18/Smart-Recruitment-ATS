@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { MapPin, Video } from 'lucide-react';
+import { MapPin, MessageSquare, Video } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { InterviewStatus } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
@@ -16,6 +16,7 @@ import { apiRequest } from '../lib/api';
 
 interface CandidateInterviewItem {
   id: string;
+  jobId: string;
   jobTitle: string;
   companyName: string;
   title: string;
@@ -105,9 +106,20 @@ export function CandidateInterviewsPage() {
                   </div>
                 </div>
 
-                <div className="text-right text-[13px] text-[var(--color-text)] tabular-nums">
-                  <p className="font-medium">{format(start, 'h:mm a')}</p>
-                  <p className="text-[12px] text-[var(--color-text-muted)]">{iv.timeZone}</p>
+                <div className="flex flex-col items-end gap-2 text-right text-[13px] text-[var(--color-text)] tabular-nums">
+                  <div>
+                    <p className="font-medium">{format(start, 'h:mm a')}</p>
+                    <p className="text-[12px] text-[var(--color-text-muted)]">{iv.timeZone}</p>
+                  </div>
+                  {iv.status === 'SCHEDULED' && (
+                    <Link
+                      to={`/candidate/practice?jobId=${encodeURIComponent(iv.jobId)}`}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-primary)] hover:bg-[var(--color-sunken)]"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      Prepare
+                    </Link>
+                  )}
                 </div>
               </div>
             );

@@ -5,6 +5,7 @@ import {
   Activity,
   BarChart3,
   Bell,
+  Bookmark,
   Briefcase,
   Building2,
   Calendar,
@@ -28,6 +29,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
 import { PersonAvatar } from '../ui';
+import { QuickSearchDialog, type QuickNavEntry } from './QuickSearchDialog';
 
 interface NavItem {
   to: string;
@@ -71,7 +73,7 @@ function UnifiedShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const bellRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
@@ -85,8 +87,20 @@ function UnifiedShell({
         setUserMenuOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setBellOpen(false);
+        setUserMenuOpen(false);
+        setQuickSearchOpen(true);
+      }
+    };
     document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const notifEndpoint =
@@ -106,12 +120,17 @@ function UnifiedShell({
   const notifQuery = useQuery({
     queryKey: notifQueryKey,
     queryFn: () =>
-      apiRequest<{ notifications?: BellNotificationItem[] }>(notifEndpoint),
+      apiRequest<{
+        notifications?: BellNotificationItem[];
+        profileSummary?: { photoUrl?: string | null };
+      }>(notifEndpoint),
     enabled: Boolean(user),
     staleTime: 30_000,
   });
 
   const notifications = notifQuery.data?.notifications ?? [];
+  const candidatePhotoUrl =
+    mode === 'candidate' ? (notifQuery.data?.profileSummary?.photoUrl ?? null) : null;
 
   const hrNav: NavItem[] = [
     { to: '/hr', label: 'Dashboard', icon: <LayoutDashboard className="h-[18px] w-[18px]" />, end: true },
@@ -140,6 +159,7 @@ function UnifiedShell({
   const candidateNav: NavItem[] = [
     { to: '/candidate', label: 'Dashboard', icon: <LayoutDashboard className="h-[18px] w-[18px]" />, end: true },
     { to: '/jobs', label: 'Browse jobs', icon: <Compass className="h-[18px] w-[18px]" /> },
+    { to: '/candidate/saved-jobs', label: 'Saved jobs', icon: <Bookmark className="h-[18px] w-[18px]" /> },
     { to: '/candidate/applications', label: 'My applications', icon: <FileText className="h-[18px] w-[18px]" /> },
     { to: '/candidate/interviews', label: 'My interviews', icon: <Calendar className="h-[18px] w-[18px]" /> },
     { to: '/candidate/onboarding', label: 'Onboarding', icon: <CheckSquare className="h-[18px] w-[18px]" /> },
@@ -151,20 +171,21 @@ function UnifiedShell({
     { to: '/candidate/profile', label: 'My profile', icon: <UserCheck className="h-[18px] w-[18px]" /> },
   ];
 
+  const quickSearchPages: QuickNavEntry[] =
+    mode === 'candidate'
+      ? candidateNav.map((n) => ({ to: n.to, label: n.label, section: 'Candidate workspace' }))
+      : [
+          ...hrNav.map((n) => ({ to: n.to, label: n.label, section: 'Hiring workspace' })),
+          { to: '/hr/jobs/new', label: 'Post a job', section: 'Hiring workspace' },
+          ...(user?.role === 'ADMIN'
+            ? adminNav.map((n) => ({ to: n.to, label: n.label, section: 'Administration' }))
+            : []),
+        ];
+
   const handleLogout = async () => {
     setUserMenuOpen(false);
     await logout();
     navigate('/login');
-  };
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = searchTerm.trim();
-    if (mode === 'candidate') {
-      navigate(q ? `/jobs?q=${encodeURIComponent(q)}` : '/jobs');
-    } else {
-      navigate(q ? `/hr/candidates?q=${encodeURIComponent(q)}` : '/hr/candidates');
-    }
   };
 
   const renderNavLink = (item: NavItem) => (
@@ -242,10 +263,10 @@ function UnifiedShell({
         )}
       </div>
 
-      {/* User card at bottom */}
+      {/* User card pinned at bottom */}
       <div className="border-t border-white/15 p-4">
         <div className="flex items-center gap-3 rounded-[10px] bg-white/8 px-3 py-2.5">
-          <PersonAvatar name={user?.fullName ?? 'User'} size="md" />
+          <PersonAvatar name={user?.fullName ?? 'User'} size="md" photoUrl={candidatePhotoUrl} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-medium text-white">
               {user?.fullName ?? 'User'}
@@ -267,19 +288,17 @@ function UnifiedShell({
     </div>
   );
 
-  const searchPlaceholder =
-    mode === 'candidate' ? 'Search open jobs...' : 'Search candidates...';
-  const searchLabel = mode === 'candidate' ? 'Search open jobs' : 'Search candidates';
-
   return (
-    <div className="min-h-screen bg-[var(--color-canvas)] lg:flex">
-      {/* 248px Desktop left sidebar */}
-      <aside className="hidden lg:block lg:w-[248px] lg:shrink-0">{sidebarContent}</aside>
+    <div className="min-h-screen bg-[var(--color-canvas)]">
+      {/* Fixed 248px Desktop left sidebar */}
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-[248px]">
+        {sidebarContent}
+      </aside>
 
       {/* Mobile slide-over drawer below 1024px */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="w-[260px] max-w-[82vw]">{sidebarContent}</div>
+          <div className="h-full w-[260px] max-w-[82vw]">{sidebarContent}</div>
           <button
             type="button"
             aria-label="Close navigation"
@@ -289,8 +308,8 @@ function UnifiedShell({
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 lg:px-8">
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-[248px]">
+        <header className="sticky top-0 z-20 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -307,20 +326,25 @@ function UnifiedShell({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <form onSubmit={handleSearchSubmit} className="relative">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
-                />
-                <input
-                  type="search"
-                  aria-label={searchLabel}
-                  placeholder={searchPlaceholder}
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="min-h-[44px] sm:min-h-[38px] w-[180px] sm:w-[220px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] pl-9 pr-3 text-[13px] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary)] focus:outline-none"
-                />
-              </form>
+              <button
+                type="button"
+                aria-label="Quick search"
+                onClick={() => setQuickSearchOpen(true)}
+                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-between gap-3 rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[13px] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-text)] cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Search className="h-4 w-4 text-[var(--color-text-muted)]" />
+                  <span className="hidden sm:inline">
+                    {mode === 'candidate'
+                      ? 'Search jobs or pages...'
+                      : 'Search candidates, jobs, pages...'}
+                  </span>
+                  <span className="sm:hidden">Search</span>
+                </span>
+                <kbd className="hidden md:inline-flex items-center rounded border border-[var(--color-border)] bg-[var(--color-sunken)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)]">
+                  Ctrl+K
+                </kbd>
+              </button>
 
               {/* Notification bell */}
               <div ref={bellRef} className="relative">
@@ -399,7 +423,7 @@ function UnifiedShell({
                   }}
                   className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)] cursor-pointer"
                 >
-                  <PersonAvatar name={user?.fullName ?? 'User'} size="sm" />
+                  <PersonAvatar name={user?.fullName ?? 'User'} size="sm" photoUrl={candidatePhotoUrl} />
                   <span className="hidden md:inline max-w-[130px] truncate">
                     {user?.fullName ?? 'Account'}
                   </span>
@@ -469,6 +493,13 @@ function UnifiedShell({
           <div className={fullWidth ? 'w-full' : 'mx-auto max-w-[1200px]'}>{children}</div>
         </main>
       </div>
+
+      <QuickSearchDialog
+        open={quickSearchOpen}
+        onOpenChange={setQuickSearchOpen}
+        role={user?.role}
+        pages={quickSearchPages}
+      />
     </div>
   );
 }

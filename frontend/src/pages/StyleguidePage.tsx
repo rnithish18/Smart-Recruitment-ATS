@@ -5,14 +5,18 @@ import {
   Button,
   Checkbox,
   CompanyTile,
+  CompletionRing,
   DateTimeField,
   Dialog,
   EmptyState,
   ErrorState,
   FileUpload,
+  GreetingIllustration,
   Input,
+  LaptopChecklistIllustration,
   Pagination,
   PersonAvatar,
+  ProfileLinksBar,
   ProgressBar,
   Select,
   SidePanel,
@@ -162,6 +166,22 @@ export function StyleguidePage() {
             <div className="w-full max-w-[320px]">
               <ProgressBar value={75} label="Onboarding progress" />
             </div>
+            <CompletionRing percent={75} label="Profile strength" />
+          </div>
+          <div className="saas-card flex flex-wrap items-center justify-between gap-6 p-5">
+            <ProfileLinksBar
+              links={{
+                linkedinUrl: 'https://linkedin.com/in/asha-nair',
+                githubUrl: 'https://github.com/asha-nair',
+                portfolioUrl: 'https://ashanair.dev',
+              }}
+            />
+            <div className="flex items-center gap-4">
+              <GreetingIllustration />
+              <div className="rounded-[12px] p-2" style={{ background: 'var(--gradient-brand)' }}>
+                <LaptopChecklistIllustration />
+              </div>
+            </div>
           </div>
         </section>
 
@@ -199,7 +219,7 @@ export function StyleguidePage() {
           <div className="grid max-w-[640px] gap-4">
             <Input
               label="Job title"
-              placeholder="Senior Backend Engineer"
+              placeholder="e.g. Senior Backend Engineer"
               hint="Visible to candidates on the public job board"
             />
             <Input
@@ -207,7 +227,7 @@ export function StyleguidePage() {
               defaultValue="invalid-email"
               error="Enter a valid email address"
             />
-            <Textarea label="Cover note" placeholder="Share relevant experience..." rows={3} />
+            <Textarea label="Cover note" placeholder="e.g. Built distributed APIs and PostgreSQL migrations" rows={3} />
             <Select
               label="Work mode"
               value={selectVal}
@@ -312,6 +332,10 @@ export function StyleguidePage() {
                       <EmptyState
                         illustration="clipboard"
                         message="No onboarding items assigned yet."
+                      />
+                      <EmptyState
+                        illustration="bookmark"
+                        message="No saved jobs yet."
                       />
                     </div>
                     <ErrorState
