@@ -4,6 +4,8 @@ theme: default
 paginate: true
 ---
 
+![width:48px](../frontend/public/brand/logo-mark.png)
+
 # Smart Recruitment and Applicant Tracking System
 Multi-Company Hiring Lifecycle Platform
 

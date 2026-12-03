@@ -1,10 +1,17 @@
 # Autonomous Build Progress
 
-Last updated: 2026-12-03 08:40 IST
+Last updated: 2026-12-03 09:47 IST
 
 ## Current Status
 - **Weeks 1–4:** Merged to `main` and pushed to `origin`.
-- **UI Redesign & Part 4 Candidate Assistance:** Completed across `shared`, `database`, `backend`, `frontend`, and `tests/e2e`, verified end-to-end on `ats_test` with `ats_dev` cleanly re-seeded.
+- **UI Redesign & Part 4 Candidate Assistance:** Completed and merged to `main`.
+- **Brand Mark & Favicons Integration:** Cropped `"R"` + swirl emblem extracted onto `#0F1B3D`–`#1B2A63` rounded-square tiles, integrated across app shell/public pages/docs, documented in `AGENTS.md` and `docs/decisions.md`, verified across all tests and viewports (`1440px` and `390px`).
+
+## Completed (Brand Mark & Favicons)
+- Kept `docs/brand/logo-banner.png` unmodified in `docs/brand/` with zero references in app code, `README.md`, or `docs/presentation.md` (banner contains prohibited `"AI-Powered Hiring"` / `"Seamless Onboarding"` text).
+- Extracted the `"R"` + swirl emblem into `frontend/public/brand/logo-mark.png` (`512x512`) and generated `favicon-32x32.png` (`32x32`), `favicon.ico` (`32x32`), `apple-touch-icon.png` (`180x180`), `icon-192.png` (`192x192`), `icon-512.png` (`512x512`), and `frontend/public/manifest.webmanifest`, linked in `frontend/index.html`. Note: small interior bracket/collar details soften slightly at `32px` downscale (`favicon-32x32.png`).
+- Integrated the `logo-mark.png` into `AppShell.tsx` (`32px`, `alt=""` beside `Smart Recruitment ATS`), `PublicHeader.tsx` (`32px`, `alt=""`, refined mobile header wrapping & 44px touch targets), `PublicHomePage.tsx` & `LoginPage.tsx` (`36px`, `alt="Smart Recruitment ATS"` beside `"Hire smarter. Grow faster."`), `README.md` (`36px`), and `docs/presentation.md` Slide 1 (`48px`), keeping candidate emails and offer PDFs purely hiring-company branded.
+- Added `## Brand` guidelines to `AGENTS.md`, added Decision `#8` in `docs/decisions.md`, updated `tests/e2e/part4.spec.ts` assertions, and refreshed desktop (`1440px`) and mobile (`390px`) screenshots in `docs/screenshots/`.
 
 ## Completed (Redesign & Part 4)
 - **Part 0 (E2E Isolation & Dev DB Cleanup):** Reset and re-seeded `ats_dev` cleanly (`2 companies, 6 staff, 30 candidates, 10 jobs, 61 applications`). Isolated Playwright E2E to `ats_test` on ports `3002` / `5174` via `tests/e2e/global-setup.ts`, `playwright.config.ts`, and `frontend/vite.config.ts`.
@@ -19,7 +26,7 @@ Last updated: 2026-12-03 08:40 IST
 - **Reliability & A11y Fixes Found During Verification:** Synchronized `req.session.save()` on CSRF token generation (`authController.ts`), throttled `lastActivityAt` writes (`auth.ts`), and disabled Recharts `<PieChart accessibilityLayer={false}>` + `<Pie rootTabIndex={-1}>` so `axe-core` passes cleanly with zero violations.
 
 ## Commands Run & Results
-- `npm run lint` -> Passed (`0 errors`, 4 fast-refresh warnings).
+- `npm run lint` -> Passed (`0 errors`, 4 existing fast-refresh warnings).
 - `npm run typecheck` -> Passed (`shared`, `backend`, `frontend`).
 - `npm run build` -> Passed (`shared`, `backend`, `frontend`).
 - `npm test` -> Passed (`shared` 5 files / 17 tests; `backend` 9 files / 27 tests; `frontend` 2 files / 22 tests; 66 tests total).
@@ -27,4 +34,5 @@ Last updated: 2026-12-03 08:40 IST
 - `npm run check:integrity` -> Passed (`Data integrity check passed: 0 issues found.` on `ats_dev`).
 
 ## Notes for Manual Setup / Review
-- Check GitHub branch `redesign-part4` and merged `main`; `.env`, `uploads/`, and `node_modules/` remain git-ignored.
+- Inspect `frontend/public/favicon-32x32.png` at 32px in a browser tab if ultra-sharp interior bracket lines are desired (can be replaced with a simplified vector `R`-mark if preferred).
+- `.env`, `uploads/`, and `node_modules/` remain git-ignored and excluded from commits/pushes.

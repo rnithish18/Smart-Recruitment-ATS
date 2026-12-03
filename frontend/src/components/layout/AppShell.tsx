@@ -198,26 +198,23 @@ function UnifiedShell({
         <Link
           to={mode === 'candidate' ? '/candidate' : user?.role === 'ADMIN' ? '/admin' : '/hr'}
           onClick={() => setDrawerOpen(false)}
-          className="flex items-center gap-3 px-1"
+          className="flex items-center gap-3 p-2"
         >
-          <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-white"
-            style={{ background: 'var(--gradient-brand)' }}
-          >
-            <Briefcase className="h-5 w-5" />
-          </div>
+          <img
+            src="/brand/logo-mark.png"
+            alt=""
+            width={32}
+            height={32}
+            className="h-8 w-8 shrink-0 rounded-[8px]"
+          />
           <div className="min-w-0">
             <p className="truncate text-[14px] font-semibold text-white">
-              {mode === 'candidate'
-                ? 'Smart Recruitment'
-                : (user?.companyName ?? 'Smart Recruitment')}
+              Smart Recruitment ATS
             </p>
             <p className="truncate text-[12px] text-[var(--sidebar-text-muted)]">
               {mode === 'candidate'
                 ? 'Candidate Workspace'
-                : user?.role === 'ADMIN'
-                  ? 'Admin & HR'
-                  : 'HR Workspace'}
+                : `${user?.companyName ?? 'Company'} · ${user?.role === 'ADMIN' ? 'Admin' : 'HR'}`}
             </p>
           </div>
         </Link>

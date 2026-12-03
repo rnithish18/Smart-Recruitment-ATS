@@ -102,10 +102,19 @@ export function PublicHomePage() {
       >
         <div className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 space-y-6">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-[620px] space-y-2">
-              <p className="text-[12px] font-semibold uppercase tracking-wide text-white/90">
-                Hire smarter. Grow faster.
-              </p>
+            <div className="max-w-[620px] space-y-2.5">
+              <div className="flex items-center gap-3 py-1">
+                <img
+                  src="/brand/logo-mark.png"
+                  alt="Smart Recruitment ATS"
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 shrink-0 rounded-[9px]"
+                />
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-white/95">
+                  Hire smarter. Grow faster.
+                </p>
+              </div>
               <h1 className="text-[28px] sm:text-[32px] font-semibold leading-tight text-white">
                 Open positions at hiring companies
               </h1>

@@ -42,14 +42,29 @@ test.describe('Part 3 & Part 4 Redesign + Candidate Assistance E2E', () => {
     await page.goto('/');
     await expect(page.getByText('Hire smarter. Grow faster.')).toBeVisible();
     await expect(page.getByText('Smart match (rule-based)')).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Smart Recruitment ATS' })).toBeVisible();
     const homeText = await page.locator('body').innerText();
     expect(homeText).not.toMatch(/\bAI\b/);
     await checkA11y(page, 'Public Home Redesign');
     await page.screenshot({ path: path.join(screenshotsDir, 'part4-home-1440.png'), fullPage: true });
 
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflowHome = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflowHome).toBe(false);
+    await page.screenshot({ path: path.join(screenshotsDir, 'part4-home-390.png'), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     // 2. Sign in as Candidate 1 (Asha Nair) & check redesigned dashboard
     await page.goto('/login');
     await expect(page.getByText('Hire smarter. Grow faster.')).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Smart Recruitment ATS' })).toBeVisible();
+    await checkA11y(page, 'Login Page Redesign');
+    await page.screenshot({ path: path.join(screenshotsDir, 'part4-login-1440.png'), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(screenshotsDir, 'part4-login-390.png'), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByLabel('Email address').fill('candidate1@example.com');
     await page.getByLabel('Password').fill(SEED_PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();

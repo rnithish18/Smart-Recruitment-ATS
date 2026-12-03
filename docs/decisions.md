@@ -44,3 +44,9 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Decision:** Replaced legacy `pdf-parse` with `unpdf` for PDF text extraction alongside `adm-zip` for DOCX XML parsing, and updated `GET /api/auth/csrf` and `POST /api/auth/login|register` to synchronize `req.session.save()` before returning and throttle `lastActivityAt` updates to 60-second intervals.
 - **Why:** `pdf-parse@1.1.1` bundled an outdated `pdf.js` build that failed to parse valid PDFKit documents (`bad XRef entry`), whereas `unpdf` parses both PDFKit and standard PDFs cleanly without native bindings. Explicit session saves before CSRF responses eliminate concurrent GET/POST session overwrite races in PostgreSQL (`connect-pg-simple`).
 - **Trade-off:** `unpdf` adds modern PDF.js serverless runtime code to `backend/node_modules`, and throttling `lastActivityAt` makes idle timeout tracking accurate to within 60 seconds rather than per-request milliseconds.
+
+## 8. Cropped Brand Mark vs. Full Banner (`docs/brand/logo-banner.png`)
+
+- **Decision:** Keep `docs/brand/logo-banner.png` unchanged in `docs/brand/` and extract only the `R` + swirl emblem onto a `#0F1B3D`–`#1B2A63` rounded-square tile (`frontend/public/brand/logo-mark.png`) plus favicons (`32px`, `180px`, `192px`, `512px`) for the app, `README.md`, and presentation title slide.
+- **Why:** The full banner includes promotional copy (`AI-Powered Hiring` and `Seamless Onboarding`) and dark neon stage lighting that conflict with our rule-based product truthfulness and WCAG/SaaS UI design tokens. Cropping only the `R` + swirl mark preserves the visual identity on light and dark backgrounds without introducing prohibited claims or neon interface styling.
+- **Trade-off:** Downscaling the detailed glowing banner emblem cleanly shows minor softening at `32px` inside small interior bracket details; the mark is never placed on candidate emails or offer letters, which belong to the hiring company.

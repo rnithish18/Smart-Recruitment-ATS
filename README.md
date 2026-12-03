@@ -1,4 +1,4 @@
-# Smart Recruitment and Applicant Tracking System (ATS)
+<h1><img src="./frontend/public/brand/logo-mark.png" alt="" width="36" height="36" align="absmiddle" />&nbsp;&nbsp;Smart Recruitment and Applicant Tracking System (ATS)</h1>
 
 A multi-company recruitment and applicant tracking system with separate experiences for **Admin**, **HR**, and **Candidate** roles, server-side authorization, traceable pipeline transitions, interview scheduling, offer letter PDFs, onboarding checklists, and hiring analytics.
 

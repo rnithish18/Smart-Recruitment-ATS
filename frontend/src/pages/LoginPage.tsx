@@ -56,13 +56,22 @@ export function LoginPage() {
       {/* Slim brand gradient intro band */}
       <section className="text-white" style={{ background: 'var(--gradient-brand)' }}>
         <div className="mx-auto flex max-w-[1000px] flex-col gap-3 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
-            <p className="text-[12px] font-semibold uppercase tracking-wide text-white/90">
-              Hire smarter. Grow faster.
-            </p>
-            <p className="text-[16px] font-semibold text-white">
-              Structured recruitment for candidates and hiring teams
-            </p>
+          <div className="flex items-center gap-3.5 py-1">
+            <img
+              src="/brand/logo-mark.png"
+              alt="Smart Recruitment ATS"
+              width={36}
+              height={36}
+              className="h-9 w-9 shrink-0 rounded-[9px]"
+            />
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-wide text-white/95">
+                Hire smarter. Grow faster.
+              </p>
+              <p className="text-[16px] font-semibold text-white">
+                Structured recruitment for candidates and hiring teams
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-3 text-[12px] text-white/95">
             {INTRO_POINTS.map((p) => {
