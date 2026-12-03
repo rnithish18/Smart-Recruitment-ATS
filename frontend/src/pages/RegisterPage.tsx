@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from 'react-router-dom';
 import { registerSchema, type RegisterInput } from '@ats/shared';
+import { PublicHeader } from '../components/layout/PublicHeader';
 import { Button, ErrorState, Input } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../lib/api';
@@ -43,64 +44,78 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--color-canvas)] px-4 py-8">
-      <div className="w-full max-w-[420px] rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
-        <div className="mb-6">
-          <Link to="/" className="text-[13px] font-medium text-[var(--color-accent)] hover:underline">
-            Back to job board
-          </Link>
-          <h1 className="mt-3 text-[24px] font-semibold text-[var(--color-text)]">
-            Create candidate account
-          </h1>
-          <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">
-            Apply to open positions and track your application status.
+    <div className="min-h-screen bg-[var(--color-canvas)]">
+      <PublicHeader />
+      <section className="text-white" style={{ background: 'var(--gradient-brand)' }}>
+        <div className="mx-auto max-w-[1000px] px-4 py-5 sm:px-6">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-white/90">
+            Hire smarter. Grow faster.
+          </p>
+          <p className="text-[16px] font-semibold text-white">
+            Create your candidate profile to match open roles and track interviews
           </p>
         </div>
+      </section>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          {formError && <ErrorState message={formError} />}
+      <div className="flex items-center justify-center px-4 py-10">
+        <div className="saas-card w-full max-w-[420px] p-6">
+          <div className="mb-6">
+            <Link to="/" className="text-[13px] font-medium text-[var(--color-primary)] hover:underline">
+              Back to job board
+            </Link>
+            <h1 className="mt-3 text-[28px] font-semibold leading-tight text-[var(--color-text)]">
+              Create candidate account
+            </h1>
+            <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">
+              Apply to open positions and track your application status.
+            </p>
+          </div>
 
-          <Input
-            label="Full name"
-            autoComplete="name"
-            error={errors.fullName?.message}
-            {...register('fullName')}
-          />
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            {formError && <ErrorState message={formError} />}
 
-          <Input
-            label="Email address"
-            type="email"
-            autoComplete="email"
-            error={errors.email?.message}
-            {...register('email')}
-          />
+            <Input
+              label="Full name"
+              autoComplete="name"
+              error={errors.fullName?.message}
+              {...register('fullName')}
+            />
 
-          <Input
-            label="Password"
-            type="password"
-            autoComplete="new-password"
-            hint="At least 10 characters"
-            error={errors.password?.message}
-            {...register('password')}
-          />
+            <Input
+              label="Email address"
+              type="email"
+              autoComplete="email"
+              error={errors.email?.message}
+              {...register('email')}
+            />
 
-          <Button
-            type="submit"
-            variant="primary"
-            className="w-full"
-            loading={isSubmitting}
-            loadingText="Creating account..."
-          >
-            Create account
-          </Button>
-        </form>
+            <Input
+              label="Password"
+              type="password"
+              autoComplete="new-password"
+              hint="At least 10 characters"
+              error={errors.password?.message}
+              {...register('password')}
+            />
 
-        <p className="mt-6 border-t border-[var(--color-border)] pt-4 text-[13px] text-[var(--color-text-muted)]">
-          Already have an account?{' '}
-          <Link to="/login" className="font-medium text-[var(--color-accent)] hover:underline">
-            Sign in
-          </Link>
-        </p>
+            <Button
+              type="submit"
+              variant="primary"
+              className="w-full"
+              loading={isSubmitting}
+              loadingText="Creating account..."
+            >
+              Create account
+            </Button>
+          </form>
+
+          <p className="mt-6 border-t border-[var(--color-border)] pt-4 text-[13px] text-[var(--color-text-muted)]">
+            Already have an account?{' '}
+            <Link to="/login" className="font-medium text-[var(--color-primary)] hover:underline">
+              Sign in
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

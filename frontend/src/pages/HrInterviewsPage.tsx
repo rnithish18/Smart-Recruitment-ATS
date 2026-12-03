@@ -308,7 +308,7 @@ export function HrInterviewsPage() {
         )}
 
         {view !== 'list' && (
-          <div className="flex items-center justify-between rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2.5">
+          <div className="saas-card flex items-center justify-between px-4 py-2.5">
             <Button
               variant="secondary"
               size="sm"
@@ -342,7 +342,7 @@ export function HrInterviewsPage() {
               return (
                 <div
                   key={day.toISOString()}
-                  className="min-h-[160px] rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5 space-y-2"
+                  className="saas-card min-h-[160px] p-3 space-y-2"
                 >
                   <p className="border-b border-[var(--color-border)] pb-1 text-[12px] font-semibold text-[var(--color-text)]">
                     {format(day, 'EEE d MMM')}
@@ -353,7 +353,7 @@ export function HrInterviewsPage() {
                     dayItems.map((iv) => (
                       <div
                         key={iv.id}
-                        className="rounded-[6px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-2 text-[12px] space-y-1"
+                        className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-2.5 text-[12px] space-y-1"
                       >
                         <p className="font-medium text-[var(--color-text)] truncate">
                           {iv.candidateName}
@@ -387,7 +387,7 @@ export function HrInterviewsPage() {
               return (
                 <div
                   key={day.toISOString()}
-                  className={`min-h-[100px] rounded-[6px] border border-[var(--color-border)] p-2 space-y-1 ${
+                  className={`min-h-[100px] rounded-[12px] border border-[var(--color-border)] p-2 space-y-1 ${
                     inMonth ? 'bg-[var(--color-surface)]' : 'bg-[var(--color-sunken)] opacity-60'
                   }`}
                 >
@@ -398,7 +398,7 @@ export function HrInterviewsPage() {
                     <Link
                       key={iv.id}
                       to={`/hr/applications/${iv.applicationId}`}
-                      className="block truncate rounded-[4px] bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-accent)]"
+                      className="block truncate rounded-[6px] bg-[var(--color-info-soft)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-info)]"
                     >
                       {format(new Date(iv.startsAt), 'HH:mm')} {iv.candidateName}
                     </Link>
@@ -413,6 +413,7 @@ export function HrInterviewsPage() {
           <>
             {interviews.length === 0 ? (
               <EmptyState
+                illustration="calendar"
                 message="No interviews scheduled yet."
                 action={
                   <Button variant="secondary" size="sm" onClick={openScheduleModal}>

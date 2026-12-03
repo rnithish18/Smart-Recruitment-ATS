@@ -203,7 +203,7 @@ export function HrApplicationDetailPage() {
       primaryAction={
         <Link
           to="/hr/pipeline"
-          className="inline-flex min-h-[36px] items-center rounded-[6px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+          className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
         >
           Back to pipeline
         </Link>
@@ -226,7 +226,7 @@ export function HrApplicationDetailPage() {
                   label: 'Overview',
                   content: (
                     <div className="space-y-6">
-                      <div className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-3">
+                      <div className="saas-card p-5 space-y-3">
                         <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
                           Candidate profile
                         </h2>
@@ -246,7 +246,7 @@ export function HrApplicationDetailPage() {
                         </div>
                       </div>
 
-                      <div className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-2">
+                      <div className="saas-card p-5 space-y-2">
                         <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
                           Cover note
                         </h2>
@@ -266,7 +266,8 @@ export function HrApplicationDetailPage() {
                         <div className="flex justify-end">
                           <Link
                             to="/hr/interviews"
-                            className="inline-flex min-h-[36px] items-center rounded-[6px] bg-[var(--color-accent)] px-4 text-[13px] font-medium text-white hover:bg-[var(--color-accent-hover)]"
+                            className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
+                            style={{ background: 'var(--gradient-brand)' }}
                           >
                             Manage interviews
                           </Link>
@@ -279,7 +280,7 @@ export function HrApplicationDetailPage() {
                           {app.interviews.map((iv) => (
                             <div
                               key={iv.id}
-                              className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 space-y-2"
+                              className="saas-card p-4 space-y-2"
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <p className="text-[14px] font-medium text-[var(--color-text)]">
@@ -313,7 +314,7 @@ export function HrApplicationDetailPage() {
                   value: 'offer',
                   label: 'Offer',
                   content: app.offer ? (
-                    <div className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-4">
+                    <div className="saas-card p-5 space-y-4">
                       <div className="flex items-center justify-between">
                         <p className="text-[15px] font-semibold text-[var(--color-text)]">
                           Offer ({app.offer.status})
@@ -341,7 +342,7 @@ export function HrApplicationDetailPage() {
                         {app.offer.pdfKey && (
                           <a
                             href={`/api/offers/${app.offer.id}/pdf`}
-                            className="inline-flex min-h-[36px] items-center rounded-[6px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                            className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
                           >
                             Download PDF
                           </a>
@@ -349,7 +350,7 @@ export function HrApplicationDetailPage() {
                       </div>
                     </div>
                   ) : app.status === 'SELECTED' ? (
-                    <div className="max-w-[520px] rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-4">
+                    <div className="saas-card max-w-[520px] p-5 space-y-4">
                       <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
                         Create offer draft
                       </h2>
@@ -403,7 +404,7 @@ export function HrApplicationDetailPage() {
                   value: 'activity',
                   label: 'Activity',
                   content: (
-                    <div className="divide-y divide-[var(--color-border)] rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+                    <div className="saas-card divide-y divide-[var(--color-border)]">
                       {app.history.map((h) => (
                         <div
                           key={h.id}
@@ -434,7 +435,7 @@ export function HrApplicationDetailPage() {
           </div>
 
           <aside className="space-y-4">
-            <div className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-4">
+            <div className="saas-card p-5 space-y-4">
               <div>
                 <p className="text-[12px] font-medium uppercase tracking-wide text-[var(--color-text-muted)]">
                   Current stage
@@ -485,7 +486,7 @@ export function HrApplicationDetailPage() {
                 )}
                 <a
                   href={`/api/applications/${app.id}/resume`}
-                  className="inline-flex min-h-[36px] w-full items-center justify-center rounded-[6px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                  className="inline-flex min-h-[38px] w-full items-center justify-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
                 >
                   Download resume ({Math.round(app.resume.sizeBytes / 1024)} KB)
                 </a>

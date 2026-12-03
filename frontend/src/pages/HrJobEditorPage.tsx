@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, X } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { createJobSchema, type CreateJobInput, type JobStatus } from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
@@ -22,6 +23,8 @@ interface JobDetail extends CreateJobInput {
   id: string;
   slug: string;
   status: JobStatus;
+  skills: string[];
+  minExperienceYears: number | null;
 }
 
 export function HrJobEditorPage() {
@@ -32,6 +35,7 @@ export function HrJobEditorPage() {
   const { showToast } = useToast();
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<'close' | 'archive' | null>(null);
+  const [skillDraft, setSkillDraft] = useState('');
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['hr', 'job', id],
@@ -47,6 +51,8 @@ export function HrJobEditorPage() {
     control,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<CreateJobInput>({
     resolver: zodResolver(createJobSchema),
@@ -58,10 +64,14 @@ export function HrJobEditorPage() {
       employmentType: 'FULL_TIME',
       description: '',
       requirements: '',
+      skills: [],
+      minExperienceYears: undefined,
       salaryCurrency: 'INR',
       openingsCount: 1,
     },
   });
+
+  const skillsValue = watch('skills') ?? [];
 
   useEffect(() => {
     if (job) {
@@ -73,6 +83,8 @@ export function HrJobEditorPage() {
         employmentType: job.employmentType,
         description: job.description,
         requirements: job.requirements,
+        skills: job.skills ?? [],
+        minExperienceYears: job.minExperienceYears ?? undefined,
         salaryMin: job.salaryMin ?? undefined,
         salaryMax: job.salaryMax ?? undefined,
         salaryCurrency: job.salaryCurrency ?? 'INR',
@@ -92,11 +104,35 @@ export function HrJobEditorPage() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [isDirty]);
 
+  const addSkillTag = () => {
+    const cleaned = skillDraft.trim();
+    if (!cleaned) return;
+    if (skillsValue.some((s) => s.toLowerCase() === cleaned.toLowerCase())) {
+      setSkillDraft('');
+      return;
+    }
+    setValue('skills', [...skillsValue, cleaned].slice(0, 30), { shouldDirty: true });
+    setSkillDraft('');
+  };
+
+  const removeSkillTag = (skill: string) => {
+    setValue(
+      'skills',
+      skillsValue.filter((s) => s !== skill),
+      { shouldDirty: true },
+    );
+  };
+
   const saveJob = async (values: CreateJobInput, publishAfter = false) => {
     setFormError(null);
     try {
       const payload = {
         ...values,
+        skills: values.skills ?? [],
+        minExperienceYears:
+          values.minExperienceYears !== undefined && values.minExperienceYears !== null
+            ? Number(values.minExperienceYears)
+            : null,
         salaryMin: values.salaryMin ? Number(values.salaryMin) : null,
         salaryMax: values.salaryMax ? Number(values.salaryMax) : null,
       };
@@ -152,10 +188,10 @@ export function HrJobEditorPage() {
     <StaffShell
       title={isNew ? 'Create job' : (job?.title ?? 'Job details')}
       primaryAction={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/hr/jobs"
-            className="inline-flex min-h-[36px] items-center rounded-[6px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+            className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
           >
             Back to jobs
           </Link>
@@ -182,15 +218,15 @@ export function HrJobEditorPage() {
         </div>
       }
     >
-      {!isNew && isLoading && <Skeleton className="h-96 max-w-[640px]" />}
+      {!isNew && isLoading && <Skeleton className="h-96 max-w-[700px]" />}
       {!isNew && isError && (
         <ErrorState message="Could not load job details." onRetry={() => refetch()} />
       )}
 
       {(isNew || job) && (
-        <div className="max-w-[640px] space-y-6">
+        <div className="max-w-[700px] space-y-6">
           {job && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
+            <div className="saas-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <span className="text-[13px] text-[var(--color-text-muted)]">Status:</span>
                 <Badge tone="neutral">{job.status}</Badge>
@@ -220,7 +256,7 @@ export function HrJobEditorPage() {
 
           {formError && <ErrorState message={formError} />}
 
-          <form className="space-y-4" onSubmit={handleSubmit((v) => saveJob(v, false))}>
+          <form className="saas-card space-y-5 p-6" onSubmit={handleSubmit((v) => saveJob(v, false))}>
             <Input
               label="Job title"
               disabled={isReadOnly}
@@ -288,6 +324,72 @@ export function HrJobEditorPage() {
                 {...register('openingsCount')}
               />
             </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Minimum experience (years, optional)"
+                type="number"
+                min={0}
+                max={50}
+                disabled={isReadOnly}
+                error={errors.minExperienceYears?.message}
+                {...register('minExperienceYears')}
+              />
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="job-skill-input"
+                  className="block text-[13px] font-medium text-[var(--color-text)]"
+                >
+                  Required skills
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="job-skill-input"
+                    type="text"
+                    disabled={isReadOnly}
+                    placeholder="e.g. Node.js"
+                    value={skillDraft}
+                    onChange={(e) => setSkillDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ',') {
+                        e.preventDefault();
+                        addSkillTag();
+                      }
+                    }}
+                    className="min-h-[44px] sm:min-h-[36px] flex-1 rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px] text-[var(--color-text)]"
+                  />
+                  {!isReadOnly && (
+                    <Button type="button" variant="secondary" size="sm" onClick={addSkillTag}>
+                      <Plus className="h-4 w-4" />
+                      Add
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {skillsValue.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {skillsValue.map((skill) => (
+                  <span
+                    key={skill}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-info-soft)] px-3 py-1 text-[12px] font-medium text-[var(--color-info)]"
+                  >
+                    {skill}
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${skill}`}
+                        onClick={() => removeSkillTag(skill)}
+                        className="rounded-full p-0.5 hover:bg-[var(--color-info)] hover:text-white cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
 
             <div className="grid gap-4 sm:grid-cols-3">
               <Input

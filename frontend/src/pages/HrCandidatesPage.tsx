@@ -7,6 +7,7 @@ import {
   EmptyState,
   ErrorState,
   Pagination,
+  PersonAvatar,
   StageBadge,
   Table,
   TableSkeleton,
@@ -57,7 +58,7 @@ export function HrCandidatesPage() {
   return (
     <StaffShell title="Candidates" fullWidth>
       <div className="space-y-4">
-        <div className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <div className="saas-card p-4">
           <label htmlFor="cand-search" className="block text-[13px] font-medium text-[var(--color-text)]">
             Search applicants by name, email, or skill
           </label>
@@ -67,7 +68,7 @@ export function HrCandidatesPage() {
             placeholder="e.g. Asha, PostgreSQL, React"
             value={q}
             onChange={(e) => updateParam('q', e.target.value)}
-            className="mt-1.5 min-h-[44px] sm:min-h-[36px] w-full max-w-[460px] rounded-[6px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
+            className="mt-1.5 min-h-[44px] sm:min-h-[36px] w-full max-w-[460px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
           />
         </div>
 
@@ -92,9 +93,12 @@ export function HrCandidatesPage() {
                   key: 'fullName',
                   header: 'Candidate',
                   render: (r) => (
-                    <div>
-                      <p className="font-medium">{r.fullName}</p>
-                      <p className="text-[12px] text-[var(--color-text-muted)]">{r.email}</p>
+                    <div className="flex items-center gap-3">
+                      <PersonAvatar name={r.fullName} size="sm" />
+                      <div>
+                        <p className="font-medium">{r.fullName}</p>
+                        <p className="text-[12px] text-[var(--color-text-muted)]">{r.email}</p>
+                      </div>
                     </div>
                   ),
                 },

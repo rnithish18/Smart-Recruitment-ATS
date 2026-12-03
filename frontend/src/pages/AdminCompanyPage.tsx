@@ -63,7 +63,7 @@ export function AdminCompanyPage() {
       {data && (
         <form
           onSubmit={handleSave}
-          className="max-w-[640px] space-y-4 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-6"
+          className="saas-card max-w-[640px] space-y-4 p-6"
         >
           {errorMsg && <ErrorState message={errorMsg} />}
           <Input label="Company name" value={name} onChange={(e) => setName(e.target.value)} />

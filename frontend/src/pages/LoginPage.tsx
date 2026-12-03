@@ -1,11 +1,20 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { BarChart3, CheckCircle2, Lock, MousePointerClick } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loginSchema, type LoginInput } from '@ats/shared';
+import { PublicHeader } from '../components/layout/PublicHeader';
 import { Button, ErrorState, Input } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../lib/api';
+
+const INTRO_POINTS = [
+  { icon: CheckCircle2, label: 'Smart match (rule-based)' },
+  { icon: MousePointerClick, label: 'One-click apply' },
+  { icon: BarChart3, label: 'Hiring analytics' },
+  { icon: Lock, label: 'Secure uploads' },
+];
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -41,54 +50,88 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--color-canvas)] px-4 py-8">
-      <div className="w-full max-w-[420px] rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
-        <div className="mb-6">
-          <Link to="/" className="text-[13px] font-medium text-[var(--color-accent)] hover:underline">
-            Back to job board
-          </Link>
-          <h1 className="mt-3 text-[24px] font-semibold text-[var(--color-text)]">Sign in</h1>
-          <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">
-            Access your candidate, HR, or admin workspace.
+    <div className="min-h-screen bg-[var(--color-canvas)]">
+      <PublicHeader />
+
+      {/* Slim brand gradient intro band */}
+      <section className="text-white" style={{ background: 'var(--gradient-brand)' }}>
+        <div className="mx-auto flex max-w-[1000px] flex-col gap-3 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div>
+            <p className="text-[12px] font-semibold uppercase tracking-wide text-white/90">
+              Hire smarter. Grow faster.
+            </p>
+            <p className="text-[16px] font-semibold text-white">
+              Structured recruitment for candidates and hiring teams
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3 text-[12px] text-white/95">
+            {INTRO_POINTS.map((p) => {
+              const Icon = p.icon;
+              return (
+                <span
+                  key={p.label}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#0F1B3D]/35 px-3 py-1"
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {p.label}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      <div className="flex items-center justify-center px-4 py-10">
+        <div className="saas-card w-full max-w-[420px] p-6">
+          <div className="mb-6">
+            <Link to="/" className="text-[13px] font-medium text-[var(--color-primary)] hover:underline">
+              Back to job board
+            </Link>
+            <h1 className="mt-3 text-[28px] font-semibold leading-tight text-[var(--color-text)]">
+              Sign in
+            </h1>
+            <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">
+              Access your candidate, HR, or admin workspace.
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            {formError && <ErrorState message={formError} />}
+
+            <Input
+              label="Email address"
+              type="email"
+              autoComplete="email"
+              error={errors.email?.message}
+              {...register('email')}
+            />
+
+            <Input
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              error={errors.password?.message}
+              {...register('password')}
+            />
+
+            <Button
+              type="submit"
+              variant="primary"
+              className="w-full"
+              loading={isSubmitting}
+              loadingText="Signing in..."
+            >
+              Sign in
+            </Button>
+          </form>
+
+          <p className="mt-6 border-t border-[var(--color-border)] pt-4 text-[13px] text-[var(--color-text-muted)]">
+            Looking for a role?{' '}
+            <Link to="/register" className="font-medium text-[var(--color-primary)] hover:underline">
+              Create a candidate account
+            </Link>
           </p>
         </div>
-
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          {formError && <ErrorState message={formError} />}
-
-          <Input
-            label="Email address"
-            type="email"
-            autoComplete="email"
-            error={errors.email?.message}
-            {...register('email')}
-          />
-
-          <Input
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            error={errors.password?.message}
-            {...register('password')}
-          />
-
-          <Button
-            type="submit"
-            variant="primary"
-            className="w-full"
-            loading={isSubmitting}
-            loadingText="Signing in..."
-          >
-            Sign in
-          </Button>
-        </form>
-
-        <p className="mt-6 border-t border-[var(--color-border)] pt-4 text-[13px] text-[var(--color-text-muted)]">
-          Looking for a role?{' '}
-          <Link to="/register" className="font-medium text-[var(--color-accent)] hover:underline">
-            Create a candidate account
-          </Link>
-        </p>
       </div>
     </div>
   );

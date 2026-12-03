@@ -88,7 +88,7 @@ export function AdminNotificationsPage() {
     <StaffShell title="Email delivery log" fullWidth>
       <div className="space-y-4">
         {data && (
-          <div className="grid gap-4 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:grid-cols-4">
+          <div className="saas-card grid gap-4 p-4 sm:grid-cols-4">
             <div>
               <p className="text-[12px] font-medium uppercase text-[var(--color-text-muted)]">
                 Delivery success (SENT / SENT+FAILED)

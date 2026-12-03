@@ -27,6 +27,7 @@ import {
   EmptyState,
   ErrorState,
   Pagination,
+  PersonAvatar,
   Select,
   SidePanel,
   StageBadge,
@@ -96,8 +97,11 @@ function DraggableCard({
   return (
     <div
       ref={setNodeRef}
-      style={style}
-      className={`rounded-[6px] border border-[var(--color-border)] bg-[var(--color-surface)] p-3 space-y-2 ${
+      style={{
+        ...(style ?? {}),
+        boxShadow: 'var(--shadow-card)',
+      }}
+      className={`rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 space-y-2 ${
         isDragging ? 'opacity-50' : ''
       }`}
     >
@@ -105,9 +109,10 @@ function DraggableCard({
         <button
           type="button"
           onClick={() => onOpenPanel(app)}
-          className="text-left text-[14px] font-medium text-[var(--color-text)] hover:text-[var(--color-accent)] cursor-pointer"
+          className="flex items-center gap-2 text-left text-[14px] font-medium text-[var(--color-text)] hover:text-[var(--color-primary)] cursor-pointer"
         >
-          {app.candidateName}
+          <PersonAvatar name={app.candidateName} size="sm" />
+          <span className="truncate">{app.candidateName}</span>
         </button>
         <button
           type="button"
@@ -135,7 +140,7 @@ function DraggableCard({
               const target = e.target.value as ApplicationStatus;
               if (target) onMove(app, target);
             }}
-            className="min-h-[32px] w-full rounded-[4px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-2 text-[12px] text-[var(--color-text)]"
+            className="min-h-[34px] w-full rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-2 text-[12px] text-[var(--color-text)]"
           >
             <option value="">Move to...</option>
             {allowedTargets.map((target) => (
@@ -166,9 +171,9 @@ function DroppableColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`flex min-w-[205px] flex-1 flex-col rounded-[8px] border p-3 transition-colors ${
+      className={`flex min-w-[210px] flex-1 flex-col rounded-[16px] border p-3 transition-colors ${
         isOver && isValidDropTarget
-          ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)]'
+          ? 'border-[var(--color-primary)] bg-[var(--color-info-soft)]'
           : 'border-[var(--color-border)] bg-[var(--color-sunken)]'
       }`}
     >
@@ -176,7 +181,7 @@ function DroppableColumn({
         <h2 className="text-[13px] font-semibold text-[var(--color-text)]">
           {COLUMN_LABELS[status]}
         </h2>
-        <span className="rounded-[4px] bg-[var(--color-surface)] px-2 py-0.5 text-[12px] font-medium text-[var(--color-text-muted)] tabular-nums">
+        <span className="rounded-full bg-[var(--color-surface)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--color-text-muted)] tabular-nums">
           {count}
         </span>
       </div>
@@ -317,7 +322,7 @@ export function HrPipelinePage() {
       }
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-end gap-4 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <div className="saas-card flex flex-wrap items-end gap-4 p-4">
           <div className="flex min-w-[200px] flex-1 flex-col gap-1.5">
             <label htmlFor="pipe-q" className="text-[13px] font-medium text-[var(--color-text)]">
               Search
@@ -328,7 +333,7 @@ export function HrPipelinePage() {
               placeholder="Candidate name, email, or job"
               value={q}
               onChange={(e) => updateParam('q', e.target.value)}
-              className="min-h-[44px] sm:min-h-[36px] rounded-[6px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
+              className="min-h-[44px] sm:min-h-[36px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
             />
           </div>
 

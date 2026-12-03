@@ -232,7 +232,7 @@ export function AdminUsersPage() {
       >
         {tempCreds && (
           <div className="space-y-4">
-            <div className="rounded-[6px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-[13px] space-y-1">
+            <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 text-[13px] space-y-1">
               <p>
                 <span className="text-[var(--color-text-muted)]">Email:</span> {tempCreds.email}
               </p>

@@ -118,7 +118,7 @@ export function HrOfferTemplatesPage() {
         )}
 
         {templatesQuery.data && templatesQuery.data.data.length > 0 && (
-          <div className="divide-y divide-[var(--color-border)] rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+          <div className="saas-card divide-y divide-[var(--color-border)]">
             {templatesQuery.data.data.map((tpl) => (
               <div key={tpl.id} className="space-y-2 px-5 py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -158,7 +158,7 @@ export function HrOfferTemplatesPage() {
                   Created by {tpl.creator.fullName}
                   {tpl.approver ? ` · Approved by ${tpl.approver.fullName}` : ''}
                 </p>
-                <pre className="whitespace-pre-wrap rounded-[6px] bg-[var(--color-canvas)] p-3 text-[12px] text-[var(--color-text)]">
+                <pre className="whitespace-pre-wrap rounded-[10px] bg-[var(--color-canvas)] p-3 text-[12px] text-[var(--color-text)]">
                   {tpl.body}
                 </pre>
               </div>

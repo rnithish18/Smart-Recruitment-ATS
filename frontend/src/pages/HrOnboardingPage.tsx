@@ -90,7 +90,7 @@ export function HrOnboardingPage() {
           {data.data.map((group) => (
             <section
               key={group.applicationId}
-              className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-3"
+              className="saas-card p-5 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
                 <div>

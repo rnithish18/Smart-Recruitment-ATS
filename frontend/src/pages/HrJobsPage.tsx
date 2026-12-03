@@ -73,14 +73,15 @@ export function HrJobsPage() {
       primaryAction={
         <Link
           to="/hr/jobs/new"
-          className="inline-flex min-h-[36px] items-center rounded-[6px] bg-[var(--color-accent)] px-4 text-[14px] font-medium text-white hover:bg-[var(--color-accent-hover)]"
+          className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
+          style={{ background: 'var(--gradient-brand)' }}
         >
           Create job
         </Link>
       }
     >
       <div className="space-y-4">
-        <div className="flex flex-wrap items-end gap-4 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <div className="saas-card flex flex-wrap items-end gap-4 p-4">
           <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
             <label htmlFor="hr-jobs-q" className="text-[13px] font-medium text-[var(--color-text)]">
               Search jobs
@@ -91,7 +92,7 @@ export function HrJobsPage() {
               placeholder="Title, department, location"
               value={q}
               onChange={(e) => updateParam('q', e.target.value)}
-              className="min-h-[44px] sm:min-h-[36px] rounded-[6px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
+              className="min-h-[44px] sm:min-h-[36px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
             />
           </div>
 
