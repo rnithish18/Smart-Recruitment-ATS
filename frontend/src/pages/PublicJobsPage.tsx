@@ -1,26 +1,52 @@
-import { useQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
-import type { PaginatedResponse } from '@ats/shared';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import type { PaginatedResponse, SmartMatchResult } from '@ats/shared';
+import { CandidateShell } from '../components/layout/AppShell';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import {
   Badge,
   Button,
+  CompanyTile,
+  Dialog,
   EmptyState,
   ErrorState,
   Pagination,
-  Select,
   TableSkeleton,
+  useToast,
 } from '../components/ui';
-import { apiRequest } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { ApiClientError, apiRequest } from '../lib/api';
 import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
 
+interface RecommendedJobEntry {
+  job: PublicJobSummary;
+  match: SmartMatchResult;
+  alreadyApplied: boolean;
+}
+
+interface ResumeSummary {
+  id: string;
+  originalName: string;
+}
+
 export function PublicJobsPage() {
+  const { user } = useAuth();
+  const isCandidate = user?.role === 'CANDIDATE';
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { showToast } = useToast();
+
   const [searchParams, setSearchParams] = useSearchParams();
   const q = searchParams.get('q') ?? '';
+  const department = searchParams.get('department') ?? '';
   const location = searchParams.get('location') ?? '';
   const workMode = searchParams.get('workMode') ?? 'ALL';
   const employmentType = searchParams.get('employmentType') ?? 'ALL';
   const page = Number(searchParams.get('page') ?? 1) || 1;
+
+  const [quickApplyJob, setQuickApplyJob] = useState<PublicJobSummary | null>(null);
+  const [quickApplyError, setQuickApplyError] = useState<string | null>(null);
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -32,6 +58,7 @@ export function PublicJobsPage() {
 
   const queryStr = new URLSearchParams({
     ...(q ? { q } : {}),
+    ...(department ? { department } : {}),
     ...(location ? { location } : {}),
     ...(workMode !== 'ALL' ? { workMode } : {}),
     ...(employmentType !== 'ALL' ? { employmentType } : {}),
@@ -41,27 +68,98 @@ export function PublicJobsPage() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['public', 'jobs', queryStr],
-    queryFn: () => apiRequest<PaginatedResponse<PublicJobSummary>>(`/api/public/jobs?${queryStr}`),
+    queryFn: () =>
+      apiRequest<PaginatedResponse<PublicJobSummary> & { departments?: string[] }>(
+        `/api/public/jobs?${queryStr}`,
+      ),
   });
 
-  return (
-    <div className="min-h-screen bg-[var(--color-canvas)]">
-      <PublicHeader />
+  const recQuery = useQuery({
+    queryKey: ['candidate', 'recommended-jobs'],
+    queryFn: () => apiRequest<{ data: RecommendedJobEntry[] }>('/api/me/recommended-jobs'),
+    enabled: isCandidate,
+  });
 
-      <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-[24px] font-semibold text-[var(--color-text)]">Open jobs</h1>
-          {(q || location || workMode !== 'ALL' || employmentType !== 'ALL') && (
-            <Button variant="quiet" size="sm" onClick={() => setSearchParams({})}>
-              Clear filters
-            </Button>
-          )}
-        </div>
+  const resumesQuery = useQuery({
+    queryKey: ['candidate', 'resumes'],
+    queryFn: () => apiRequest<{ data: ResumeSummary[] }>('/api/me/resumes'),
+    enabled: isCandidate,
+  });
 
-        <div className="grid gap-3 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:grid-cols-2 lg:grid-cols-4">
+  const overviewQuery = useQuery({
+    queryKey: ['candidate', 'overview'],
+    queryFn: () =>
+      apiRequest<{ profileComplete: boolean; missingProfileFields: string[] }>('/api/me/overview'),
+    enabled: isCandidate,
+  });
+
+  const matchByJobId = new Map<string, RecommendedJobEntry>();
+  for (const entry of recQuery.data?.data ?? []) {
+    matchByJobId.set(entry.job.id, entry);
+  }
+
+  const latestResume = resumesQuery.data?.data[0] ?? null;
+
+  const quickApplyMutation = useMutation({
+    mutationFn: async (job: PublicJobSummary) => {
+      if (!latestResume) {
+        throw new Error('Upload a resume on your Profile page before applying.');
+      }
+      await apiRequest<void>(`/api/me/jobs/${job.id}/application-start`, { method: 'POST' }).catch(
+        () => undefined,
+      );
+      return apiRequest<{ application: { id: string } }>(`/api/me/jobs/${job.id}/applications`, {
+        method: 'POST',
+        body: JSON.stringify({ resumeId: latestResume.id }),
+      });
+    },
+    onSuccess: async (res) => {
+      setQuickApplyJob(null);
+      setQuickApplyError(null);
+      await queryClient.invalidateQueries({ queryKey: ['candidate'] });
+      showToast('Application submitted with saved profile');
+      navigate(`/candidate/applications/${res.application.id}`);
+    },
+    onError: (err) => {
+      setQuickApplyError(
+        err instanceof ApiClientError || err instanceof Error
+          ? err.message
+          : 'Could not submit application.',
+      );
+    },
+  });
+
+  const departments = data?.departments ?? [];
+  const hasActiveFilters = Boolean(
+    q || department || location || workMode !== 'ALL' || employmentType !== 'ALL',
+  );
+
+  const chipClass = (active: boolean) =>
+    `inline-flex min-h-[34px] items-center rounded-full px-3.5 text-[12px] font-medium transition-colors cursor-pointer ${
+      active
+        ? 'text-white'
+        : 'border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+    }`;
+
+  const content = (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {!isCandidate && (
+          <h1 className="text-[28px] font-semibold text-[var(--color-text)]">Open jobs</h1>
+        )}
+        {hasActiveFilters && (
+          <Button variant="quiet" size="sm" onClick={() => setSearchParams({})}>
+            Clear filters
+          </Button>
+        )}
+      </div>
+
+      {/* Filters card */}
+      <div className="saas-card p-5 space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="jobs-q" className="text-[13px] font-medium text-[var(--color-text)]">
-              Keyword
+              Keyword search
             </label>
             <input
               id="jobs-q"
@@ -69,13 +167,12 @@ export function PublicJobsPage() {
               placeholder="Title, department, company"
               value={q}
               onChange={(e) => updateParam('q', e.target.value)}
-              className="min-h-[44px] sm:min-h-[36px] rounded-[6px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
+              className="min-h-[44px] sm:min-h-[38px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
             />
           </div>
-
           <div className="flex flex-col gap-1.5">
             <label htmlFor="jobs-loc" className="text-[13px] font-medium text-[var(--color-text)]">
-              Location
+              City or location
             </label>
             <input
               id="jobs-loc"
@@ -83,95 +180,302 @@ export function PublicJobsPage() {
               placeholder="e.g. Bengaluru, Mumbai"
               value={location}
               onChange={(e) => updateParam('location', e.target.value)}
-              className="min-h-[44px] sm:min-h-[36px] rounded-[6px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
+              className="min-h-[44px] sm:min-h-[38px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px]"
             />
           </div>
-
-          <Select
-            label="Work mode"
-            value={workMode}
-            onValueChange={(v) => updateParam('workMode', v)}
-            options={[
-              { value: 'ALL', label: 'All work modes' },
-              { value: 'ONSITE', label: 'Onsite' },
-              { value: 'HYBRID', label: 'Hybrid' },
-              { value: 'REMOTE', label: 'Remote' },
-            ]}
-          />
-
-          <Select
-            label="Employment type"
-            value={employmentType}
-            onValueChange={(v) => updateParam('employmentType', v)}
-            options={[
-              { value: 'ALL', label: 'All types' },
-              { value: 'FULL_TIME', label: 'Full-time' },
-              { value: 'PART_TIME', label: 'Part-time' },
-              { value: 'CONTRACT', label: 'Contract' },
-              { value: 'INTERNSHIP', label: 'Internship' },
-            ]}
-          />
         </div>
 
-        {isLoading && <TableSkeleton rows={5} />}
-        {isError && <ErrorState message="Could not load open jobs." onRetry={() => refetch()} />}
-
-        {data && data.data.length === 0 && (
-          <EmptyState
-            message="No published jobs match your current filters."
-            action={
-              <Button variant="secondary" size="sm" onClick={() => setSearchParams({})}>
-                Reset filters
-              </Button>
-            }
-          />
-        )}
-
-        {data && data.data.length > 0 && (
-          <div>
-            <div className="divide-y divide-[var(--color-border)] rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)]">
-              {data.data.map((job) => {
-                const salary = formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency);
+        {/* Department category chips built from real values */}
+        {departments.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-[12px] font-medium text-[var(--color-text-muted)]">Department</p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => updateParam('department', '')}
+                className={chipClass(!department)}
+                style={!department ? { background: 'var(--gradient-brand)' } : undefined}
+              >
+                All departments
+              </button>
+              {departments.map((dept) => {
+                const active = department.toLowerCase() === dept.toLowerCase();
                 return (
-                  <div
-                    key={job.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-4"
+                  <button
+                    key={dept}
+                    type="button"
+                    onClick={() => updateParam('department', active ? '' : dept)}
+                    className={chipClass(active)}
+                    style={active ? { background: 'var(--gradient-brand)' } : undefined}
                   >
-                    <div className="space-y-1">
-                      <Link
-                        to={`/jobs/${job.slug}`}
-                        className="text-[15px] font-semibold text-[var(--color-text)] hover:text-[var(--color-accent)]"
-                      >
-                        {job.title}
-                      </Link>
-                      <p className="text-[13px] text-[var(--color-text-muted)]">
-                        {job.companyName} · {job.department} · {job.location} ·{' '}
-                        {job.workMode.toLowerCase()}
-                        {salary ? ` · ${salary}` : ''}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Badge tone="neutral">{job.employmentType.replace('_', ' ')}</Badge>
-                      <Link
-                        to={`/jobs/${job.slug}`}
-                        className="inline-flex min-h-[36px] items-center rounded-[6px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                      >
-                        View details
-                      </Link>
-                    </div>
-                  </div>
+                    {dept}
+                  </button>
                 );
               })}
             </div>
-            <Pagination
-              page={data.page}
-              pageSize={data.pageSize}
-              total={data.total}
-              onPageChange={(p) => updateParam('page', String(p))}
-            />
           </div>
         )}
-      </main>
+
+        {/* Work mode and employment type chips */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <p className="text-[12px] font-medium text-[var(--color-text-muted)]">Work mode</p>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { value: 'ALL', label: 'All' },
+                { value: 'HYBRID', label: 'Hybrid' },
+                { value: 'REMOTE', label: 'Remote' },
+                { value: 'ONSITE', label: 'Onsite' },
+              ].map((opt) => {
+                const active = workMode === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => updateParam('workMode', opt.value)}
+                    className={chipClass(active)}
+                    style={active ? { background: 'var(--gradient-brand)' } : undefined}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-[12px] font-medium text-[var(--color-text-muted)]">
+              Employment type
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { value: 'ALL', label: 'All' },
+                { value: 'FULL_TIME', label: 'Full-time' },
+                { value: 'PART_TIME', label: 'Part-time' },
+                { value: 'CONTRACT', label: 'Contract' },
+                { value: 'INTERNSHIP', label: 'Internship' },
+              ].map((opt) => {
+                const active = employmentType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => updateParam('employmentType', opt.value)}
+                    className={chipClass(active)}
+                    style={active ? { background: 'var(--gradient-brand)' } : undefined}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {isLoading && <TableSkeleton rows={5} />}
+      {isError && <ErrorState message="Could not load open jobs." onRetry={() => refetch()} />}
+
+      {data && data.data.length === 0 && (
+        <EmptyState
+          illustration="search"
+          message="No published jobs match your current filters."
+          action={
+            <Button variant="secondary" size="sm" onClick={() => setSearchParams({})}>
+              Reset filters
+            </Button>
+          }
+        />
+      )}
+
+      {data && data.data.length > 0 && (
+        <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            {data.data.map((job) => {
+              const salary = formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency);
+              const recEntry = matchByJobId.get(job.id);
+              return (
+                <div
+                  key={job.id}
+                  className="saas-card flex flex-col justify-between gap-4 p-5"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <CompanyTile name={job.companyName} size="md" />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          to={`/jobs/${job.slug}`}
+                          className="text-[16px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)]"
+                        >
+                          {job.title}
+                        </Link>
+                        {isCandidate && recEntry && (
+                          <Badge tone={recEntry.match.score >= 70 ? 'success' : 'violet'}>
+                            {recEntry.match.score}% match
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-[13px] text-[var(--color-text-muted)]">
+                        {job.companyName} · {job.department} · {job.location}
+                        {salary ? ` · ${salary}` : ''}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <Badge tone="info">{job.workMode}</Badge>
+                        <Badge tone="neutral">{job.employmentType.replace('_', ' ')}</Badge>
+                        {job.minExperienceYears != null && (
+                          <Badge tone="outline">Min {job.minExperienceYears}y exp</Badge>
+                        )}
+                      </div>
+                      {job.skills && job.skills.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {job.skills.slice(0, 4).map((skill) => (
+                            <span
+                              key={skill}
+                              className="rounded-full bg-[var(--color-sunken)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)]"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
+                    <Link
+                      to={`/jobs/${job.slug}`}
+                      className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                    >
+                      View details
+                    </Link>
+
+                    {isCandidate &&
+                      (recEntry?.alreadyApplied ? (
+                        <Badge tone="success">Already applied</Badge>
+                      ) : (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => {
+                            setQuickApplyError(null);
+                            setQuickApplyJob(job);
+                          }}
+                        >
+                          Apply with saved profile
+                        </Button>
+                      ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <Pagination
+            page={data.page}
+            pageSize={data.pageSize}
+            total={data.total}
+            onPageChange={(p) => updateParam('page', String(p))}
+          />
+        </div>
+      )}
+
+      {/* One-click apply confirmation dialog */}
+      <Dialog
+        open={quickApplyJob !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setQuickApplyJob(null);
+            setQuickApplyError(null);
+          }
+        }}
+        title={quickApplyJob ? `Apply to ${quickApplyJob.title}` : 'Apply with saved profile'}
+        description={
+          quickApplyJob
+            ? `Submit your saved profile to ${quickApplyJob.companyName}.`
+            : undefined
+        }
+      >
+        {quickApplyJob && (
+          <div className="space-y-4">
+            {quickApplyError && <ErrorState message={quickApplyError} />}
+
+            {overviewQuery.data && !overviewQuery.data.profileComplete ? (
+              <div className="space-y-3">
+                <ErrorState
+                  message={`Complete your profile before applying. Missing: ${overviewQuery.data.missingProfileFields.join(', ')}.`}
+                />
+                <div className="flex justify-end gap-2">
+                  <Button variant="quiet" onClick={() => setQuickApplyJob(null)}>
+                    Cancel
+                  </Button>
+                  <Link
+                    to="/candidate/profile"
+                    className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
+                    style={{ background: 'var(--gradient-brand)' }}
+                  >
+                    Go to profile
+                  </Link>
+                </div>
+              </div>
+            ) : !latestResume ? (
+              <div className="space-y-3">
+                <ErrorState message="Upload a PDF or DOCX resume before submitting." />
+                <div className="flex justify-end gap-2">
+                  <Button variant="quiet" onClick={() => setQuickApplyJob(null)}>
+                    Cancel
+                  </Button>
+                  <Link
+                    to="/candidate/profile"
+                    className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
+                    style={{ background: 'var(--gradient-brand)' }}
+                  >
+                    Upload resume
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 text-[13px] space-y-1">
+                  <p className="font-medium text-[var(--color-text)]">
+                    Role: {quickApplyJob.title} ({quickApplyJob.companyName})
+                  </p>
+                  <p className="text-[var(--color-text-muted)]">
+                    Resume attached: <span className="font-medium">{latestResume.originalName}</span>
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button variant="quiet" onClick={() => setQuickApplyJob(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="primary"
+                    loading={quickApplyMutation.isPending}
+                    loadingText="Submitting..."
+                    onClick={() => quickApplyMutation.mutate(quickApplyJob)}
+                  >
+                    Confirm & apply
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </Dialog>
+    </div>
+  );
+
+  if (isCandidate) {
+    return (
+      <CandidateShell title="Open jobs" fullWidth>
+        {content}
+      </CandidateShell>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[var(--color-canvas)]">
+      <PublicHeader />
+      <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6">{content}</main>
     </div>
   );
 }

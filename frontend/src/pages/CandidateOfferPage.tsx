@@ -89,7 +89,7 @@ export function CandidateOfferPage() {
         <div className="max-w-[760px] space-y-6">
           {errorMsg && <ErrorState message={errorMsg} />}
 
-          <div className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-6 space-y-4">
+          <div className="saas-card p-6 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--color-border)] pb-4">
               <div>
                 <p className="text-[13px] text-[var(--color-text-muted)]">
@@ -119,14 +119,14 @@ export function CandidateOfferPage() {
               </Badge>
             </div>
 
-            <pre className="whitespace-pre-wrap font-[var(--font-sans)] text-[14px] leading-relaxed text-[var(--color-text)]">
+            <pre className="whitespace-pre-wrap font-[var(--font-sans)] text-[14px] leading-relaxed text-[var(--color-text)] rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4">
               {offer.letterSnapshot}
             </pre>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] pt-4">
               <a
                 href={`/api/me/offers/${offer.id}/pdf`}
-                className="inline-flex min-h-[36px] items-center rounded-[6px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
               >
                 Download offer PDF
               </a>

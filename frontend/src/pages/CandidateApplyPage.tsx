@@ -96,7 +96,8 @@ export function CandidateApplyPage() {
           />
           <Link
             to="/candidate/profile"
-            className="inline-flex min-h-[36px] items-center rounded-[6px] bg-[var(--color-accent)] px-4 text-[14px] font-medium text-white hover:bg-[var(--color-accent-hover)]"
+            className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[14px] font-medium text-white"
+            style={{ background: 'var(--gradient-brand)' }}
           >
             Go to profile
           </Link>
@@ -111,7 +112,8 @@ export function CandidateApplyPage() {
               action={
                 <Link
                   to="/candidate/profile"
-                  className="inline-flex min-h-[36px] items-center rounded-[6px] bg-[var(--color-accent)] px-4 text-[13px] font-medium text-white"
+                  className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
+                  style={{ background: 'var(--gradient-brand)' }}
                 >
                   Upload resume
                 </Link>
@@ -120,7 +122,7 @@ export function CandidateApplyPage() {
           ) : (
             <form
               onSubmit={handleSubmit}
-              className="space-y-4 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-6"
+              className="saas-card space-y-4 p-6"
             >
               {error && <ErrorState message={error} />}
 

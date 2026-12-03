@@ -3,7 +3,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { canTransitionStatus, type ApplicationStatus } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
-import { Button, Dialog, ErrorState, Skeleton, StageBadge, useToast } from '../components/ui';
+import {
+  Button,
+  CompanyTile,
+  Dialog,
+  ErrorState,
+  Skeleton,
+  StageBadge,
+  useToast,
+} from '../components/ui';
 import { ApiClientError, apiRequest } from '../lib/api';
 
 interface CandidateAppDetail {
@@ -79,7 +87,7 @@ export function CandidateApplicationDetailPage() {
       <div className="mb-4">
         <Link
           to="/candidate/applications"
-          className="text-[13px] font-medium text-[var(--color-accent)] hover:underline"
+          className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
         >
           Back to applications
         </Link>
@@ -94,17 +102,20 @@ export function CandidateApplicationDetailPage() {
         <div className="max-w-[760px] space-y-6">
           {actionError && <ErrorState message={actionError} />}
 
-          <div className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 space-y-3">
+          <div className="saas-card p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-[13px] text-[var(--color-text-muted)]">
-                  {app.job.companyName} · {app.job.department} · {app.job.location}
-                </p>
-                <div className="mt-1 flex items-center gap-2">
-                  <StageBadge status={app.status} />
-                  <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
-                    Submitted {new Date(app.submittedAt).toLocaleDateString('en-IN')}
-                  </span>
+              <div className="flex items-start gap-3.5">
+                <CompanyTile name={app.job.companyName} size="md" />
+                <div>
+                  <p className="text-[13px] text-[var(--color-text-muted)]">
+                    {app.job.companyName} · {app.job.department} · {app.job.location}
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <StageBadge status={app.status} />
+                    <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                      Submitted {new Date(app.submittedAt).toLocaleDateString('en-IN')}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -112,7 +123,8 @@ export function CandidateApplicationDetailPage() {
                 {app.offerId && app.offerStatus === 'ISSUED' && (
                   <Link
                     to={`/candidate/offers/${app.offerId}`}
-                    className="inline-flex min-h-[36px] items-center rounded-[6px] bg-[var(--color-accent)] px-4 text-[13px] font-medium text-white"
+                    className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
+                    style={{ background: 'var(--gradient-brand)' }}
                   >
                     Review offer
                   </Link>
@@ -133,7 +145,7 @@ export function CandidateApplicationDetailPage() {
 
           <section className="space-y-3">
             <h2 className="text-[16px] font-semibold text-[var(--color-text)]">Stage history</h2>
-            <ol className="space-y-3 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+            <ol className="saas-card space-y-3 p-5">
               {app.history.map((item, idx) => {
                 const isCurrent = idx === app.history.length - 1;
                 return (
@@ -141,12 +153,12 @@ export function CandidateApplicationDetailPage() {
                     <div className="flex items-center gap-2.5">
                       <span
                         className={`h-2.5 w-2.5 rounded-full ${
-                          isCurrent ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-border)]'
+                          isCurrent ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-border)]'
                         }`}
                       />
                       <StageBadge status={item.toStatus} />
                       {isCurrent && (
-                        <span className="text-[12px] font-medium text-[var(--color-accent)]">
+                        <span className="text-[12px] font-medium text-[var(--color-primary)]">
                           Current stage
                         </span>
                       )}
