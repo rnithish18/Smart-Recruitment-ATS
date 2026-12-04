@@ -45,7 +45,7 @@ Modern SaaS dashboard: soft pastel page background with a faint blue-violet wash
 
 ### Do not do this
 
-- No glass blur, glows, neon shadows, 3D renders, emoji, or animated logo; no stock or placeholder photos (the only photos are ones a candidate uploads for themselves).
+- No glass blur, 3D renders, emoji, or animated logo; glow and neon are allowed only in the startup preloader (`#ats-preloader`) and supplied brand logo (`logo-v2.png`), never elsewhere in the UI; no stock or placeholder photos (the only photos are ones a candidate uploads for themselves).
 - No invented numbers, no hardcoded demo data, and no "+32%" trend badge unless computed from real data. Show "Not enough data" when there is not enough data.
 - No marketing words such as seamless, elevate, unlock, supercharge, empower, or AI-powered. Never write "AI" anywhere in the product.
 - No lorem ipsum, "John Doe", "Acme", or real company logos. Companies stay the fictional ones from the seed.
@@ -111,7 +111,7 @@ Target WCAG 2.2 AA: everything works by keyboard, 2px focus ring, labelled contr
   - Keep clear space of at least one-quarter of the mark's width around it (`>= 10px` for `40px`), and never render below `24px`.
 - **Not allowed:**
   - Never place the product logo on candidate emails or offer letter PDFs (those use the hiring company's name).
-  - Never copy glow or neon effects from the artwork into interface surfaces or controls.
+  - Glow and neon effects are allowed only in the startup preloader (`#ats-preloader`) and supplied brand logo (`logo-v2.png`); never copy glow or neon effects into any other interface surfaces or controls.
 
 ## Git
 

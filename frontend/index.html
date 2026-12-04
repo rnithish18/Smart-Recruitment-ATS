@@ -9,9 +9,286 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <style>
+      #ats-preloader,
+      #ats-preloader * {
+        box-sizing: border-box;
+      }
+      #ats-preloader {
+        --ats-blue: #1e6bff;
+        --ats-cyan: #27c2ff;
+        --ats-violet: #a24bff;
+        --ats-pink: #d14bff;
+        --size: min(42vw, 36vh, 260px);
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        background: radial-gradient(ellipse at 50% 42%, #0b1442 0%, #050824 52%, #000000 100%);
+        color: #e6eaf7;
+        font-family: 'IBM Plex Sans', system-ui, sans-serif;
+        opacity: 0;
+        animation: ats-fade-in 0.3s ease 0.25s forwards;
+        transition:
+          opacity 0.35s ease,
+          visibility 0.35s ease;
+      }
+      #ats-preloader.is-done {
+        opacity: 0 !important;
+        visibility: hidden;
+        pointer-events: none;
+        animation: none;
+      }
+      .ats-portal {
+        position: relative;
+        width: var(--size);
+        height: var(--size);
+        display: grid;
+        place-items: center;
+        margin-bottom: calc(var(--size) * 0.3);
+      }
+      .ats-ring {
+        position: absolute;
+        border-radius: 50%;
+        pointer-events: none;
+      }
+      .ats-ring-a {
+        inset: -14%;
+        border: 3px solid transparent;
+        border-top-color: var(--ats-cyan);
+        border-right-color: var(--ats-blue);
+        box-shadow:
+          0 0 18px rgba(39, 194, 255, 0.55),
+          inset 0 0 18px rgba(30, 107, 255, 0.25);
+        animation: ats-spin 3.2s linear infinite;
+      }
+      .ats-ring-b {
+        inset: -26%;
+        border: 2px dashed transparent;
+        border-bottom-color: var(--ats-violet);
+        border-left-color: var(--ats-pink);
+        box-shadow: 0 0 22px rgba(162, 75, 255, 0.5);
+        animation: ats-spin 5.2s linear infinite reverse;
+      }
+      .ats-ring-c {
+        inset: -38%;
+        border: 1px solid rgba(80, 120, 255, 0.28);
+        animation: ats-pulse 2.8s ease-in-out infinite;
+      }
+      .ats-core {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        overflow: hidden;
+        background: radial-gradient(circle at 50% 45%, #0a1450 0%, #03061f 70%);
+        box-shadow:
+          0 0 0 2px rgba(120, 150, 255, 0.35),
+          0 0 36px rgba(60, 110, 255, 0.55),
+          0 0 90px rgba(150, 70, 255, 0.35);
+        animation: ats-float 3.4s ease-in-out infinite;
+      }
+      .ats-core img {
+        position: absolute;
+        left: -12.5%;
+        top: 50%;
+        width: 125%;
+        height: auto;
+        transform: translateY(-46.4%);
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+      .ats-scan {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: -12%;
+        height: 14%;
+        background: linear-gradient(
+          180deg,
+          transparent,
+          rgba(110, 190, 255, 0.55),
+          rgba(190, 110, 255, 0.55),
+          transparent
+        );
+        mix-blend-mode: screen;
+        animation: ats-scan 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+      }
+      .ats-name {
+        margin: 0;
+        font-size: clamp(18px, 4.6vw, 22px);
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-align: center;
+      }
+      .ats-track {
+        width: min(260px, 62vw);
+        height: 4px;
+        border-radius: 99px;
+        background: rgba(120, 150, 255, 0.22);
+        overflow: hidden;
+      }
+      .ats-track span {
+        display: block;
+        height: 100%;
+        width: 42%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, var(--ats-blue), var(--ats-violet));
+        animation: ats-slide 1.5s ease-in-out infinite;
+      }
+      .ats-hint {
+        margin: -12px 0 0;
+        font-size: 14px;
+        color: #a9b4d6;
+        text-align: center;
+        min-height: 20px;
+      }
+      .ats-slow {
+        margin: 0;
+        font-size: 14px;
+        color: #e6eaf7;
+        text-align: center;
+      }
+      .ats-slow button {
+        font: inherit;
+        margin-left: 8px;
+        padding: 10px 16px;
+        min-height: 44px;
+        border-radius: 10px;
+        cursor: pointer;
+        border: 1px solid #a9b4d6;
+        background: transparent;
+        color: #e6eaf7;
+      }
+      .ats-slow button:focus-visible {
+        outline: 2px solid #27c2ff;
+        outline-offset: 2px;
+      }
+      @keyframes ats-fade-in {
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes ats-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes ats-pulse {
+        0%,
+        100% {
+          transform: scale(0.97);
+          opacity: 0.35;
+        }
+        50% {
+          transform: scale(1.03);
+          opacity: 0.9;
+        }
+      }
+      @keyframes ats-float {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+        50% {
+          transform: translateY(-7px);
+        }
+      }
+      @keyframes ats-scan {
+        0% {
+          top: -14%;
+        }
+        100% {
+          top: 100%;
+        }
+      }
+      @keyframes ats-slide {
+        0% {
+          transform: translateX(-110%);
+        }
+        100% {
+          transform: translateX(260%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #ats-preloader {
+          animation: ats-fade-in 0.01s linear 0.25s forwards;
+        }
+        .ats-ring,
+        .ats-core,
+        .ats-scan,
+        .ats-track span {
+          animation: none;
+        }
+        .ats-scan {
+          display: none;
+        }
+        .ats-track span {
+          width: 100%;
+          opacity: 0.7;
+        }
+      }
+    </style>
   </head>
   <body>
+    <div
+      id="ats-preloader"
+      role="status"
+      aria-live="polite"
+      aria-label="Loading Smart Recruitment ATS"
+    >
+      <div class="ats-portal" aria-hidden="true">
+        <span class="ats-ring ats-ring-c"></span>
+        <span class="ats-ring ats-ring-b"></span>
+        <span class="ats-ring ats-ring-a"></span>
+        <div class="ats-core">
+          <img src="/brand/logo-v2.png" alt="" />
+          <span class="ats-scan"></span>
+        </div>
+      </div>
+      <p class="ats-name">Smart Recruitment ATS</p>
+      <div class="ats-track" aria-hidden="true"><span></span></div>
+      <p class="ats-hint">Loading</p>
+      <p class="ats-slow" hidden>
+        This is taking longer than usual.<button type="button" id="ats-reload-btn">
+          Reload page
+        </button>
+      </p>
+    </div>
+
     <div id="root"></div>
+
+    <script>
+      (function () {
+        var el = document.getElementById('ats-preloader');
+        if (!el) return;
+        var reloadBtn = document.getElementById('ats-reload-btn');
+        if (reloadBtn) {
+          reloadBtn.addEventListener('click', function () {
+            window.location.reload();
+          });
+        }
+        var slowTimer = window.setTimeout(function () {
+          var slow = el.querySelector('.ats-slow');
+          if (slow) slow.hidden = false;
+        }, 12000);
+        window.atsHidePreloader = function () {
+          if (el.classList.contains('is-done')) return;
+          window.clearTimeout(slowTimer);
+          el.classList.add('is-done');
+          window.setTimeout(function () {
+            if (el.parentNode) el.parentNode.removeChild(el);
+          }, 450);
+        };
+        window.addEventListener('load', function () {
+          window.setTimeout(window.atsHidePreloader, 8000);
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
