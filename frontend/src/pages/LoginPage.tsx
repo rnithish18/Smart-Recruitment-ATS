@@ -5,7 +5,7 @@ import { BarChart3, CheckCircle2, Lock, MousePointerClick } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loginSchema, type LoginInput } from '@ats/shared';
 import { PublicHeader } from '../components/layout/PublicHeader';
-import { Button, ErrorState, Input } from '../components/ui';
+import { BrandLogo, Button, ErrorState, Input } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../lib/api';
 
@@ -57,13 +57,7 @@ export function LoginPage() {
       <section className="text-white" style={{ background: 'var(--gradient-brand)' }}>
         <div className="mx-auto flex max-w-[1000px] flex-col gap-3 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center gap-3.5 py-1">
-            <img
-              src="/brand/logo-mark.png"
-              alt="Smart Recruitment ATS"
-              width={36}
-              height={36}
-              className="h-9 w-9 shrink-0 rounded-[9px]"
-            />
+            <BrandLogo alt="Smart Recruitment ATS" />
             <div>
               <p className="text-[12px] font-semibold uppercase tracking-wide text-white/95">
                 Hire smarter. Grow faster.

@@ -4,7 +4,12 @@ theme: default
 paginate: true
 ---
 
-![width:48px](../frontend/public/brand/logo-mark.png)
+<div style="display:inline-flex;align-items:center;gap:12px;">
+  <div style="position:relative;width:40px;height:40px;border-radius:10px;overflow:hidden;background:linear-gradient(145deg,#0B1442 0%,#1B2A63 100%);flex-shrink:0;">
+    <img src="../frontend/public/brand/logo-v2.png" alt="" style="position:absolute;left:50%;top:50%;width:132%;height:auto;max-width:none;object-fit:contain;transform:translate(-50%,-46.5%);" />
+  </div>
+  <span style="font-weight:600;font-size:20px;">Smart Recruitment ATS</span>
+</div>
 
 # Smart Recruitment and Applicant Tracking System
 Multi-Company Hiring Lifecycle Platform

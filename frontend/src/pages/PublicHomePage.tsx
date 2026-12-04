@@ -6,6 +6,7 @@ import type { PaginatedResponse } from '@ats/shared';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import {
   Badge,
+  BrandLogo,
   Button,
   CompanyTile,
   EmptyState,
@@ -106,13 +107,7 @@ export function PublicHomePage() {
             <div className="flex-1 space-y-4">
               <div className="max-w-[620px] space-y-2.5">
                 <div className="flex items-center gap-3 py-1">
-                  <img
-                    src="/brand/logo-mark.png"
-                    alt="Smart Recruitment ATS"
-                    width={36}
-                    height={36}
-                    className="h-9 w-9 shrink-0 rounded-[9px]"
-                  />
+                  <BrandLogo alt="Smart Recruitment ATS" />
                   <p className="text-[12px] font-semibold uppercase tracking-wide text-white/95">
                     Hire smarter. Grow faster.
                   </p>

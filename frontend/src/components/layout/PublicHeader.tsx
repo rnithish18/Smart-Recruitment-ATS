@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { BrandLogo } from '../ui';
 
 export function PublicHeader() {
   const { user } = useAuth();
@@ -20,13 +21,7 @@ export function PublicHeader() {
             to="/"
             className="flex shrink-0 items-center gap-3 whitespace-nowrap py-1 pr-1 text-[15px] font-semibold text-[var(--color-text)]"
           >
-            <img
-              src="/brand/logo-mark.png"
-              alt=""
-              width={32}
-              height={32}
-              className="h-8 w-8 shrink-0 rounded-[8px]"
-            />
+            <BrandLogo alt="" />
             <span>Smart Recruitment ATS</span>
           </Link>
           <Link

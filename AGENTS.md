@@ -97,18 +97,18 @@ Target WCAG 2.2 AA: everything works by keyboard, 2px focus ring, labelled contr
 
 ## Brand
 
-- **Source banner:** Keep the original project banner unchanged at `docs/brand/logo-banner.png`. Do not use the full banner anywhere in the app, `README.md`, or other documentation.
-- **Logo mark & favicons:**
-  - `frontend/public/brand/logo-mark.png` (`512x512` master of the cropped `R` emblem with swirl on a rounded-square dark navy gradient tile `#0F1B3D` to `#1B2A63`, without text, ID cards, or glowing platform).
-  - Browser & manifest icons in `frontend/public/`: `favicon-32x32.png` (`32x32`), `favicon.ico` (`32x32`), `apple-touch-icon.png` (`180x180`), `icon-192.png` (`192x192`), `icon-512.png` (`512x512`), linked in `frontend/index.html` with `frontend/public/manifest.webmanifest`.
+- **Supplied sources:** Keep `docs/brand/logo-banner.png` and `docs/brand/logo-v2.png` unchanged in `docs/brand/`. Never use the full banner anywhere in the app, `README.md`, or other documentation.
+- **Logo v2 & favicons:**
+  - `frontend/public/brand/logo-v2.png` is an exact, unedited copy of `docs/brand/logo-v2.png` (never redrawn or recoloured). In app surfaces, render it via CSS (`object-fit` and position) inside a `40px` rounded dark tile (`#0B1442` to `#1B2A63`) beside real IBM Plex Sans `"Smart Recruitment ATS"` text.
+  - Browser & manifest icons in `frontend/public/`: `favicon-32x32.png` (`32x32`), `favicon.ico` (`32x32`), `apple-touch-icon.png` (`180x180`), `icon-192.png` (`192x192`), `icon-512.png` (`512x512`), generated strictly by cropping and scaling `docs/brand/logo-v2.png` and linked in `frontend/index.html` with `frontend/public/manifest.webmanifest`. Note that fine interior detail (person/tie inside `A`) is too small to read clearly at `32x32`.
 - **Where used:**
-  - Sidebar logo block across Admin, HR, and Candidate (`32px` next to real IBM Plex Sans text `Smart Recruitment ATS`).
-  - Public header (`32px` next to `Smart Recruitment ATS`).
-  - Slim intro band on public home (`/`) and sign-in (`/login`) (`36px` next to `Hire smarter. Grow faster.`).
-  - Browser tab icon (`frontend/index.html`), top of `README.md` (`36px`), and Slide 1 of `docs/presentation.md` (`48px`).
+  - Sidebar logo block across Admin, HR, and Candidate (`40px` dark tile next to real `Smart Recruitment ATS` text).
+  - Public header (`40px` dark tile next to `Smart Recruitment ATS`).
+  - Slim intro band on public home (`/`) and sign-in (`/login`) (`40px` dark tile next to `Hire smarter. Grow faster.`).
+  - Browser tab icon (`frontend/index.html`), top of `README.md`, and Slide 1 of `docs/presentation.md` (`40px` dark tile next to `Smart Recruitment ATS`).
 - **Accessibility & spacing:**
   - Empty `alt=""` when displayed right beside the `Smart Recruitment ATS` product name; `alt="Smart Recruitment ATS"` when standing without the product name next to it.
-  - Keep clear space of at least one-quarter of the mark's width around it (`>= 8px` for `32px`), and never render below `24px`.
+  - Keep clear space of at least one-quarter of the mark's width around it (`>= 10px` for `40px`), and never render below `24px`.
 - **Not allowed:**
   - Never place the product logo on candidate emails or offer letter PDFs (those use the hiring company's name).
   - Never copy glow or neon effects from the artwork into interface surfaces or controls.

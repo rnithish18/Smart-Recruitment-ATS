@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../lib/api';
-import { PersonAvatar } from '../ui';
+import { BrandLogo, PersonAvatar } from '../ui';
 import { QuickSearchDialog, type QuickNavEntry } from './QuickSearchDialog';
 
 interface NavItem {
@@ -221,13 +221,7 @@ function UnifiedShell({
           onClick={() => setDrawerOpen(false)}
           className="flex items-center gap-3 p-2"
         >
-          <img
-            src="/brand/logo-mark.png"
-            alt=""
-            width={32}
-            height={32}
-            className="h-8 w-8 shrink-0 rounded-[8px]"
-          />
+          <BrandLogo alt="" />
           <div className="min-w-0">
             <p className="truncate text-[14px] font-semibold text-white">
               Smart Recruitment ATS

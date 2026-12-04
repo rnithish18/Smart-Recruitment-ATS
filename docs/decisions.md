@@ -68,3 +68,9 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Decision:** Implement candidate Next Best Step prioritization, bookmarked `saved_jobs`, upcoming-interview `"Prepare"` links, and the `Ctrl+K` quick-search dialog using deterministic local queries and static client/server logic.
 - **Why:** Keeps every recommendation predictable, instant, explainable in one line, and free of external data sharing.
 - **Trade-off:** Job "closing soon" detection relies on an optional `closingAt` job date when set on a posting (with clear fallback when no closing date is specified).
+
+## 12. Supplied Logo v2 (`docs/brand/logo-v2.png`) Without Redraw or Recolour
+
+- **Decision:** Replace `logo-mark.png` across the sidebar, public header, intro bands, `README.md`, and `docs/presentation.md` Slide 1 with an exact, unmodified copy of `docs/brand/logo-v2.png` (`frontend/public/brand/logo-v2.png`), framed inside a `40px` `#0B1442`–`#1B2A63` rounded dark tile using CSS `object-fit` and positioning only beside real `"Smart Recruitment ATS"` text. Crop and scale `docs/brand/logo-v2.png` (without redrawing or recolouring) to produce `icon-512.png`, `icon-192.png`, `apple-touch-icon.png`, `favicon-32x32.png`, and `favicon.ico`.
+- **Why:** Preserves the exact supplied artwork integrity while keeping the header/sidebar mark crisp on dark tiles and keeping accessible product text real in the DOM.
+- **Trade-off:** Because `logo-v2.png` has wide `~2:1` artwork bounds with fine detail inside the `"A"`, cropping and scaling without redrawing produces sharp `512px`/`192px`/`180px` icons but leaves `32x32` (`favicon-32x32.png` / `favicon.ico`) blurry on the tiny interior silhouette.
