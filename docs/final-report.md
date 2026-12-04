@@ -1,37 +1,45 @@
 # Final Technical Report: Smart Recruitment and ATS
 
 ## Overview
-This project delivers an end-to-end multi-company recruitment and applicant tracking system across four vertical-slice iterations:
-1. **Week 1:** PostgreSQL schema and migrations, seed data, authentication (`argon2id`, PostgreSQL session store, CSRF synchronizer tokens), design tokens, reusable UI library (`/styleguide`), and role-specific dashboards.
-2. **Week 2:** Job lifecycle management, public job search, candidate profiles, signature-verified resume uploads, application submission, candidate search, and Kanban/table pipeline with optimistic locking.
-3. **Week 3:** Conflict-checked interview scheduling (`date-fns` week/month/list views), participant feedback, transactional email outbox worker (`FOR UPDATE SKIP LOCKED`, 1m/5m/15m backoff), offer templates with strict placeholder allowlist, embedded IBM Plex Sans PDF generation (`₹` verified), onboarding checklists, and Admin governance.
-4. **Week 4:** Time-zone-aware hiring analytics with explicit numerators/denominators and impossible-date exclusion, table-driven permission matrix tests across 7 actors, accessibility checks (`axe-core`), and documentation.
-5. **Redesign & Part 4 Candidate Assistance:** Unified 248px dark navy sidebar + top bar across Admin, HR, and Candidate, WCAG AA contrast verification suite (`contrast.test.ts`), Stage Donut / Top Skills / Line Chart analytics, and purely rule-based candidate features (Smart match 80/20 formula, Skill gap suggestions, in-memory PDF/DOCX Resume check, Interview practice bank, and One-click apply) running locally without external services.
-6. **Profile Privacy, Visual Polish & Extended Candidate Tools:** Fixed viewport sidebar, optional EXIF-stripped `256px` WebP profile photos (`showPhotoToRecruiters` default `false` to prevent screening bias, `"Preview as recruiter"` dialog), strictly validated HTTPS profile links (never server-fetched), 8-item profile strength ring with clickable tips (keeping photo & links optional for job applications), saved jobs (`/candidate/saved-jobs`), deterministic `"Next best step"` card, `"Prepare"` interview prep links, original inline SVG illustrations, reduced-motion-safe entrances/count-ups, and keyboard `Ctrl+K` quick search. All extra candidate features are rule-based and not AI, and candidate photos and links remain optional and private by default.
+This project delivers an end-to-end multi-company recruitment and applicant tracking system built iteratively from Week 1 through Week 4, UI redesign & Part 4 candidate assistance, Logo v2 & Startup Energy Portal Preloader integration, and **Levels 1, 2, and 3** feature milestones (all 24 audited enhancements completed).
 
-## Key Design Decisions
-- **Purely rule-based candidate assistance (not AI):** Smart match scores (`80%` skills + `20%` experience), skill gap tips, Resume check, Next best step, and Quick search run deterministically inside our own server and database without external AI models, external API calls, or storing/logging extracted resume text. Match scores are never exposed to HR or Admin, and candidates without listed skills see `"Add your skills to see matches"` instead of a zero percentage.
-- **Optional and private-by-default photos & links:** Candidate profile photos and links are optional (never blocking job applications). Uploaded photos are signature-checked, re-encoded to square `256px` WebP via `sharp` (stripping EXIF and GPS metadata), stored outside the web root, served through authorized private endpoints with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`, and hidden from recruiters by default (`showPhotoToRecruiters = false`) until explicitly enabled. Profile links require `https://`, reject embedded credentials and mismatched domains, and are never fetched or scraped by the server.
-- **E2E isolation (`ats_test`):** Playwright runs against dedicated servers (`NODE_ENV=test` on port `3002`, Vite on `5174`) backed by `ats_test`, leaving `ats_dev` cleanly seeded for demos.
-- **Server-side authorization and 404 scoping:** Every service query scopes by `companyId` or `candidateId` and returns `404` on cross-tenant or cross-candidate IDs so record existence is never leaked.
-- **Single transition service with optimistic locking:** All stage changes flow through `transitionApplicationStatus`, enforcing the state machine, history append, interview/draft-offer cleanup, and version-conflict detection (`409`).
-- **Transactional outbox pattern:** Notifications are queued in the same database transaction as business mutations, preventing lost emails when SMTP is slow or unavailable, and supporting `simulated` mode locally.
-- **Embedded IBM Plex Sans `.woff` fonts for PDFs:** Ensures `₹` renders reliably in offer letter PDFs without relying on PDFKit's built-in Latin-only fonts.
+## Completed Deliverables (Done)
 
-## Security Controls
-- `argon2id` password hashing (min 10 chars), generic sign-in errors, rate limiting on login/registration/uploads.
-- PostgreSQL `connect-pg-simple` sessions with 8h idle / 24h absolute limits, rotated on sign-in, and revoked on user deactivation or role change.
-- `csrf-sync` synchronizer tokens on all mutating `/api` requests and `helmet` CSP headers.
-- Private file storage outside web root (`UPLOAD_DIR`) with extension, MIME, size, and magic-byte/DOCX structure checks, served only with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
+### Core Platform (Weeks 1–4, Redesign, Logo v2 & Preloader)
+- **Authentication, Security & Schema:** 25 PostgreSQL tables with Prisma migrations, `argon2id` passwords, `connect-pg-simple` sessions (8h idle / 24h absolute, sign-in rotation), `csrf-sync` synchronizer tokens, `helmet` security headers, private `UPLOAD_DIR` resume/photo storage (`<= 5 MB` PDF/DOCX signature checks; `<= 2 MB` `256px` EXIF-stripped WebP photos), and `npm run check:integrity` verifier.
+- **Recruitment Lifecycle:** Company-scoped jobs, public job board, Kanban (`dnd-kit`) and table pipeline with optimistic locking (`409` conflict handling), overlap-checked interview scheduling, participant feedback, Admin-approved offer templates (`7`-placeholder allowlist), IBM Plex Sans offer PDFs (`₹` supported), transactional notification outbox (`FOR UPDATE SKIP LOCKED` with `1m/5m/15m` backoff), onboarding tasks, and timezone-aware hiring analytics.
+- **Brand & Portal Preloader:** Unmodified supplied `logo-v2.png` inside a `40px` dark tile beside real IBM Plex Sans `"Smart Recruitment ATS"` text (`BrandLogo`), cropped/scaled browser/manifest icons, and external `#ats-preloader` energy portal in `frontend/index.html` (`0.25s` delayed fade-in, `prefers-reduced-motion`, `8s` safety timeout, keyboard-safe).
 
-## Known Gaps & Limitations
-- No virus/malware scanning on uploaded resumes (mitigated by size limits, magic-byte/DOCX verification, and attachment-only download headers).
-- No multi-factor authentication or email-based password reset (staff password resets are managed via Admin user creation + forced password change).
-- Issued offer letters do not expire automatically and cannot be withdrawn once issued.
-- Local development uses PostgreSQL 17 with `MAIL_MODE=simulated` rather than Docker Mailpit; switching to SMTP requires environment variable configuration only.
+### Feature Expansion — Levels 1, 2 & 3 (24 / 24 Done)
+- **Level 1 (Easy #1–#7):** Confirmed application withdrawal (`withdrawApplicationSchema` + job-named confirmation), optional `closingAt` job deadlines (`"Closes in N days"`, expired `409` guard, `"Closing soon"` bell items), `.ics` interview calendar downloads, `?` Keyboard Shortcuts modal, company-scoped CSV exports (formula-escaped, zero scores), non-blocking SHA-256 duplicate resume warnings, and Copy-link buttons.
+- **Level 2 (Medium #8–#17):** Per-user email notification preferences respected by outbox (`suppressed-by-user-pref`), persistent in-app Notification Centre (`/notifications`) with unread badges & mark-read actions, self-service JSON data export & confirmation-gated account deletion, labeled multi-version resumes with single default priority used by One-click apply, SHA-256 hashed single-use simulated forgot/reset password & email verification flows (`"Simulated, not sent"`), per-user persisted light/dark theme toggle (passing 47 WCAG AA contrast pairs while keeping `#ats-preloader` dark), Job Alerts triggering notifications on matching publish, score-free factual 2–3 applicant comparison, fixed internal rejection reason categories (`rejectionBreakdown` on HR analytics, neutral outcome shown to candidates), and filtered Admin audit logs (`actorId`, `action`, `entityType`, `dateFrom`, `dateTo`).
+- **Level 3 (Harder #18–#24):** Candidate Cover Letter Builder with deterministic templates integrated into apply flow, Candidate-only Career DNA skill radar & benchmark roles (`shared/src/careerDna.ts`), Candidate-only Smart Career Path progression ladders (`shared/src/careerPath.ts`), two plain embedded-font Resume Builder PDF templates (`Classic` & `Compact`), HR Analytics PDF and OpenXML `.xlsx` exports showing exact company-timezone reporting windows, Admin Company Verification & Job Approval workflows with `409` publish enforcement and audit entries, and `10s`-polling text-only per-application messaging (`<= 2000` chars, `15/min` rate limit, report dialog logging audit entries).
 
-## Future Improvements
-- Integrate ClamAV or cloud object storage scanning on uploaded resumes.
-- Add S3/R2 storage adapter behind the existing file storage abstraction for multi-instance horizontal scaling.
-- Add full-text indexing (PostgreSQL `tsvector` or external parser) for searching inside PDF/DOCX resume text.
-- Add automated offer expiry dates and email-based self-service password reset tokens.
+## Rule-Based Architecture & Safety Guarantees
+- **Purely rule-based candidate assistance (no AI):** Smart Match (`80%` skills + `20%` experience), Skill Gap tips, in-memory Resume Check (`"Automated checklist, not a hiring decision"`), Interview Practice prompts, Career DNA grouping, Career Path ladders, and Cover Letter templates use deterministic local rules in `shared/` and `backend/`. The word `"AI"` never appears in product copy, and hiring teams never see candidate match scores or rankings.
+- **Optional, private-by-default photos & un-fetched links:** Profile photos default to `showPhotoToRecruiters = false` and are never attached to applications unless a candidate explicitly consents; HTTPS links are validated without server fetching or scraping.
+- **Honest simulated email mode:** Under `MAIL_MODE=simulated`, reset password, email verification, and outbox notifications record entries in PostgreSQL with `"Simulated, not sent"` notices rather than sending external emails.
+
+## Skipped Items (Levels 1–3)
+- None — all 24 features across Levels 1, 2, and 3 were implemented, unit/integration tested, E2E browser verified, and merged to `main`.
+
+## Level 4 Excluded Items (Do Not Build — Scope & Constraints)
+1. **Google / OAuth social sign-in:** Excluded because external OAuth client secrets, domains, and redirect apps sit outside local single-host setup.
+2. **Real-time WebSocket chat:** Excluded so application messages stay auditable, `httpOnly` cookie session-scoped, and reliable via `10s` polling without socket state infrastructure.
+3. **External AI / LLM text generation APIs:** Excluded by project rules (`never write "AI"` or call external paid AI services) and to preserve deterministic privacy.
+4. **Vector embeddings / semantic job search:** Excluded because structured PostgreSQL queries and deterministic keyword matching serve company hiring volumes without external vector stores.
+5. **Built-in WebRTC video / voice interview rooms:** Excluded because media relay servers (TURN/SFU) exceed local ATS scope; interviews record scheduled external links cleanly.
+6. **Automated browser/server coding assessment sandboxes:** Excluded because untrusted user code execution requires isolated container runners outside the ATS application boundary.
+7. **Legally binding third-party digital signatures:** Excluded because PKI/e-signature providers require paid SaaS contracts; offers track authenticated accept/decline transitions with snapshot PDFs.
+8. **External job board syndication integrations:** Excluded because external board APIs require paid partner credentials and webhook endpoints.
+9. **Multi-language UI translation (i18n):** Excluded because consistent single-locale English (`IBM Plex Sans` + company `timeZone` formatting) meets project requirements.
+10. **Cloud/SaaS production deployment:** Excluded by strict project rules against cloud deployment or paid third-party hosting.
+
+## Blocked Items
+- None during implementation, verification, or GitHub pushes to `origin`.
+
+## User Checklist
+- [ ] **Local run check:** Pull `main`, copy `.env.example` to `.env` if needed, run `npm run db:migrate && npm run db:seed && npm run dev`, and browse `http://localhost:5173` (test `Career tools`, light/dark theme toggle, `/notifications`, `/admin/company` approvals).
+- [ ] **Optional real email (Mailpit / SMTP):** Set `MAIL_MODE="smtp"` (with Docker Mailpit or SMTP credentials) in `.env` if you want real inbox delivery instead of `MAIL_MODE=simulated`.
+- [ ] **Favicon small-size note:** Verify `favicon-32x32.png` / `favicon.ico` looks acceptable in browser tabs — fine interior `"A"` tie/person detail softens at `32x32` due to strict crop-and-scale fidelity to `docs/brand/logo-v2.png`.
+- [ ] **Security before any future deployment:** Generate a fresh strong `SESSION_SECRET`, set secure production cookies behind HTTPS, and keep `backend/.env`, `uploads/`, and PostgreSQL credentials out of version control.

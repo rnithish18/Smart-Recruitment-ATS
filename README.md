@@ -81,17 +81,23 @@ All seeded accounts share the password configured in `SEED_PASSWORD` in `.env` (
 
 ## Candidate Features (Rule-Based)
 
-All candidate assistance tools run deterministically on our server without external services or stored text:
+All candidate assistance tools run deterministically on our server without AI or external paid APIs:
 - **Smart match & skill gap:** Compares candidate profile skills (`80%`) and years of experience (`20%`) against published job requirements (`GET /api/me/recommended-jobs`, `GET /api/me/jobs/:jobId/match`). Candidates without saved skills see `"Add your skills to see matches"`. Visible only to candidates.
-- **Resume check:** Extracts text purely in memory from PDF (`unpdf`) or DOCX (`adm-zip`) and returns an `"Automated checklist, not a hiring decision"` (`POST /api/me/resumes/:id/analysis`).
-- **Interview practice (`/candidate/practice`):** Built-in behavioural, role-based, and skill-based questions with STAR tips (also linked from `"Prepare"` on upcoming interviews); practice notes stay in browser state only.
-- **Profile photo, links & 8-item strength:** Optional photo uploads (`<= 2 MB`, JPG/PNG/WebP -> `256px` square WebP with EXIF stripped via `sharp`, hidden from recruiters by default until consented), validated HTTPS links (never server-fetched), `"Preview as recruiter"`, and an 8-item profile strength ring (`photo` and `links` remain optional for applying).
-- **Saved jobs, Next best step & Quick search (`Ctrl+K`):** Candidate bookmark list (`/candidate/saved-jobs`), rule-based priority action card, and keyboard command palette.
-- **One-click apply:** Confirmation dialog using saved profile details and latest uploaded resume.
+- **Resume check:** Extracts text purely in memory from PDF (`unpdf`) or DOCX (`adm-zip`) and returns an `"Automated checklist, not a hiring decision"` (`POST /api/me/resumes/:id/analysis`), alongside non-blocking SHA-256 duplicate file warnings.
+- **Career tools (`/candidate/career`, rule-based & private):** Includes **Career DNA** skill-group balance radar vs static benchmark roles, **Smart Career Path** progression ladders showing covered vs missing skills, editable **Cover Letter Builder** prefilled from profile/job templates (`cover_letters`), and a two-template **Resume Builder** (`classic` / `compact`) outputting embedded IBM Plex Sans PDFs.
+- **Interview practice (`/candidate/practice`) & calendar export:** Built-in behavioural, role-based, and skill-based questions with STAR tips plus RFC 5545 `.ics` interview calendar downloads.
+- **Profile photo, links, resume versions & 8-item strength:** Optional photo uploads (`<= 2 MB`, JPG/PNG/WebP -> `256px` square WebP with EXIF stripped via `sharp`, hidden from recruiters by default until consented), validated HTTPS links (never server-fetched), multiple labeled resumes with single default priority used by One-click apply, `"Preview as recruiter"`, and an 8-item profile strength ring (`photo` and `links` remain optional for applying).
+- **Saved jobs, Job alerts, Notification centre & Messaging:** Bookmarked roles (`/candidate/saved-jobs`), keyword/filter job alerts (`job_alerts`), persistent unread inbox & per-event email preferences (`/notifications`), light/dark theme toggle, self-service JSON data export & confirmation-gated account deletion, application withdrawal with job-named confirmation, and rate-limited (`15/min`) text-only per-application messaging with a `"Report"` audit button.
+
+## Staff & Governance Features
+
+- **Pipeline, CSV exports & Applicant comparison:** Kanban & table pipeline, company-scoped CSV downloads with formula-injection neutralization, and side-by-side factual comparison of 2–3 applicants (`GET /api/applications/compare`, ordered by selection with zero scores/rankings).
+- **Rejection tracking & Analytics exports:** Fixed internal rejection reason categories (`rejectionReasonCode`, hidden from candidates who receive neutral updates only) surfaced in HR analytics, plus **PDF** (`/api/analytics/export.pdf`) and **Excel** (`/api/analytics/export.xlsx`) reports showing exact company-timezone reporting windows.
+- **Admin governance & Simulated auth:** Audit log viewer filtered by actor, action, entity type, and dates (`/admin/activity`), Admin **Company Verification** and **Job Approval Workflow** gating publication (`409` when unverified/pending/changes requested), and hashed single-use password reset & email verification tokens (`"Simulated, not sent"` under `MAIL_MODE=simulated`).
 
 ## Known Limitations
 
-- No malware scanning on uploaded resume files (file extension, MIME type, size, and magic-byte/DOCX structure are validated).
-- No multi-factor authentication or email-based password reset.
+- No malware scanning on uploaded resume files (file extension, MIME type, size, magic-byte/DOCX structure, and EXIF stripping on WebP photos are validated).
+- Multi-factor authentication (TOTP/WebAuthn) is not implemented.
 - Issued offer letters cannot be withdrawn and do not expire automatically.
-- In `MAIL_MODE=simulated`, emails are logged in the `notifications` table as `SIMULATED` and are not delivered to an external inbox.
+- In `MAIL_MODE=simulated`, verification, password reset, and ATS notifications are stored in the `notifications` table as `SIMULATED` and are not delivered to an external inbox; set `MAIL_MODE="smtp"` to send via SMTP/Mailpit.

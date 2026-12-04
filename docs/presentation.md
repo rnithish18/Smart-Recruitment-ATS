@@ -36,7 +36,7 @@ Multi-Company Hiring Lifecycle Platform
 
 # Data Model & Integrity
 
-- 19 PostgreSQL tables with UUID primary keys, foreign keys, and SQL check constraints (including `saved_jobs` and private photo/link columns).
+- 25 PostgreSQL tables with UUID primary keys, foreign keys, and SQL check constraints (including `job_alerts`, `cover_letters`, `application_messages`, `auth_tokens`, `in_app_notifications`, and company/job verification fields).
 - Append-only `application_status_history` synced with `applications.status` and optimistic locking (`version`).
 - `npm run check:integrity` verifies status-history sync, offer-status alignment, and timestamp order.
 
@@ -86,13 +86,21 @@ Multi-Company Hiring Lifecycle Platform
 
 - Filters: period (`this_month`, `last_30_days`, `last_90_days`), job, date range in `Asia/Kolkata`, and status.
 - Explicit numerators/denominators, `"Not enough data"` on zero denominator, and exclusion of inconsistent dates.
-- Recharts stage donut, top applicant skills, funnel cohort, and weekly trend line charts with table alternatives.
+- Recharts stage donut, top applicant skills, funnel cohort, internal rejection reason breakdown, and weekly trend line charts with table alternatives plus PDF and `.xlsx` exports showing active date ranges.
+
+---
+
+# Governance, Messaging & Account Security
+
+- **Admin Approval & Company Verification:** Company verification (`Verified` required to publish) and Job Approval review workflows with reason tracking and `ActivityLog` audit trails.
+- **Per-Application Messaging:** Text-only (`<= 2000` chars), `15/min` rate-limited candidate/recruiter messaging with `10s` polling and audit-logged report actions.
+- **Notifications, Theme & Lifecycle:** Preference-respecting outbox, persisted Notification Centre, light/dark themes (`47` WCAG AA contrast checks), simulated forgot/reset password & email verification (`"Simulated, not sent"`), and self-service JSON export / deletion.
 
 ---
 
 # Candidate Assistance & Privacy (Rule-Based)
 
-- **Smart match (80% skills + 20% experience)**, **Skill gap**, **Saved jobs**, **Next best step**, and **`Ctrl+K` quick search** run purely via deterministic local rules (not AI).
+- **Smart match (80% skills + 20% experience)**, **Skill gap**, **Career DNA radar**, **Smart career path ladders**, **Cover letter templates**, **2-template Resume PDF builder**, **Saved jobs**, **Job alerts**, **Next best step**, and **`Ctrl+K` quick search** run purely via deterministic local rules (not AI).
 - **Resume check** parses PDF (`unpdf`) / DOCX (`adm-zip`) in memory and outputs an `"Automated checklist, not a hiring decision"` without storing text.
 - **Profile photos & HTTPS links** are optional and private by default: photos are re-encoded via `sharp` to EXIF-stripped `256px` WebP (`showPhotoToRecruiters` defaults off); links are Zod-verified and never server-fetched.
 
@@ -100,5 +108,5 @@ Multi-Company Hiring Lifecycle Platform
 
 # Testing & Quality Verification
 
-- **Unit, API Integration & WCAG Contrast:** Automated test suites across `shared`, `backend`, and `frontend` (including 7-actor permission matrix, `sharp` WebP/EXIF photo security, HTTPS link Zod tests, Next best step & 8-item strength checks, PDF `₹` extraction, and 28 WCAG AA contrast checks).
-- **E2E & Accessibility:** 5 Playwright specs against isolated `ats_test` across 1440px and 390px viewports with `axe-core` WCAG 2.2 AA verification and 0 console errors.
+- **Unit, API Integration & WCAG Contrast:** 25 test files / 133 tests passing across `shared` (`34`), `backend` (`51`, including 7-actor permission matrix & Level 1–3 suites), and `frontend` (`48`, including 47 light/dark WCAG AA contrast checks).
+- **E2E, Accessibility & Data Integrity:** All 9 Playwright specs passing against isolated `ats_test` across `1440px` and `390px` viewports (including `#ats-preloader` and light/dark `axe-core` WCAG 2.2 AA scans with 0 console errors) plus 0 integrity issues (`npm run check:integrity`).
