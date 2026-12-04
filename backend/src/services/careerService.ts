@@ -1,12 +1,19 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {
+  analyzeResumeText,
   buildCareerDnaAnalysis,
   buildCareerPathRecommendation,
   buildCoverLetterDraft,
+  getSkillSearchPhrase,
+  getSkillSuggestion,
   type CoverLetterInput,
   type ResumeBuilderInput,
 } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
 import { notFound } from '../utils/errors.js';
+import { extractResumeTextInMemory } from '../utils/resumeParser.js';
+import { getUploadsRoot } from './candidateService.js';
 import { generateResumeBuilderPdfBuffer } from './pdfService.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -173,4 +180,161 @@ export async function deleteCandidateCoverLetter(userId: string, coverLetterId: 
 
 export async function generateCandidateBuiltResumePdf(input: ResumeBuilderInput) {
   return generateResumeBuilderPdfBuffer(input);
+}
+
+export async function getCandidateJobMarketInsights() {
+  const now = new Date();
+  const openJobs = await prisma.job.findMany({
+    where: {
+      status: 'PUBLISHED',
+      OR: [{ closingAt: null }, { closingAt: { gte: now } }],
+    },
+    select: {
+      department: true,
+      workMode: true,
+      openingsCount: true,
+      skills: true,
+    },
+  });
+
+  const totalOpenJobs = openJobs.length;
+  const workModeCounts = { REMOTE: 0, HYBRID: 0, ONSITE: 0 };
+  const deptMap = new Map<string, { department: string; jobsCount: number; openingsCount: number }>();
+  const skillMap = new Map<string, { skill: string; count: number }>();
+
+  for (const job of openJobs) {
+    if (job.workMode in workModeCounts) {
+      workModeCounts[job.workMode] += 1;
+    }
+
+    const deptKey = job.department.trim().toLowerCase();
+    const deptEntry = deptMap.get(deptKey);
+    if (deptEntry) {
+      deptEntry.jobsCount += 1;
+      deptEntry.openingsCount += job.openingsCount;
+    } else {
+      deptMap.set(deptKey, {
+        department: job.department.trim(),
+        jobsCount: 1,
+        openingsCount: job.openingsCount,
+      });
+    }
+
+    const seenInJob = new Set<string>();
+    for (const rawSkill of job.skills) {
+      const clean = rawSkill.trim();
+      const key = clean.toLowerCase();
+      if (!key || seenInJob.has(key)) continue;
+      seenInJob.add(key);
+      const existing = skillMap.get(key);
+      if (existing) existing.count += 1;
+      else skillMap.set(key, { skill: clean, count: 1 });
+    }
+  }
+
+  return {
+    totalOpenJobs,
+    remoteSharePercent:
+      totalOpenJobs > 0 ? Math.round((workModeCounts.REMOTE / totalOpenJobs) * 100) : null,
+    workModes: workModeCounts,
+    departments: Array.from(deptMap.values()).sort(
+      (a, b) => b.jobsCount - a.jobsCount || a.department.localeCompare(b.department),
+    ),
+    topSkills: Array.from(skillMap.values())
+      .sort((a, b) => b.count - a.count || a.skill.localeCompare(b.skill))
+      .slice(0, 12)
+      .map((s) => ({
+        skill: s.skill,
+        jobsCount: s.count,
+        sharePercent: totalOpenJobs > 0 ? Math.round((s.count / totalOpenJobs) * 100) : 0,
+        searchPhrase: getSkillSearchPhrase(s.skill),
+      })),
+  };
+}
+
+export async function getCandidateSkillGapOverview(userId: string) {
+  const now = new Date();
+  const [profile, openJobs] = await Promise.all([
+    prisma.candidateProfile.findUnique({
+      where: { userId },
+      select: { skills: true },
+    }),
+    prisma.job.findMany({
+      where: {
+        status: 'PUBLISHED',
+        OR: [{ closingAt: null }, { closingAt: { gte: now } }],
+      },
+      select: { title: true, skills: true },
+    }),
+  ]);
+
+  const userSkills = new Set((profile?.skills ?? []).map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const missingMap = new Map<string, { skill: string; count: number; sampleRoles: string[] }>();
+
+  for (const job of openJobs) {
+    const seen = new Set<string>();
+    for (const raw of job.skills) {
+      const clean = raw.trim();
+      const key = clean.toLowerCase();
+      if (!key || userSkills.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      const existing = missingMap.get(key);
+      if (existing) {
+        existing.count += 1;
+        if (existing.sampleRoles.length < 3) existing.sampleRoles.push(job.title);
+      } else {
+        missingMap.set(key, { skill: clean, count: 1, sampleRoles: [job.title] });
+      }
+    }
+  }
+
+  return {
+    hasSkills: userSkills.size > 0,
+    evaluatedOpenJobs: openJobs.length,
+    gaps: Array.from(missingMap.values())
+      .sort((a, b) => b.count - a.count || a.skill.localeCompare(b.skill))
+      .slice(0, 10)
+      .map((g) => ({
+        skill: g.skill,
+        openJobsCount: g.count,
+        sampleRoles: g.sampleRoles,
+        suggestion: getSkillSuggestion(g.skill),
+        searchPhrase: getSkillSearchPhrase(g.skill),
+      })),
+  };
+}
+
+export async function getCandidatePracticeContext(userId: string) {
+  const [profile, primaryResume] = await Promise.all([
+    prisma.candidateProfile.findUnique({
+      where: { userId },
+      select: { headline: true, skills: true },
+    }),
+    prisma.resume.findFirst({
+      where: { candidateId: userId, deletedAt: null },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+    }),
+  ]);
+
+  let resumeGaps: string[] = [];
+  if (primaryResume) {
+    const uploadsRoot = path.resolve(getUploadsRoot());
+    const fullPath = path.resolve(uploadsRoot, primaryResume.storageKey);
+    if (fullPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(fullPath)) {
+      try {
+        const buf = await fs.promises.readFile(fullPath);
+        const text = await extractResumeTextInMemory(buf, primaryResume.mimeType);
+        const analysis = analyzeResumeText(text, { profileSkills: profile?.skills ?? [] });
+        resumeGaps = analysis.checks.filter((c) => !c.passed).map((c) => c.label);
+      } catch {
+        resumeGaps = [];
+      }
+    }
+  }
+
+  return {
+    headline: profile?.headline ?? null,
+    skills: profile?.skills ?? [],
+    resumeGaps,
+  };
 }

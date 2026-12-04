@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Compass, Download, FileText, GitBranch, Layers, Plus, Trash2 } from 'lucide-react';
+import { BarChart3, Compass, Download, FileText, GitBranch, Layers, Plus, Target, Trash2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   PolarAngleAxis,
@@ -57,7 +57,33 @@ interface ProfileSeed {
   portfolioUrl: string | null;
 }
 
-export type CareerTab = 'dna' | 'path' | 'cover-letters' | 'resume-builder';
+interface MarketInsightsResponse {
+  totalOpenJobs: number;
+  remoteSharePercent: number | null;
+  workModes: { REMOTE: number; HYBRID: number; ONSITE: number };
+  departments: Array<{ department: string; jobsCount: number; openingsCount: number }>;
+  topSkills: Array<{ skill: string; jobsCount: number; sharePercent: number; searchPhrase: string }>;
+}
+
+interface SkillGapsResponse {
+  hasSkills: boolean;
+  evaluatedOpenJobs: number;
+  gaps: Array<{
+    skill: string;
+    openJobsCount: number;
+    sampleRoles: string[];
+    suggestion: string;
+    searchPhrase: string;
+  }>;
+}
+
+export type CareerTab =
+  | 'dna'
+  | 'path'
+  | 'skill-gap'
+  | 'market-insights'
+  | 'cover-letters'
+  | 'resume-builder';
 
 export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -126,6 +152,16 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
   const profileQuery = useQuery({
     queryKey: ['candidate', 'profile'],
     queryFn: () => apiRequest<{ profile: ProfileSeed }>('/api/me/profile'),
+  });
+
+  const skillGapsQuery = useQuery({
+    queryKey: ['candidate', 'skill-gaps'],
+    queryFn: () => apiRequest<SkillGapsResponse>('/api/me/skill-gaps'),
+  });
+
+  const marketInsightsQuery = useQuery({
+    queryKey: ['candidate', 'market-insights'],
+    queryFn: () => apiRequest<MarketInsightsResponse>('/api/me/market-insights'),
   });
 
   useEffect(() => {
@@ -269,12 +305,101 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
     setSearchParams({ tab: nextTab });
   };
 
+  const hubTiles: Array<{
+    tab: CareerTab;
+    title: string;
+    description: string;
+    icon: typeof Compass;
+    tone: string;
+  }> = [
+    {
+      tab: 'dna',
+      title: 'Career DNA',
+      description: 'Compare your saved skills against role benchmarks.',
+      icon: Compass,
+      tone: 'bg-[var(--color-info-soft)] text-[var(--color-primary)]',
+    },
+    {
+      tab: 'path',
+      title: 'Career path',
+      description: 'Review rule-based next role steps from your track.',
+      icon: GitBranch,
+      tone: 'bg-[var(--color-violet-soft)] text-[var(--color-violet)]',
+    },
+    {
+      tab: 'skill-gap',
+      title: 'Skill gap',
+      description: 'See missing skills from open jobs and study phrases.',
+      icon: Target,
+      tone: 'bg-[var(--color-warning-soft)] text-[var(--color-warning)]',
+    },
+    {
+      tab: 'market-insights',
+      title: 'Job market insights',
+      description: 'Live counts and top skills from open published roles.',
+      icon: BarChart3,
+      tone: 'bg-[var(--color-success-soft)] text-[var(--color-success)]',
+    },
+    {
+      tab: 'cover-letters',
+      title: 'Cover letter builder',
+      description: 'Draft and save structured letters from templates.',
+      icon: FileText,
+      tone: 'bg-[var(--color-info-soft)] text-[var(--color-info)]',
+    },
+    {
+      tab: 'resume-builder',
+      title: 'Resume builder',
+      description: 'Generate a clean ATS-friendly PDF from your details.',
+      icon: Layers,
+      tone: 'bg-[var(--color-sunken)] text-[var(--color-text)]',
+    },
+  ];
+
   return (
     <CandidateShell title="Career tools" fullWidth>
       <div className="space-y-6">
-        <div className="saas-card p-4 text-[13px] text-[var(--color-text-muted)]">
-          Rule-based templates and skill-group visualizers built from your own saved profile data. Shown only to you — hiring teams never view Career DNA or Career Path outputs.
+        <div className="saas-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[13px] text-[var(--color-text-muted)]">
+            Rule-based tools built from your own saved profile data and live open jobs. Hiring teams never view your Career tools outputs.
+          </p>
+          <Link to="/candidate/practice" className="shrink-0">
+            <Button variant="secondary" size="sm">
+              Open interview practice
+            </Button>
+          </Link>
         </div>
+
+        <section aria-label="Career tools hub" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {hubTiles.map((tile) => {
+            const Icon = tile.icon;
+            const isSelected = activeTab === tile.tab;
+            return (
+              <button
+                key={tile.tab}
+                type="button"
+                onClick={() => handleTabChange(tile.tab)}
+                className={`saas-card flex min-h-[44px] items-start gap-3 p-4 text-left transition-all ${
+                  isSelected
+                    ? 'border-[var(--color-primary)] ring-2 ring-[var(--color-primary)]/20'
+                    : 'hover:border-[var(--color-primary)]/50'
+                }`}
+              >
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tile.tone}`}>
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-semibold text-[var(--color-text)]">
+                    {tile.title}
+                  </span>
+                  <span className="mt-0.5 block text-[12px] text-[var(--color-text-muted)]">
+                    {tile.description}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </section>
 
         <Tabs
           value={activeTab}
@@ -510,6 +635,205 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
                             </div>
                           </div>
                         ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ),
+            },
+            {
+              value: 'skill-gap',
+              label: 'Skill gap',
+              content: (
+                <div className="space-y-6">
+                  {skillGapsQuery.isLoading ? (
+                    <Skeleton className="h-56 w-full" />
+                  ) : skillGapsQuery.error || !skillGapsQuery.data ? (
+                    <ErrorState
+                      message="Could not calculate skill gaps right now."
+                      onRetry={() => void skillGapsQuery.refetch()}
+                    />
+                  ) : (
+                    <>
+                      <div className="saas-card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                            Open-role skill gap check
+                          </h2>
+                          <p className="mt-1 text-[13px] text-[var(--color-text-muted)]">
+                            {skillGapsQuery.data.evaluatedOpenJobs === 0
+                              ? 'Not enough data: no open published jobs are available right now.'
+                              : `Checked against ${skillGapsQuery.data.evaluatedOpenJobs} currently open published ${
+                                  skillGapsQuery.data.evaluatedOpenJobs === 1 ? 'job' : 'jobs'
+                                }.`}
+                          </p>
+                        </div>
+                        {!skillGapsQuery.data.hasSkills ? (
+                          <Link to="/candidate/profile">
+                            <Button variant="primary" size="sm">
+                              Add skills to profile
+                            </Button>
+                          </Link>
+                        ) : null}
+                      </div>
+
+                      {skillGapsQuery.data.evaluatedOpenJobs === 0 ? (
+                        <EmptyState
+                          illustration="search"
+                          message="Not enough data: open published roles are needed to compare required skills."
+                        />
+                      ) : skillGapsQuery.data.gaps.length === 0 ? (
+                        <EmptyState
+                          illustration="search"
+                          message="No common missing skills found. Your saved profile skills already cover the required skills across current open jobs."
+                        />
+                      ) : (
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                          {skillGapsQuery.data.gaps.map((gap) => (
+                            <div key={gap.skill} className="saas-card space-y-3 p-5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-[15px] font-semibold text-[var(--color-text)]">
+                                  {gap.skill}
+                                </h3>
+                                <Badge tone="info">
+                                  {gap.openJobsCount} open {gap.openJobsCount === 1 ? 'job' : 'jobs'}
+                                </Badge>
+                              </div>
+                              <p className="text-[13px] text-[var(--color-text-muted)]">
+                                {gap.suggestion}
+                              </p>
+                              {gap.sampleRoles.length > 0 ? (
+                                <p className="text-[12px] text-[var(--color-text-muted)]">
+                                  Seen in: {gap.sampleRoles.join(', ')}
+                                </p>
+                              ) : null}
+                              <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-sunken)] px-3 py-2 text-[12px] font-medium text-[var(--color-text)]">
+                                {gap.searchPhrase}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              ),
+            },
+            {
+              value: 'market-insights',
+              label: 'Job market insights',
+              content: (
+                <div className="space-y-6">
+                  {marketInsightsQuery.isLoading ? (
+                    <Skeleton className="h-56 w-full" />
+                  ) : marketInsightsQuery.error || !marketInsightsQuery.data ? (
+                    <ErrorState
+                      message="Could not load job market insights."
+                      onRetry={() => void marketInsightsQuery.refetch()}
+                    />
+                  ) : marketInsightsQuery.data.totalOpenJobs === 0 ? (
+                    <EmptyState
+                      illustration="search"
+                      message="Not enough data: published open roles are required to show real job market metrics."
+                    />
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <div className="saas-card p-5">
+                          <p className="text-[12px] font-medium text-[var(--color-text-muted)]">
+                            Open published jobs
+                          </p>
+                          <p className="mt-2 text-[28px] font-semibold tabular-nums text-[var(--color-text)]">
+                            {marketInsightsQuery.data.totalOpenJobs}
+                          </p>
+                        </div>
+                        <div className="saas-card p-5">
+                          <p className="text-[12px] font-medium text-[var(--color-text-muted)]">
+                            Remote role share
+                          </p>
+                          <p className="mt-2 text-[28px] font-semibold tabular-nums text-[var(--color-text)]">
+                            {marketInsightsQuery.data.remoteSharePercent !== null
+                              ? `${marketInsightsQuery.data.remoteSharePercent}%`
+                              : 'Not enough data'}
+                          </p>
+                        </div>
+                        <div className="saas-card p-5">
+                          <p className="text-[12px] font-medium text-[var(--color-text-muted)]">
+                            Work mode distribution
+                          </p>
+                          <p className="mt-2 text-[13px] font-medium tabular-nums text-[var(--color-text)]">
+                            Remote {marketInsightsQuery.data.workModes.REMOTE} / Hybrid{' '}
+                            {marketInsightsQuery.data.workModes.HYBRID} / On-site{' '}
+                            {marketInsightsQuery.data.workModes.ONSITE}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                        <div className="saas-card space-y-4 p-5">
+                          <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                            Hiring by department
+                          </h2>
+                          {marketInsightsQuery.data.departments.length === 0 ? (
+                            <p className="text-[13px] text-[var(--color-text-muted)]">Not enough data</p>
+                          ) : (
+                            <div className="space-y-3">
+                              {marketInsightsQuery.data.departments.map((dept) => {
+                                const sharePct = Math.round(
+                                  (dept.jobsCount / marketInsightsQuery.data.totalOpenJobs) * 100,
+                                );
+                                return (
+                                  <div key={dept.department} className="space-y-1.5">
+                                    <div className="flex items-center justify-between text-[13px]">
+                                      <span className="font-medium text-[var(--color-text)]">
+                                        {dept.department}
+                                      </span>
+                                      <span className="tabular-nums text-[var(--color-text-muted)]">
+                                        {dept.jobsCount} {dept.jobsCount === 1 ? 'job' : 'jobs'} ({dept.openingsCount} openings)
+                                      </span>
+                                    </div>
+                                    <div className="h-2 overflow-hidden rounded-full bg-[var(--color-sunken)]">
+                                      <div
+                                        className="h-full rounded-full bg-[var(--color-primary)]"
+                                        style={{ width: `${Math.max(4, sharePct)}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="saas-card space-y-4 p-5">
+                          <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                            Top requested skills in open roles
+                          </h2>
+                          {marketInsightsQuery.data.topSkills.length === 0 ? (
+                            <p className="text-[13px] text-[var(--color-text-muted)]">Not enough data</p>
+                          ) : (
+                            <div className="space-y-3">
+                              {marketInsightsQuery.data.topSkills.map((item) => (
+                                <div
+                                  key={item.skill}
+                                  className="rounded-[12px] border border-[var(--color-border)] p-3"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[14px] font-medium text-[var(--color-text)]">
+                                      {item.skill}
+                                    </span>
+                                    <span className="text-[12px] tabular-nums text-[var(--color-text-muted)]">
+                                      {item.jobsCount} {item.jobsCount === 1 ? 'job' : 'jobs'} ({item.sharePercent}%)
+                                    </span>
+                                  </div>
+                                  <p className="mt-1.5 text-[12px] text-[var(--color-text-muted)]">
+                                    {item.searchPhrase}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </>
                   )}

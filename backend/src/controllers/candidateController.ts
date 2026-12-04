@@ -397,6 +397,33 @@ export const getCareerDna: RequestHandler = async (req, res, next) => {
   }
 };
 
+export const getMarketInsights: RequestHandler = async (_req, res, next) => {
+  try {
+    const data = await careerService.getCandidateJobMarketInsights();
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getSkillGaps: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await careerService.getCandidateSkillGapOverview(req.currentUser!.id);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getPracticeContext: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await careerService.getCandidatePracticeContext(req.currentUser!.id);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const getCareerPath: RequestHandler = async (req, res, next) => {
   try {
     const data = await careerService.getCandidateCareerPath(req.currentUser!.id);

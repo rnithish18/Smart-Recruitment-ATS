@@ -196,6 +196,9 @@ candidateRouter.post(
 
 candidateRouter.get('/me/career-dna', requireRole('CANDIDATE'), candidateController.getCareerDna);
 candidateRouter.get('/me/career-path', requireRole('CANDIDATE'), candidateController.getCareerPath);
+candidateRouter.get('/me/market-insights', requireRole('CANDIDATE'), candidateController.getMarketInsights);
+candidateRouter.get('/me/skill-gaps', requireRole('CANDIDATE'), candidateController.getSkillGaps);
+candidateRouter.get('/me/practice-context', requireRole('CANDIDATE'), candidateController.getPracticeContext);
 candidateRouter.get(
   '/me/cover-letters/template',
   requireRole('CANDIDATE'),
