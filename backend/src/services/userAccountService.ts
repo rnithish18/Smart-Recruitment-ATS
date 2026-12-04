@@ -50,6 +50,17 @@ export async function updateUserThemePreference(userId: string, themePreference:
   return { themePreference: updated.themePreference as ThemePreference };
 }
 
+export async function updateUserSidebarPreference(userId: string, collapsed: boolean) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) throw unauthorized();
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { sidebarCollapsed: collapsed },
+    select: { sidebarCollapsed: true },
+  });
+  return { sidebarCollapsed: updated.sidebarCollapsed };
+}
+
 export async function listInAppNotifications(userId: string, page = 1, pageSize = 20) {
   const safePage = Math.max(1, page);
   const safePageSize = Math.min(100, Math.max(1, pageSize));

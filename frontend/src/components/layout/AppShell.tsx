@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -11,6 +11,7 @@ import {
   Calendar,
   CheckSquare,
   ChevronDown,
+  ChevronUp,
   ClipboardList,
   Compass,
   FileText,
@@ -22,6 +23,8 @@ import {
   Menu,
   MessageSquare,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Shield,
   Sun,
@@ -29,6 +32,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import type { AuthUser } from '@ats/shared';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { apiRequest } from '../../lib/api';
@@ -65,6 +69,27 @@ const ROLE_LABELS = {
   CANDIDATE: 'Candidate',
 } as const;
 
+function readCachedSidebarState(userId: string | undefined, fallback: boolean): boolean {
+  if (!userId) return fallback;
+  try {
+    const raw = window.localStorage.getItem(`ats:sidebar:${userId}`);
+    if (raw === '1') return true;
+    if (raw === '0') return false;
+  } catch {
+    // Storage unavailable in restricted browser context
+  }
+  return fallback;
+}
+
+function writeCachedSidebarState(userId: string | undefined, collapsed: boolean) {
+  if (!userId) return;
+  try {
+    window.localStorage.setItem(`ats:sidebar:${userId}`, collapsed ? '1' : '0');
+  } catch {
+    // Storage unavailable
+  }
+}
+
 function UnifiedShell({
   mode,
   title,
@@ -76,12 +101,48 @@ function UnifiedShell({
   const { theme, toggleTheme } = useTheme();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [sidebarMenuOpen, setSidebarMenuOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
+    readCachedSidebarState(user?.id, user?.sidebarCollapsed ?? false),
+  );
   const bellRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const sidebarMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSidebarCollapsed(readCachedSidebarState(user?.id, user?.sidebarCollapsed ?? false));
+  }, [user?.id, user?.sidebarCollapsed]);
+
+  const sidebarPrefMutation = useMutation({
+    mutationFn: (collapsed: boolean) =>
+      apiRequest<{ sidebarCollapsed: boolean }>('/api/me/sidebar', {
+        method: 'PATCH',
+        body: JSON.stringify({ collapsed }),
+      }),
+    onSuccess: (res) => {
+      queryClient.setQueryData<AuthUser | null>(['auth', 'me'], (prev) =>
+        prev ? { ...prev, sidebarCollapsed: res.sidebarCollapsed } : prev,
+      );
+    },
+  });
+
+  const toggleSidebarCollapse = () => {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    setSidebarMenuOpen(false);
+    writeCachedSidebarState(user?.id, next);
+    if (user) {
+      queryClient.setQueryData<AuthUser | null>(['auth', 'me'], (prev) =>
+        prev ? { ...prev, sidebarCollapsed: next } : prev,
+      );
+      sidebarPrefMutation.mutate(next);
+    }
+  };
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -92,13 +153,21 @@ function UnifiedShell({
       if (userMenuRef.current && !userMenuRef.current.contains(target)) {
         setUserMenuOpen(false);
       }
+      if (sidebarMenuRef.current && !sidebarMenuRef.current.contains(target)) {
+        setSidebarMenuOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setBellOpen(false);
         setUserMenuOpen(false);
+        setSidebarMenuOpen(false);
         setQuickSearchOpen(true);
+      } else if (e.key === 'Escape') {
+        setBellOpen(false);
+        setUserMenuOpen(false);
+        setSidebarMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', onPointerDown);
@@ -227,72 +296,110 @@ function UnifiedShell({
 
   const handleLogout = async () => {
     setUserMenuOpen(false);
+    setSidebarMenuOpen(false);
     await logout();
     navigate('/login');
   };
 
-  const renderNavLink = (item: NavItem) => (
-    <NavLink
-      key={item.to}
-      to={item.to}
-      end={item.end}
-      onClick={() => setDrawerOpen(false)}
-      className={({ isActive }) =>
-        `flex min-h-[40px] items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium transition-colors duration-150 ${
-          isActive
-            ? 'text-white'
-            : 'text-[var(--sidebar-text-muted)] hover:bg-white/10 hover:text-[var(--sidebar-text)]'
-        }`
-      }
-      style={({ isActive }) =>
-        isActive ? { background: 'var(--gradient-brand)' } : undefined
-      }
-    >
-      {item.icon}
-      <span>{item.label}</span>
-    </NavLink>
+  const renderNavLink = (item: NavItem, isCollapsed: boolean) => (
+    <div key={item.to} className="group/nav relative">
+      <NavLink
+        to={item.to}
+        end={item.end}
+        title={isCollapsed ? item.label : undefined}
+        aria-label={isCollapsed ? item.label : undefined}
+        onClick={() => setDrawerOpen(false)}
+        className={({ isActive }) =>
+          `flex min-h-[40px] items-center rounded-[10px] text-[13px] font-medium transition-colors duration-150 ${
+            isCollapsed ? 'justify-center px-2' : 'gap-3 px-3'
+          } ${
+            isActive
+              ? 'text-white'
+              : 'text-[var(--sidebar-text-muted)] hover:bg-white/10 hover:text-[var(--sidebar-text)]'
+          }`
+        }
+        style={({ isActive }) =>
+          isActive ? { background: 'var(--gradient-brand)' } : undefined
+        }
+      >
+        <span className="shrink-0" aria-hidden="true">
+          {item.icon}
+        </span>
+        {isCollapsed ? <span className="sr-only">{item.label}</span> : <span>{item.label}</span>}
+      </NavLink>
+      {isCollapsed && (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-[8px] border border-white/15 bg-[#0F1B3D] px-2.5 py-1 text-[12px] font-medium text-white shadow-md group-hover/nav:block group-focus-within/nav:block"
+        >
+          {item.label}
+        </span>
+      )}
+    </div>
   );
 
-  const sidebarContent = (
+  const renderSidebarContent = (isCollapsed: boolean) => (
     <div
       className="flex h-full flex-col justify-between text-[var(--sidebar-text)]"
       style={{ background: 'var(--gradient-sidebar)' }}
     >
-      <div className="flex-1 overflow-y-auto px-4 py-5 space-y-6">
-        <Link
-          to={mode === 'candidate' ? '/candidate' : user?.role === 'ADMIN' ? '/admin' : '/hr'}
-          onClick={() => setDrawerOpen(false)}
-          className="flex items-center gap-3 p-2"
-        >
-          <BrandLogo alt="" />
-          <div className="min-w-0">
-            <p className="truncate text-[14px] font-semibold text-white">
-              Smart Recruitment ATS
-            </p>
-            <p className="truncate text-[12px] text-[var(--sidebar-text-muted)]">
-              {mode === 'candidate'
-                ? 'Candidate Workspace'
-                : `${user?.companyName ?? 'Company'} · ${user?.role === 'ADMIN' ? 'Admin' : 'HR'}`}
-            </p>
-          </div>
-        </Link>
+      <div className={`flex-1 overflow-y-auto overflow-x-visible py-5 space-y-6 ${isCollapsed ? 'px-2.5' : 'px-4'}`}>
+        <div className={`flex items-start ${isCollapsed ? 'flex-col items-center gap-3' : 'justify-between gap-2'}`}>
+          <Link
+            to={mode === 'candidate' ? '/candidate' : user?.role === 'ADMIN' ? '/admin' : '/hr'}
+            onClick={() => setDrawerOpen(false)}
+            className={`flex items-center ${isCollapsed ? 'justify-center p-1' : 'gap-3 p-1 min-w-0'}`}
+          >
+            <BrandLogo
+              alt={isCollapsed ? 'Smart Recruitment ATS' : ''}
+              size={isCollapsed ? 'md' : 'lg'}
+            />
+            {!isCollapsed && (
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold leading-snug text-white">
+                  Smart Recruitment ATS
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-[var(--sidebar-text-muted)]">
+                  Hire Smarter. Grow Faster.
+                </p>
+              </div>
+            )}
+          </Link>
+
+          <button
+            type="button"
+            onClick={toggleSidebarCollapse}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!isCollapsed}
+            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden lg:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-white/15 text-[var(--sidebar-text-muted)] hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            {isCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        </div>
 
         {mode === 'candidate' ? (
           <nav aria-label="Candidate navigation" className="space-y-1">
-            {candidateNav.map(renderNavLink)}
+            {candidateNav.map((item) => renderNavLink(item, isCollapsed))}
           </nav>
         ) : (
           <>
             <nav aria-label="Staff navigation" className="space-y-1">
-              {hrNav.map(renderNavLink)}
+              {hrNav.map((item) => renderNavLink(item, isCollapsed))}
             </nav>
             {user?.role === 'ADMIN' && (
               <div className="border-t border-white/15 pt-4">
-                <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--sidebar-text-muted)]">
-                  Administration
-                </p>
+                {!isCollapsed && (
+                  <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--sidebar-text-muted)]">
+                    Administration
+                  </p>
+                )}
                 <nav aria-label="Admin navigation" className="space-y-1">
-                  {adminNav.map(renderNavLink)}
+                  {adminNav.map((item) => renderNavLink(item, isCollapsed))}
                 </nav>
               </div>
             )}
@@ -300,26 +407,115 @@ function UnifiedShell({
         )}
       </div>
 
-      {/* User card pinned at bottom */}
-      <div className="border-t border-white/15 p-4">
-        <div className="flex items-center gap-3 rounded-[10px] bg-white/8 px-3 py-2.5">
-          <PersonAvatar name={user?.fullName ?? 'User'} size="md" photoUrl={candidatePhotoUrl} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-medium text-white">
-              {user?.fullName ?? 'User'}
-            </p>
-            <p className="truncate text-[12px] text-[var(--sidebar-text-muted)]">
-              {user?.role ? ROLE_LABELS[user.role] : 'Member'}
-            </p>
+      {/* User card pinned at bottom with interactive menu & sign out */}
+      <div ref={sidebarMenuRef} className="relative border-t border-white/15 p-3">
+        {sidebarMenuOpen && (
+          <div
+            role="menu"
+            aria-label="Sidebar account actions"
+            className={`absolute bottom-full mb-2 w-[216px] rounded-[14px] border border-[var(--color-border)] bg-[var(--color-surface)] p-2 z-50 ${
+              isCollapsed ? 'left-3' : 'left-3 right-3 w-auto'
+            }`}
+            style={{ boxShadow: 'var(--shadow-overlay)' }}
+          >
+            <div className="border-b border-[var(--color-border)] px-3 py-2 mb-1">
+              <p className="truncate text-[13px] font-semibold text-[var(--color-text)]">
+                {user?.fullName}
+              </p>
+              <p className="truncate text-[12px] text-[var(--color-text-muted)]">
+                {user?.role ? ROLE_LABELS[user.role] : 'Member'}
+              </p>
+            </div>
+            {mode === 'candidate' && (
+              <Link
+                to="/candidate/profile"
+                onClick={() => {
+                  setSidebarMenuOpen(false);
+                  setDrawerOpen(false);
+                }}
+                className="flex min-h-[36px] items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+              >
+                <UserCheck className="h-4 w-4 text-[var(--color-text-muted)]" />
+                My profile
+              </Link>
+            )}
+            <Link
+              to="/notifications"
+              onClick={() => {
+                setSidebarMenuOpen(false);
+                setDrawerOpen(false);
+              }}
+              className="flex min-h-[36px] items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+            >
+              <Bell className="h-4 w-4 text-[var(--color-text-muted)]" />
+              Notifications
+            </Link>
+            <Link
+              to="/change-password"
+              onClick={() => {
+                setSidebarMenuOpen(false);
+                setDrawerOpen(false);
+              }}
+              className="flex min-h-[36px] items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+            >
+              <KeyRound className="h-4 w-4 text-[var(--color-text-muted)]" />
+              Change password
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="mt-1 flex min-h-[36px] w-full items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)] cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+              Sign out
+            </button>
           </div>
+        )}
+
+        <div
+          className={`flex items-center rounded-[10px] bg-white/8 ${
+            isCollapsed ? 'flex-col gap-2 p-2' : 'gap-2.5 px-3 py-2.5'
+          }`}
+        >
+          <PersonAvatar name={user?.fullName ?? 'User'} size="md" photoUrl={candidatePhotoUrl} />
+          {!isCollapsed && (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-medium text-white">
+                {user?.fullName ?? 'User'}
+              </p>
+              <p className="truncate text-[11px] text-[var(--sidebar-text-muted)]">
+                {user?.role ? ROLE_LABELS[user.role] : 'Member'}
+              </p>
+            </div>
+          )}
+          <button
+            type="button"
+            aria-label="User card menu"
+            aria-expanded={sidebarMenuOpen}
+            aria-haspopup="menu"
+            title="Account menu"
+            onClick={() => {
+              setSidebarMenuOpen((v) => !v);
+              setBellOpen(false);
+              setUserMenuOpen(false);
+            }}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[var(--sidebar-text-muted)] hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <ChevronUp className="h-4 w-4" />
+          </button>
         </div>
+
         <button
           type="button"
           onClick={handleLogout}
-          className="mt-2.5 flex min-h-[36px] w-full items-center justify-center gap-2 rounded-[10px] border border-white/20 px-3 text-[12px] font-medium text-[var(--sidebar-text)] hover:bg-white/10 cursor-pointer"
+          title={isCollapsed ? 'Sign out' : undefined}
+          aria-label="Sign out"
+          className={`mt-2 flex min-h-[36px] w-full items-center justify-center gap-2 rounded-[10px] border border-white/20 text-[12px] font-medium text-[var(--sidebar-text)] hover:bg-white/10 cursor-pointer ${
+            isCollapsed ? 'px-2' : 'px-3'
+          }`}
         >
-          <LogOut className="h-3.5 w-3.5" />
-          Sign out
+          <LogOut className="h-3.5 w-3.5 shrink-0" />
+          {!isCollapsed && <span>Sign out</span>}
         </button>
       </div>
     </div>
@@ -327,15 +523,19 @@ function UnifiedShell({
 
   return (
     <div className="min-h-screen bg-[var(--color-canvas)]">
-      {/* Fixed 248px Desktop left sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-[248px]">
-        {sidebarContent}
+      {/* Desktop collapsible sidebar (248px expanded / 76px icon rail) */}
+      <aside
+        className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block transition-[width] duration-150 ${
+          sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[248px]'
+        }`}
+      >
+        {renderSidebarContent(sidebarCollapsed)}
       </aside>
 
       {/* Mobile slide-over drawer below 1024px */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="h-full w-[260px] max-w-[82vw]">{sidebarContent}</div>
+          <div className="h-full w-[260px] max-w-[82vw]">{renderSidebarContent(false)}</div>
           <button
             type="button"
             aria-label="Close navigation"
@@ -345,7 +545,11 @@ function UnifiedShell({
         </div>
       )}
 
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-[248px]">
+      <div
+        className={`flex min-h-screen min-w-0 flex-1 flex-col transition-[padding-left] duration-150 ${
+          sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[248px]'
+        }`}
+      >
         <header className="sticky top-0 z-20 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -581,7 +785,12 @@ function UnifiedShell({
         </header>
 
         <main className="flex-1 p-4 lg:p-8">
-          <div className={fullWidth ? 'w-full' : 'mx-auto max-w-[1200px]'}>{children}</div>
+          <div
+            key={location.pathname}
+            className={`ats-page-transition ${fullWidth ? 'w-full' : 'mx-auto max-w-[1200px]'}`}
+          >
+            {children}
+          </div>
         </main>
       </div>
 

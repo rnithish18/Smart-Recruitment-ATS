@@ -10,6 +10,15 @@ export interface AuthUser {
   mustChangePassword: boolean;
   emailVerified: boolean;
   themePreference: ThemePreference;
+  sidebarCollapsed: boolean;
+}
+
+export interface StatTrendData {
+  series: number[];
+  currentCount: number;
+  previousCount: number;
+  delta: number | null;
+  percent: number | null;
 }
 
 export interface ApiErrorBody {

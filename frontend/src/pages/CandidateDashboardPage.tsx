@@ -19,6 +19,7 @@ import {
   type NextBestStepResult,
   type ProfileStrengthResult,
   type SmartMatchResult,
+  type StatTrendData,
 } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
@@ -118,6 +119,12 @@ interface CandidateOverview {
     dueDate: string | null;
   }>;
   recommendedJobs?: RecommendedJobEntry[];
+  sparklines?: {
+    openJobs: StatTrendData;
+    applications: StatTrendData;
+    interviews: StatTrendData;
+    savedJobs: StatTrendData;
+  };
 }
 
 export function CandidateDashboardPage() {
@@ -254,6 +261,7 @@ export function CandidateDashboardPage() {
                 tone="blue"
                 icon={<Briefcase className="h-5 w-5" />}
                 to="/jobs"
+                trend={data.sparklines?.openJobs}
               />
               <StatTile
                 label="My applications"
@@ -262,6 +270,7 @@ export function CandidateDashboardPage() {
                 tone="violet"
                 icon={<FileText className="h-5 w-5" />}
                 to="/candidate/applications"
+                trend={data.sparklines?.applications}
               />
               <StatTile
                 label="Upcoming interviews"
@@ -270,6 +279,7 @@ export function CandidateDashboardPage() {
                 tone="amber"
                 icon={<Calendar className="h-5 w-5" />}
                 to="/candidate/interviews"
+                trend={data.sparklines?.interviews}
               />
               <StatTile
                 label="Pending offers"
@@ -286,6 +296,7 @@ export function CandidateDashboardPage() {
                     ? `/candidate/offers/${data.pendingOffers[0].id}`
                     : '/candidate/saved-jobs'
                 }
+                trend={data.sparklines?.savedJobs}
               />
             </section>
 

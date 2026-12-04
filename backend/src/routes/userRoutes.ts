@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   updateNotificationPreferencesSchema,
+  updateSidebarSchema,
   updateThemeSchema,
 } from '@ats/shared';
 import * as userController from '../controllers/userController.js';
@@ -25,6 +26,12 @@ userRouter.patch(
   requireAuth,
   validateBody(updateThemeSchema),
   userController.patchTheme,
+);
+userRouter.patch(
+  '/me/sidebar',
+  requireAuth,
+  validateBody(updateSidebarSchema),
+  userController.patchSidebar,
 );
 
 userRouter.get('/notifications', requireAuth, userController.listNotifications);

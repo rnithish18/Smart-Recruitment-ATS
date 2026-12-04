@@ -18,6 +18,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import type { StatTrendData } from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -46,6 +47,12 @@ interface AdminOverviewData {
     actorName: string;
     createdAt: string;
   }>;
+  sparklines?: {
+    openJobs: StatTrendData;
+    applications: StatTrendData;
+    interviews: StatTrendData;
+    hired: StatTrendData;
+  };
 }
 
 interface VolumeResponse {
@@ -117,6 +124,7 @@ export function AdminDashboardPage() {
                 sublabel="Published roles"
                 tone="blue"
                 icon={<Briefcase className="h-5 w-5" />}
+                trend={data.sparklines?.openJobs}
               />
               <StatTile
                 label="Applications"
@@ -124,6 +132,7 @@ export function AdminDashboardPage() {
                 sublabel="Across company roles"
                 tone="violet"
                 icon={<FileText className="h-5 w-5" />}
+                trend={data.sparklines?.applications}
               />
               <StatTile
                 label="Interviews this week"
@@ -131,6 +140,7 @@ export function AdminDashboardPage() {
                 sublabel="Scheduled slots"
                 tone="amber"
                 icon={<Calendar className="h-5 w-5" />}
+                trend={data.sparklines?.interviews}
               />
               <StatTile
                 label="Hired"
@@ -138,6 +148,7 @@ export function AdminDashboardPage() {
                 sublabel="Accepted offers"
                 tone="green"
                 icon={<CheckCircle2 className="h-5 w-5" />}
+                trend={data.sparklines?.hired}
               />
             </section>
 

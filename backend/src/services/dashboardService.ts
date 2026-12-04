@@ -1,10 +1,50 @@
 import { TZDate } from '@date-fns/tz';
-import { computeNextBestStep, computeProfileStrength, formatClosingCountdown } from '@ats/shared';
+import {
+  computeNextBestStep,
+  computeProfileStrength,
+  formatClosingCountdown,
+  type StatTrendData,
+} from '@ats/shared';
 import { endOfWeek, startOfWeek } from 'date-fns';
 import { prisma } from '../db/prisma.js';
 import { forbidden } from '../utils/errors.js';
 import { getRecommendedJobs } from './candidateAssistService.js';
 import { hasAnyProfileLink } from './candidateService.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function build7DayTrend(
+  dates: Array<Date | null | undefined>,
+  now = new Date(),
+): StatTrendData {
+  const endMs = now.getTime();
+  const windowStartMs = endMs - 7 * DAY_MS;
+  const prevStartMs = endMs - 14 * DAY_MS;
+  const series = [0, 0, 0, 0, 0, 0, 0];
+  let currentCount = 0;
+  let previousCount = 0;
+
+  for (const d of dates) {
+    if (!d) continue;
+    const ms = d.getTime();
+    if (ms > windowStartMs && ms <= endMs) {
+      const bucket = Math.min(6, Math.max(0, Math.floor((ms - windowStartMs) / DAY_MS)));
+      series[bucket] = (series[bucket] ?? 0) + 1;
+      currentCount += 1;
+    } else if (ms > prevStartMs && ms <= windowStartMs) {
+      previousCount += 1;
+    }
+  }
+
+  const hasEnoughPrevious = previousCount >= 5;
+  const delta = hasEnoughPrevious ? currentCount - previousCount : null;
+  const percent =
+    hasEnoughPrevious && previousCount > 0
+      ? Math.round(((currentCount - previousCount) / previousCount) * 100)
+      : null;
+
+  return { series, currentCount, previousCount, delta, percent };
+}
 
 export interface BellNotificationItem {
   id: string;
@@ -16,13 +56,18 @@ export interface BellNotificationItem {
 }
 
 export async function getCandidateOverview(candidateId: string) {
+  const now = new Date();
+  const fourteenDaysAgo = new Date(now.getTime() - 14 * DAY_MS);
+
   const [
     user,
     profile,
     resumeCount,
     openJobsCount,
+    recentPublishedJobs,
     applications,
     upcomingInterviews,
+    candidateInterviews,
     pendingOffers,
     onboardingTasks,
     recommendedResult,
@@ -32,6 +77,10 @@ export async function getCandidateOverview(candidateId: string) {
     prisma.candidateProfile.findUnique({ where: { userId: candidateId } }),
     prisma.resume.count({ where: { candidateId, deletedAt: null } }),
     prisma.job.count({ where: { status: 'PUBLISHED' } }),
+    prisma.job.findMany({
+      where: { status: 'PUBLISHED', publishedAt: { gte: fourteenDaysAgo } },
+      select: { publishedAt: true },
+    }),
     prisma.application.findMany({
       where: { candidateId },
       include: {
@@ -51,7 +100,7 @@ export async function getCandidateOverview(candidateId: string) {
       where: {
         application: { candidateId },
         status: 'SCHEDULED',
-        startsAt: { gte: new Date() },
+        startsAt: { gte: now },
       },
       include: {
         application: {
@@ -63,6 +112,10 @@ export async function getCandidateOverview(candidateId: string) {
       },
       orderBy: { startsAt: 'asc' },
       take: 5,
+    }),
+    prisma.interview.findMany({
+      where: { application: { candidateId }, createdAt: { gte: fourteenDaysAgo } },
+      select: { createdAt: true },
     }),
     prisma.offer.findMany({
       where: {
@@ -271,6 +324,12 @@ export async function getCandidateOverview(candidateId: string) {
     })),
     recommendedJobs: recommendedResult.data,
     notifications,
+    sparklines: {
+      openJobs: build7DayTrend(recentPublishedJobs.map((j) => j.publishedAt), now),
+      applications: build7DayTrend(applications.map((a) => a.submittedAt), now),
+      interviews: build7DayTrend(candidateInterviews.map((iv) => iv.createdAt), now),
+      savedJobs: build7DayTrend(savedJobRows.map((s) => s.createdAt), now),
+    },
   };
 }
 
@@ -288,12 +347,17 @@ export async function getHrDashboard(companyId: string | null) {
   const weekStart = new Date(startOfWeek(zonedNow, { weekStartsOn: 1 }).getTime());
   const weekEnd = new Date(endOfWeek(zonedNow, { weekStartsOn: 1 }).getTime());
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const fourteenDaysAgo = new Date(Date.now() - 14 * DAY_MS);
 
   const [
     openJobsCount,
     applicationsCount,
     hiredCount,
     interviewsThisWeekCount,
+    recentPublishedJobs,
+    recentApplicationDates,
+    recentInterviewDates,
+    recentHireDates,
     newApplications,
     staleApplications,
     upcomingInterviews,
@@ -309,6 +373,25 @@ export async function getHrDashboard(companyId: string | null) {
         status: 'SCHEDULED',
         startsAt: { gte: weekStart, lte: weekEnd },
       },
+    }),
+    prisma.job.findMany({
+      where: { companyId, status: 'PUBLISHED', publishedAt: { gte: fourteenDaysAgo } },
+      select: { publishedAt: true },
+    }),
+    prisma.application.findMany({
+      where: { job: { companyId }, submittedAt: { gte: fourteenDaysAgo } },
+      select: { submittedAt: true },
+    }),
+    prisma.interview.findMany({
+      where: {
+        application: { job: { companyId } },
+        startsAt: { gte: fourteenDaysAgo, lte: now },
+      },
+      select: { startsAt: true },
+    }),
+    prisma.application.findMany({
+      where: { job: { companyId }, status: 'HIRED', statusChangedAt: { gte: fourteenDaysAgo } },
+      select: { statusChangedAt: true },
     }),
     prisma.application.findMany({
       where: { job: { companyId }, status: 'APPLIED' },
@@ -464,6 +547,12 @@ export async function getHrDashboard(companyId: string | null) {
       jobTitle: o.application.job.title,
       issuedAt: o.issuedAt?.toISOString() ?? null,
     })),
+    sparklines: {
+      openJobs: build7DayTrend(recentPublishedJobs.map((j) => j.publishedAt), now),
+      applications: build7DayTrend(recentApplicationDates.map((a) => a.submittedAt), now),
+      interviews: build7DayTrend(recentInterviewDates.map((iv) => iv.startsAt), now),
+      hired: build7DayTrend(recentHireDates.map((h) => h.statusChangedAt), now),
+    },
   };
 }
 
@@ -532,6 +621,7 @@ export async function getAdminOverview(companyId: string | null) {
     failedEmailsCount,
     pendingTemplatesCount,
     notifications,
+    sparklines: hrDashboard.sparklines,
     recentActivity: recentActivity.map((log) => ({
       id: log.id,
       action: log.action,

@@ -188,3 +188,9 @@ export const updateCompanySchema = z
     currency: z.string().trim().min(3).max(8),
   })
   .strict();
+
+export const updateSidebarSchema = z
+  .object({
+    collapsed: z.boolean(),
+  })
+  .strict();
