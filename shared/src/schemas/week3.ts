@@ -194,3 +194,28 @@ export const updateSidebarSchema = z
     collapsed: z.boolean(),
   })
   .strict();
+
+export const updateInterviewChecklistSchema = z
+  .object({
+    reviewJobDescription: z.boolean().optional(),
+    practisedQuestions: z.boolean().optional(),
+    testedLinkCamera: z.boolean().optional(),
+    preparedQuestionsToAsk: z.boolean().optional(),
+  })
+  .strict();
+
+export const shareInterviewSummarySchema = z
+  .object({
+    shareWithCandidate: z.boolean(),
+    summary: z.string().trim().max(1500).optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.shareWithCandidate && (!data.summary || data.summary.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['summary'],
+        message: 'Write a short candidate-safe summary (at least 5 characters) before sharing',
+      });
+    }
+  });

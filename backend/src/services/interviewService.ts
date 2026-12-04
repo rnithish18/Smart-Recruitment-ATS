@@ -131,6 +131,8 @@ export async function listCompanyInterviews(
       status: iv.status,
       rescheduleCount: iv.rescheduleCount,
       cancelReason: iv.cancelReason,
+      shareSummaryWithCandidate: iv.shareSummaryWithCandidate,
+      sharedSummary: iv.sharedSummary,
       participants: iv.participants.map((p) => p.user),
       feedback: iv.feedback.map((f) => ({
         id: f.id,
@@ -585,10 +587,64 @@ export async function submitInterviewFeedback(
   });
 }
 
+export async function updateInterviewSharedSummary(
+  companyId: string | null,
+  actorId: string,
+  interviewId: string,
+  input: { shareWithCandidate: boolean; summary?: string },
+) {
+  if (!companyId) throw forbidden();
+  if (!UUID_REGEX.test(interviewId)) throw notFound('Interview not found');
+
+  const existing = await prisma.interview.findFirst({
+    where: { id: interviewId, application: { job: { companyId } } },
+    select: { id: true, applicationId: true, status: true },
+  });
+  if (!existing) throw notFound('Interview not found');
+  if (existing.status !== 'COMPLETED') {
+    throw conflict('Candidate summary can only be shared after the interview is completed');
+  }
+
+  const trimmed = input.summary?.trim() || null;
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.interview.update({
+      where: { id: existing.id },
+      data: {
+        shareSummaryWithCandidate: input.shareWithCandidate,
+        sharedSummary: trimmed,
+      },
+      select: {
+        id: true,
+        shareSummaryWithCandidate: true,
+        sharedSummary: true,
+      },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        companyId,
+        actorId,
+        action: input.shareWithCandidate ? 'INTERVIEW_SUMMARY_SHARED' : 'INTERVIEW_SUMMARY_UNSHARED',
+        entityType: 'application',
+        entityId: existing.applicationId,
+        details: { interviewId: existing.id, shared: input.shareWithCandidate },
+      },
+    });
+
+    return updated;
+  });
+}
+
+const ROLE_DISPLAY_LABEL: Record<string, string> = {
+  ADMIN: 'Administrator',
+  HR: 'HR Recruiter',
+};
+
 export async function listCandidateInterviews(candidateId: string) {
   const rows = await prisma.interview.findMany({
     where: { application: { candidateId } },
-    // Never include feedback or internal cancel reasons!
+    // Never include internal InterviewFeedback (ratings, notes, recommendations) or cancelReason!
     select: {
       id: true,
       title: true,
@@ -598,6 +654,24 @@ export async function listCandidateInterviews(candidateId: string) {
       timeZone: true,
       locationOrLink: true,
       status: true,
+      rescheduleCount: true,
+      shareSummaryWithCandidate: true,
+      sharedSummary: true,
+      participants: {
+        select: {
+          user: { select: { fullName: true, roleCode: true } },
+        },
+      },
+      prepChecklists: {
+        where: { candidateId },
+        select: {
+          reviewJobDescription: true,
+          practisedQuestions: true,
+          testedLinkCamera: true,
+          preparedQuestionsToAsk: true,
+        },
+        take: 1,
+      },
       application: {
         select: {
           id: true,
@@ -608,20 +682,106 @@ export async function listCandidateInterviews(candidateId: string) {
     orderBy: { startsAt: 'desc' },
   });
 
-  return rows.map((iv) => ({
-    id: iv.id,
-    applicationId: iv.application.id,
-    jobId: iv.application.job.id,
-    jobTitle: iv.application.job.title,
-    companyName: iv.application.job.company.name,
-    title: iv.title,
-    type: iv.type,
-    startsAt: iv.startsAt.toISOString(),
-    endsAt: iv.endsAt.toISOString(),
-    timeZone: iv.timeZone,
-    locationOrLink: iv.locationOrLink,
-    status: iv.status,
-  }));
+  const nowMs = Date.now();
+  let upcoming = 0;
+  let completed = 0;
+  let rescheduled = 0;
+
+  const data = rows.map((iv) => {
+    if (iv.status === 'SCHEDULED' && iv.startsAt.getTime() >= nowMs) upcoming += 1;
+    if (iv.status === 'COMPLETED') completed += 1;
+    if (iv.rescheduleCount > 0) rescheduled += 1;
+
+    const prep = iv.prepChecklists[0];
+    const hasSharedFeedback = Boolean(
+      iv.status === 'COMPLETED' && iv.shareSummaryWithCandidate && iv.sharedSummary?.trim(),
+    );
+
+    return {
+      id: iv.id,
+      applicationId: iv.application.id,
+      jobId: iv.application.job.id,
+      jobTitle: iv.application.job.title,
+      companyName: iv.application.job.company.name,
+      title: iv.title,
+      type: iv.type,
+      startsAt: iv.startsAt.toISOString(),
+      endsAt: iv.endsAt.toISOString(),
+      timeZone: iv.timeZone,
+      locationOrLink: iv.locationOrLink,
+      status: iv.status,
+      rescheduleCount: iv.rescheduleCount,
+      interviewers: iv.participants.map((p) => ({
+        fullName: p.user.fullName,
+        roleLabel: ROLE_DISPLAY_LABEL[p.user.roleCode] ?? 'Interviewer',
+      })),
+      checklist: {
+        reviewJobDescription: prep?.reviewJobDescription ?? false,
+        practisedQuestions: prep?.practisedQuestions ?? false,
+        testedLinkCamera: prep?.testedLinkCamera ?? false,
+        preparedQuestionsToAsk: prep?.preparedQuestionsToAsk ?? false,
+      },
+      feedbackAvailable: hasSharedFeedback,
+      sharedSummary: hasSharedFeedback ? iv.sharedSummary!.trim() : null,
+    };
+  });
+
+  return {
+    data,
+    summary: { upcoming, completed, rescheduled },
+  };
+}
+
+export async function updateCandidateInterviewChecklist(
+  candidateId: string,
+  interviewId: string,
+  input: {
+    reviewJobDescription?: boolean;
+    practisedQuestions?: boolean;
+    testedLinkCamera?: boolean;
+    preparedQuestionsToAsk?: boolean;
+  },
+) {
+  if (!UUID_REGEX.test(interviewId)) throw notFound('Interview not found');
+
+  const iv = await prisma.interview.findFirst({
+    where: { id: interviewId, application: { candidateId } },
+    select: { id: true },
+  });
+  if (!iv) throw notFound('Interview not found');
+
+  const updated = await prisma.interviewPreparationChecklist.upsert({
+    where: { interviewId_candidateId: { interviewId: iv.id, candidateId } },
+    update: {
+      ...(input.reviewJobDescription !== undefined
+        ? { reviewJobDescription: input.reviewJobDescription }
+        : {}),
+      ...(input.practisedQuestions !== undefined
+        ? { practisedQuestions: input.practisedQuestions }
+        : {}),
+      ...(input.testedLinkCamera !== undefined
+        ? { testedLinkCamera: input.testedLinkCamera }
+        : {}),
+      ...(input.preparedQuestionsToAsk !== undefined
+        ? { preparedQuestionsToAsk: input.preparedQuestionsToAsk }
+        : {}),
+    },
+    create: {
+      interviewId: iv.id,
+      candidateId,
+      reviewJobDescription: input.reviewJobDescription ?? false,
+      practisedQuestions: input.practisedQuestions ?? false,
+      testedLinkCamera: input.testedLinkCamera ?? false,
+      preparedQuestionsToAsk: input.preparedQuestionsToAsk ?? false,
+    },
+  });
+
+  return {
+    reviewJobDescription: updated.reviewJobDescription,
+    practisedQuestions: updated.practisedQuestions,
+    testedLinkCamera: updated.testedLinkCamera,
+    preparedQuestionsToAsk: updated.preparedQuestionsToAsk,
+  };
 }
 
 function toInterviewIcsResponse(iv: {

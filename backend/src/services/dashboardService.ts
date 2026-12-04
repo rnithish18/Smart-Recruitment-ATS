@@ -314,7 +314,32 @@ export async function getCandidateOverview(candidateId: string) {
       kind: 'attention' as const,
     }));
 
+  const interviewReminderNotifications: BellNotificationItem[] = [];
+  for (const iv of upcomingInterviews) {
+    const diffMs = iv.startsAt.getTime() - now.getTime();
+    if (diffMs > 0 && diffMs <= 60 * 60 * 1000) {
+      interviewReminderNotifications.push({
+        id: `iv-1h-${iv.id}`,
+        title: `Interview starting within 1 hour: ${iv.application.job.title}`,
+        detail: `${iv.title} · ${iv.application.job.company.name}`,
+        href: '/candidate/interviews',
+        createdAt: iv.startsAt.toISOString(),
+        kind: 'interview',
+      });
+    } else if (diffMs > 0 && diffMs <= 24 * 60 * 60 * 1000) {
+      interviewReminderNotifications.push({
+        id: `iv-24h-${iv.id}`,
+        title: `Interview within 24 hours: ${iv.application.job.title}`,
+        detail: `${iv.title} · ${iv.application.job.company.name}`,
+        href: '/candidate/interviews',
+        createdAt: iv.startsAt.toISOString(),
+        kind: 'interview',
+      });
+    }
+  }
+
   const notifications: BellNotificationItem[] = [
+    ...interviewReminderNotifications,
     ...pendingOffers.map((o) => ({
       id: `offer-${o.id}`,
       title: `Offer awaiting reply: ${o.application.job.title}`,
@@ -335,7 +360,24 @@ export async function getCandidateOverview(candidateId: string) {
     ...staleApplicationReminders,
   ];
 
-  // Persist closing-soon & 14-day no-update reminders cleanly in InAppNotification
+  // Persist closing-soon, 14-day no-update, and 24h/1h interview reminders cleanly in InAppNotification
+  for (const item of interviewReminderNotifications) {
+    const existing = await prisma.inAppNotification.findFirst({
+      where: { userId: candidateId, kind: 'INTERVIEW', title: item.title, href: item.href },
+      select: { id: true },
+    });
+    if (!existing) {
+      await prisma.inAppNotification.create({
+        data: {
+          userId: candidateId,
+          kind: 'INTERVIEW',
+          title: item.title,
+          detail: item.detail,
+          href: item.href,
+        },
+      });
+    }
+  }
   for (const item of closingSoonNotifications) {
     const existing = await prisma.inAppNotification.findFirst({
       where: { userId: candidateId, kind: 'CLOSING_SOON', href: item.href },
