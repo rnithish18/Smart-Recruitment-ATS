@@ -5,9 +5,13 @@ import {
   Bookmark,
   Briefcase,
   Calendar,
+  CheckCircle2,
+  Circle,
+  Clock,
   Compass,
   FileText,
   Gift,
+  Lightbulb,
   MessageSquare,
   Search,
   UserCheck,
@@ -26,10 +30,10 @@ import {
   Badge,
   CompanyTile,
   CompletionRing,
+  DashboardWelcomeIllustration,
   EmptyIllustrationSvg,
   EmptyState,
   ErrorState,
-  GreetingIllustration,
   PersonAvatar,
   ProgressBar,
   Skeleton,
@@ -119,6 +123,39 @@ interface CandidateOverview {
     dueDate: string | null;
   }>;
   recommendedJobs?: RecommendedJobEntry[];
+  latestApplicationProgress?: {
+    id: string;
+    jobTitle: string;
+    jobSlug: string;
+    companyName: string;
+    status: ApplicationStatus;
+    submittedAt: string;
+    statusChangedAt: string;
+    progressPercent: number;
+    stages: Array<{
+      key: string;
+      label: string;
+      state: 'done' | 'current' | 'upcoming' | 'stopped';
+    }>;
+  } | null;
+  recentActivity?: Array<{
+    id: string;
+    kind: 'application' | 'interview' | 'offer' | 'profile';
+    title: string;
+    detail: string;
+    href: string;
+    occurredAt: string;
+  }>;
+  careerInsights?: {
+    hasSkills: boolean;
+    evaluatedOpenRolesCount: number;
+    matchingRoles60Plus: number;
+    topMissingSkill: {
+      skill: string;
+      openRolesCount: number;
+      searchPhrase: string;
+    } | null;
+  };
   sparklines?: {
     openJobs: StatTrendData;
     applications: StatTrendData;
@@ -214,21 +251,39 @@ export function CandidateDashboardPage() {
       }
     >
       <div className="space-y-6">
-        {/* Greeting banner with small original SVG */}
+        {/* Welcome banner with original skyline/laptop/rocket SVG and Explore jobs CTA */}
         <section
-          className="flex items-center justify-between gap-4 rounded-[16px] border border-[var(--color-border)] px-6 py-5"
+          className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border border-[var(--color-border)] px-6 py-5"
           style={{ background: 'var(--gradient-header-wash)' }}
         >
-          <div>
-            <h2 className="text-[20px] font-semibold text-[var(--color-text)]">
-              Welcome back, {firstName}
-            </h2>
-            <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">
-              Track your applications, inspect rule-based job matches, and prepare for upcoming
-              interviews.
-            </p>
+          <div className="min-w-0 flex-1 space-y-3">
+            <div>
+              <h2 className="text-[20px] font-semibold text-[var(--color-text)]">
+                Welcome back, {firstName}
+              </h2>
+              <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">
+                Track your applications, inspect rule-based job matches, and prepare for upcoming
+                interviews.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                to="/jobs"
+                className="inline-flex min-h-[38px] items-center gap-2 rounded-[10px] px-4 text-[13px] font-medium text-white"
+                style={{ background: 'var(--gradient-brand)' }}
+              >
+                <Compass className="h-4 w-4" />
+                Explore jobs
+              </Link>
+              <Link
+                to="/candidate/applications"
+                className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+              >
+                My applications
+              </Link>
+            </div>
           </div>
-          <GreetingIllustration />
+          <DashboardWelcomeIllustration />
         </section>
 
         {isLoading && (
@@ -483,15 +538,94 @@ export function CandidateDashboardPage() {
                               {new Date(iv.startsAt).toLocaleString('en-IN')} ({iv.timeZone})
                             </p>
                           </div>
-                          <Link
-                            to={`/candidate/practice?jobId=${encodeURIComponent(iv.jobId)}`}
-                            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-primary)] hover:bg-[var(--color-sunken)]"
-                          >
-                            <MessageSquare className="h-3.5 w-3.5" />
-                            Prepare
-                          </Link>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <Link
+                              to="/candidate/interviews"
+                              className="inline-flex min-h-[36px] shrink-0 items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                            >
+                              View details
+                            </Link>
+                            <Link
+                              to={`/candidate/practice?jobId=${encodeURIComponent(iv.jobId)}`}
+                              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-primary)] hover:bg-[var(--color-sunken)]"
+                            >
+                              <MessageSquare className="h-3.5 w-3.5" />
+                              Prepare
+                            </Link>
+                          </div>
                         </div>
                       ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* Latest application progress ring & stage list */}
+                <section className="saas-card p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                        Application progress
+                      </h2>
+                      <p className="text-[12px] text-[var(--color-text-muted)]">
+                        Latest application stage tracker
+                      </p>
+                    </div>
+                    {data.latestApplicationProgress && (
+                      <Link
+                        to={`/candidate/applications/${data.latestApplicationProgress.id}`}
+                        className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
+                      >
+                        View details
+                      </Link>
+                    )}
+                  </div>
+
+                  {!data.latestApplicationProgress ? (
+                    <EmptyState
+                      illustration="clipboard"
+                      message="Apply to an open role to track your stage progress here."
+                    />
+                  ) : (
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                      <CompletionRing
+                        percent={data.latestApplicationProgress.progressPercent}
+                        size={82}
+                        strokeWidth={8}
+                        label="Latest application stage progress"
+                      />
+                      <div className="min-w-0 flex-1 space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-[14px] font-semibold text-[var(--color-text)]">
+                            {data.latestApplicationProgress.jobTitle}
+                          </p>
+                          <StageBadge status={data.latestApplicationProgress.status} />
+                        </div>
+                        <p className="text-[12px] text-[var(--color-text-muted)]">
+                          {data.latestApplicationProgress.companyName} · Updated{' '}
+                          {new Date(data.latestApplicationProgress.statusChangedAt).toLocaleDateString('en-IN')}
+                        </p>
+                        <ol className="grid gap-1.5 sm:grid-cols-3">
+                          {data.latestApplicationProgress.stages.map((st) => (
+                            <li
+                              key={st.key}
+                              className={`flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-[12px] ${
+                                st.state === 'done'
+                                  ? 'border-[var(--color-success)]/30 bg-[var(--color-success-soft)] text-[var(--color-success)]'
+                                  : st.state === 'current'
+                                    ? 'border-[var(--color-primary)]/40 bg-[var(--color-accent-soft)] font-semibold text-[var(--color-primary)]'
+                                    : 'border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-text-muted)]'
+                              }`}
+                            >
+                              {st.state === 'done' ? (
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                              ) : (
+                                <Circle className="h-3.5 w-3.5 shrink-0" />
+                              )}
+                              <span className="truncate">{st.label}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
                     </div>
                   )}
                 </section>
@@ -564,6 +698,49 @@ export function CandidateDashboardPage() {
                     />
                   )}
                 </section>
+
+                {/* Recent activity timeline from real events */}
+                <section className="saas-card p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                      Recent activity
+                    </h2>
+                    <span className="text-[12px] text-[var(--color-text-muted)]">Real account events</span>
+                  </div>
+                  {!data.recentActivity || data.recentActivity.length === 0 ? (
+                    <EmptyState
+                      illustration="inbox"
+                      message="Recent application moves, interviews, offers, and uploads appear here."
+                    />
+                  ) : (
+                    <ol className="divide-y divide-[var(--color-border)]">
+                      {data.recentActivity.map((ev) => (
+                        <li key={ev.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-primary)]" />
+                            <div className="min-w-0">
+                              <Link
+                                to={ev.href}
+                                className="block truncate text-[13px] font-medium text-[var(--color-text)] hover:text-[var(--color-primary)]"
+                              >
+                                {ev.title}
+                              </Link>
+                              <p className="truncate text-[12px] text-[var(--color-text-muted)]">
+                                {ev.detail}
+                              </p>
+                            </div>
+                          </div>
+                          <time
+                            dateTime={ev.occurredAt}
+                            className="shrink-0 text-[11px] text-[var(--color-text-muted)] tabular-nums"
+                          >
+                            {new Date(ev.occurredAt).toLocaleDateString('en-IN')}
+                          </time>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
               </div>
 
               {/* Right column: Next best step, Profile overview with ring, Onboarding, Quick actions */}
@@ -603,7 +780,8 @@ export function CandidateDashboardPage() {
                       />
                       <div className="min-w-0">
                         <h2 className="truncate text-[16px] font-semibold text-[var(--color-text)]">
-                          Profile overview
+                          Complete your profile{' '}
+                          <span className="sr-only">Profile overview</span>
                         </h2>
                         <p className="truncate text-[13px] font-medium text-[var(--color-text)]">
                           {profileSummary?.fullName || user?.fullName}
@@ -647,6 +825,67 @@ export function CandidateDashboardPage() {
                     </Link>
                   </div>
                 </section>
+
+                {/* Career insights card computed strictly from candidate's own data */}
+                {data.careerInsights && (
+                  <section className="saas-card p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Lightbulb className="h-4 w-4 text-[var(--color-violet)]" />
+                        <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                          Career insights
+                        </h2>
+                      </div>
+                      <Link
+                        to="/candidate/career"
+                        className="text-[12px] font-medium text-[var(--color-primary)] hover:underline"
+                      >
+                        Career tools
+                      </Link>
+                    </div>
+                    {!data.careerInsights.hasSkills ? (
+                      <p className="text-[13px] text-[var(--color-text-muted)]">
+                        Add skills to your profile to see how many open roles match at least 60% of your requirements.
+                      </p>
+                    ) : data.careerInsights.evaluatedOpenRolesCount === 0 ? (
+                      <p className="text-[13px] text-[var(--color-text-muted)]">
+                        Not enough data — no open published roles right now.
+                      </p>
+                    ) : (
+                      <div className="space-y-2 text-[13px]">
+                        <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 py-2.5">
+                          <p className="font-semibold text-[var(--color-text)] tabular-nums">
+                            {data.careerInsights.matchingRoles60Plus} open{' '}
+                            {data.careerInsights.matchingRoles60Plus === 1 ? 'role matches' : 'roles match'}{' '}
+                            60%+ of your profile
+                          </p>
+                          <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                            Across {data.careerInsights.evaluatedOpenRolesCount} currently open roles
+                          </p>
+                        </div>
+                        {data.careerInsights.topMissingSkill ? (
+                          <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 py-2.5 space-y-1">
+                            <p className="text-[12px] text-[var(--color-text-muted)]">
+                              Most frequent missing skill across open roles
+                            </p>
+                            <p className="font-semibold text-[var(--color-text)] tabular-nums">
+                              {data.careerInsights.topMissingSkill.skill} (needed in{' '}
+                              {data.careerInsights.topMissingSkill.openRolesCount} open{' '}
+                              {data.careerInsights.topMissingSkill.openRolesCount === 1 ? 'role' : 'roles'})
+                            </p>
+                            <p className="text-[12px] text-[var(--color-primary)]">
+                              {data.careerInsights.topMissingSkill.searchPhrase}
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="text-[12px] text-[var(--color-success)]">
+                            Your listed skills already cover every required skill in current open roles.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </section>
+                )}
 
                 {/* Onboarding card */}
                 <section className="saas-card p-5 space-y-4">

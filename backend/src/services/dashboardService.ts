@@ -55,6 +55,54 @@ export interface BellNotificationItem {
   kind: 'interview' | 'offer' | 'attention' | 'email';
 }
 
+const APP_STAGE_PIPELINE = [
+  { key: 'APPLIED', label: 'Applied' },
+  { key: 'SCREENING', label: 'Under review' },
+  { key: 'INTERVIEW', label: 'Interview' },
+  { key: 'SELECTED', label: 'Shortlisted' },
+  { key: 'OFFERED', label: 'Offered' },
+  { key: 'HIRED', label: 'Hired' },
+] as const;
+
+function buildLatestApplicationProgress(
+  app: {
+    id: string;
+    status: string;
+    submittedAt: Date;
+    statusChangedAt: Date;
+    job: { slug: string; title: string; company: { name: string } };
+  } | null,
+) {
+  if (!app) return null;
+  const orderIdx = APP_STAGE_PIPELINE.findIndex((s) => s.key === app.status);
+  const progressPercent =
+    app.status === 'REJECTED' || app.status === 'WITHDRAWN'
+      ? 100
+      : Math.round(((Math.max(0, orderIdx) + 1) / APP_STAGE_PIPELINE.length) * 100);
+
+  return {
+    id: app.id,
+    jobTitle: app.job.title,
+    jobSlug: app.job.slug,
+    companyName: app.job.company.name,
+    status: app.status,
+    submittedAt: app.submittedAt.toISOString(),
+    statusChangedAt: app.statusChangedAt.toISOString(),
+    progressPercent,
+    stages: APP_STAGE_PIPELINE.map((stage, idx) => {
+      let state: 'done' | 'current' | 'upcoming' | 'stopped' = 'upcoming';
+      if (app.status === 'REJECTED' || app.status === 'WITHDRAWN') {
+        state = idx === 0 ? 'done' : 'stopped';
+      } else if (idx < orderIdx || (stage.key === 'HIRED' && app.status === 'HIRED')) {
+        state = 'done';
+      } else if (idx === orderIdx) {
+        state = 'current';
+      }
+      return { key: stage.key, label: stage.label, state };
+    }),
+  };
+}
+
 export async function getCandidateOverview(candidateId: string) {
   const now = new Date();
   const fourteenDaysAgo = new Date(now.getTime() - 14 * DAY_MS);
@@ -63,9 +111,11 @@ export async function getCandidateOverview(candidateId: string) {
     user,
     profile,
     resumeCount,
+    recentResumes,
     openJobsCount,
     recentPublishedJobs,
     applications,
+    recentHistory,
     upcomingInterviews,
     candidateInterviews,
     pendingOffers,
@@ -76,6 +126,12 @@ export async function getCandidateOverview(candidateId: string) {
     prisma.user.findUnique({ where: { id: candidateId }, select: { fullName: true, email: true } }),
     prisma.candidateProfile.findUnique({ where: { userId: candidateId } }),
     prisma.resume.count({ where: { candidateId, deletedAt: null } }),
+    prisma.resume.findMany({
+      where: { candidateId, deletedAt: null },
+      select: { id: true, originalName: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+      take: 4,
+    }),
     prisma.job.count({ where: { status: 'PUBLISHED' } }),
     prisma.job.findMany({
       where: { status: 'PUBLISHED', publishedAt: { gte: fourteenDaysAgo } },
@@ -95,6 +151,19 @@ export async function getCandidateOverview(candidateId: string) {
         },
       },
       orderBy: { statusChangedAt: 'desc' },
+    }),
+    prisma.applicationStatusHistory.findMany({
+      where: { application: { candidateId } },
+      include: {
+        application: {
+          select: {
+            id: true,
+            job: { select: { title: true, company: { select: { name: true } } } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 6,
     }),
     prisma.interview.findMany({
       where: {
@@ -277,6 +346,93 @@ export async function getCandidateOverview(candidateId: string) {
     profile?.otherLinkUrl,
   ].filter(Boolean).length;
 
+  const latestActiveOrAnyApp =
+    applications.find((a) => a.status !== 'WITHDRAWN' && a.status !== 'REJECTED') ??
+    applications[0] ??
+    null;
+  const latestApplicationProgress = buildLatestApplicationProgress(latestActiveOrAnyApp);
+
+  const openNonExpiredRecommended = recommendedResult.data.filter(
+    (r) => !r.job.closingAt || new Date(r.job.closingAt).getTime() >= now.getTime(),
+  );
+  const candidateHasSkills = (profile?.skills?.length ?? 0) > 0;
+  const matchingRoles60Plus = candidateHasSkills
+    ? openNonExpiredRecommended.filter((r) => r.match.score >= 60).length
+    : 0;
+  const missingFreq = new Map<string, { skill: string; count: number }>();
+  for (const entry of openNonExpiredRecommended) {
+    for (const ms of entry.match.missingSkills) {
+      const key = ms.trim().toLowerCase();
+      if (!key) continue;
+      const existing = missingFreq.get(key);
+      if (existing) existing.count += 1;
+      else missingFreq.set(key, { skill: ms, count: 1 });
+    }
+  }
+  const topMissingEntry = Array.from(missingFreq.values()).sort(
+    (a, b) => b.count - a.count || a.skill.localeCompare(b.skill),
+  )[0];
+  const careerInsights = {
+    hasSkills: candidateHasSkills,
+    evaluatedOpenRolesCount: openNonExpiredRecommended.length,
+    matchingRoles60Plus,
+    topMissingSkill: topMissingEntry
+      ? {
+          skill: topMissingEntry.skill,
+          openRolesCount: topMissingEntry.count,
+          searchPhrase: `Search: ${topMissingEntry.skill} practical concepts`,
+        }
+      : null,
+  };
+
+  const stageLabelMap: Record<string, string> = {
+    APPLIED: 'Applied',
+    SCREENING: 'Under review',
+    INTERVIEW: 'Interview',
+    SELECTED: 'Shortlisted',
+    OFFERED: 'Offered',
+    HIRED: 'Hired',
+    REJECTED: 'Closed',
+    WITHDRAWN: 'Withdrawn',
+  };
+
+  const recentActivity = [
+    ...recentHistory.map((h) => ({
+      id: `hist-${h.id}`,
+      kind: 'application' as const,
+      title: `${stageLabelMap[h.toStatus] ?? h.toStatus}: ${h.application.job.title}`,
+      detail: h.application.job.company.name,
+      href: `/candidate/applications/${h.application.id}`,
+      occurredAt: h.createdAt.toISOString(),
+    })),
+    ...upcomingInterviews.map((iv) => ({
+      id: `iv-${iv.id}`,
+      kind: 'interview' as const,
+      title: `Interview scheduled: ${iv.title}`,
+      detail: `${iv.application.job.title} · ${iv.application.job.company.name}`,
+      href: '/candidate/interviews',
+      occurredAt: iv.createdAt.toISOString(),
+    })),
+    ...pendingOffers.map((o) => ({
+      id: `offer-${o.id}`,
+      kind: 'offer' as const,
+      title: `Offer received: ${o.application.job.title}`,
+      detail: o.application.job.company.name,
+      href: `/candidate/offers/${o.id}`,
+      occurredAt: (o.issuedAt ?? now).toISOString(),
+    })),
+    ...recentResumes.map((r) => ({
+      id: `resume-${r.id}`,
+      kind: 'profile' as const,
+      title: `Resume uploaded: ${r.originalName}`,
+      detail: 'Candidate profile',
+      href: '/candidate/profile',
+      occurredAt: r.createdAt.toISOString(),
+    })),
+  ]
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+    .slice(0, 8);
+
   return {
     profileComplete: profileStrength.coreComplete,
     profileCompletionPercent: profileStrength.percent,
@@ -323,6 +479,9 @@ export async function getCandidateOverview(candidateId: string) {
       dueDate: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null,
     })),
     recommendedJobs: recommendedResult.data,
+    latestApplicationProgress,
+    recentActivity,
+    careerInsights,
     notifications,
     sparklines: {
       openJobs: build7DayTrend(recentPublishedJobs.map((j) => j.publishedAt), now),
