@@ -266,3 +266,73 @@ export const reviewOnboardingFormSchema = z
       });
     }
   });
+
+export const candidateEducationSchema = z
+  .object({
+    institution: z.string().trim().min(2, 'Enter school or institution name').max(160),
+    degree: z.string().trim().min(2, 'Enter degree or program').max(120),
+    fieldOfStudy: z.string().trim().max(120).nullable().optional(),
+    startYear: z.coerce.number().int().min(1950).max(2040),
+    endYear: z.coerce.number().int().min(1950).max(2045).nullable().optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.endYear != null && data.endYear < data.startYear) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endYear'],
+        message: 'End year cannot be earlier than start year',
+      });
+    }
+  });
+
+export const candidateExperienceSchema = z
+  .object({
+    company: z.string().trim().min(2, 'Enter company name').max(140),
+    roleTitle: z.string().trim().min(2, 'Enter role title').max(140),
+    location: z.string().trim().max(120).nullable().optional(),
+    startDate: z.string().trim().regex(/^\d{4}-\d{2}$/, 'Use YYYY-MM format (e.g. 2023-06)'),
+    endDate: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}$/, 'Use YYYY-MM format (e.g. 2025-02)')
+      .nullable()
+      .optional(),
+    isCurrent: z.boolean().default(false),
+    description: z.string().trim().max(2000).nullable().optional(),
+  })
+  .strict();
+
+export const candidateProjectSchema = z
+  .object({
+    title: z.string().trim().min(2, 'Enter project title').max(140),
+    url: z
+      .string()
+      .trim()
+      .max(255)
+      .nullable()
+      .optional()
+      .refine(
+        (v) => {
+          if (!v) return true;
+          try {
+            return new URL(v).protocol === 'https:';
+          } catch {
+            return false;
+          }
+        },
+        { message: 'Project link must start with https://' },
+      ),
+    highlights: z.string().trim().min(5, 'Describe key work and impact').max(2000),
+    skills: z.array(z.string().trim().min(1).max(50)).max(15).default([]),
+  })
+  .strict();
+
+export const candidateCertificationSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter certification name').max(160),
+    issuer: z.string().trim().min(2, 'Enter issuing organisation').max(140),
+    issuedYear: z.coerce.number().int().min(1950).max(2040),
+    credentialId: z.string().trim().max(100).nullable().optional(),
+  })
+  .strict();

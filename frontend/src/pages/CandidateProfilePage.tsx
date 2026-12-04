@@ -8,7 +8,9 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Download,
+  ExternalLink,
   Eye,
+  FileText,
   Mail,
   MapPin,
   Pencil,
@@ -25,6 +27,13 @@ import {
   type ProfileStrengthResult,
   type ResumeAnalysisResult,
 } from '@ats/shared';
+import {
+  CandidateProfileSections,
+  type ProfileCertificationItem,
+  type ProfileEducationItem,
+  type ProfileExperienceItem,
+  type ProfileProjectItem,
+} from '../components/CandidateProfileSections';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -38,6 +47,7 @@ import {
   Input,
   PersonAvatar,
   ProfileLinksBar,
+  ProgressBar,
   Select,
   Skeleton,
   useToast,
@@ -65,6 +75,21 @@ interface ProfileData {
   otherLinkLabel: string | null;
   otherLinkUrl: string | null;
   profileStrength: ProfileStrengthResult;
+  educations?: ProfileEducationItem[];
+  experiences?: ProfileExperienceItem[];
+  projects?: ProfileProjectItem[];
+  certifications?: ProfileCertificationItem[];
+  careerReadiness?: {
+    score: number;
+    formula: string;
+    profileStrengthPercent: number;
+    bestSkillCoveragePercent: number;
+    bestSkillTargetJob: string | null;
+    resumeCheckPercent: number;
+    resumePassedChecks: number;
+    resumeTotalChecks: number;
+    missingParts: string[];
+  };
 }
 
 interface ResumeItem {
@@ -148,6 +173,7 @@ export function CandidateProfilePage() {
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoDragging, setPhotoDragging] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [pdfPreviewTarget, setPdfPreviewTarget] = useState<ResumeItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ResumeItem | null>(null);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
@@ -472,7 +498,7 @@ export function CandidateProfilePage() {
   return (
     <CandidateShell title="Profile and resumes" fullWidth>
       <div className="space-y-6">
-        {/* Profile summary + 8-item strength header */}
+        {/* Profile summary + 8-item strength + Career readiness header */}
         {p && strength && (
           <section className="grid gap-6 lg:grid-cols-3">
             <div className="saas-card p-6 space-y-5 lg:col-span-2">
@@ -597,6 +623,70 @@ export function CandidateProfilePage() {
                 </div>
               )}
             </div>
+
+            {p.careerReadiness && (
+              <div className="saas-card p-6 space-y-4 lg:col-span-3">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <CompletionRing
+                      percent={p.careerReadiness.score}
+                      size={78}
+                      strokeWidth={8}
+                      label="Career readiness score"
+                    />
+                    <div>
+                      <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                        Career readiness score
+                      </h2>
+                      <p className="text-[12px] text-[var(--color-text-muted)]">
+                        Formula: {p.careerReadiness.formula}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge tone={p.careerReadiness.score >= 70 ? 'success' : 'violet'} className="tabular-nums">
+                    {p.careerReadiness.score}% ready
+                  </Badge>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 space-y-2">
+                    <ProgressBar
+                      value={p.careerReadiness.profileStrengthPercent}
+                      label={`Profile strength (50% weight): ${p.careerReadiness.profileStrengthPercent}%`}
+                    />
+                  </div>
+                  <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 space-y-2">
+                    <ProgressBar
+                      value={p.careerReadiness.bestSkillCoveragePercent}
+                      label={`Best-match skills (30% weight): ${p.careerReadiness.bestSkillCoveragePercent}%`}
+                    />
+                    {p.careerReadiness.bestSkillTargetJob && (
+                      <p className="text-[11px] text-[var(--color-text-muted)] truncate">
+                        Highest match: {p.careerReadiness.bestSkillTargetJob}
+                      </p>
+                    )}
+                  </div>
+                  <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 space-y-2">
+                    <ProgressBar
+                      value={p.careerReadiness.resumeCheckPercent}
+                      label={`Resume check passed (20% weight): ${p.careerReadiness.resumeCheckPercent}%`}
+                    />
+                    <p className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                      {p.careerReadiness.resumePassedChecks} of {p.careerReadiness.resumeTotalChecks} checklist items passed
+                    </p>
+                  </div>
+                </div>
+
+                {p.careerReadiness.missingParts.length > 0 && (
+                  <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-4 py-3 text-[12px]">
+                    <span className="font-semibold text-[var(--color-text)]">Missing parts: </span>
+                    <span className="text-[var(--color-text-muted)]">
+                      {p.careerReadiness.missingParts.join(' · ')}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </section>
         )}
 
@@ -838,6 +928,15 @@ export function CandidateProfilePage() {
                 </form>
               )}
             </section>
+
+            {p && (
+              <CandidateProfileSections
+                educations={p.educations ?? []}
+                experiences={p.experiences ?? []}
+                projects={p.projects ?? []}
+                certifications={p.certifications ?? []}
+              />
+            )}
           </div>
 
           {/* Right column: Resumes & Data Privacy */}
@@ -965,6 +1064,21 @@ export function CandidateProfilePage() {
                             <ClipboardCheck className="h-3.5 w-3.5" />
                             Resume check
                           </Button>
+                          {r.mimeType === 'application/pdf' ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setPdfPreviewTarget(r)}
+                            >
+                              <FileText className="h-3.5 w-3.5" />
+                              Preview PDF
+                            </Button>
+                          ) : (
+                            <span className="text-[11px] text-[var(--color-text-muted)]">
+                              DOCX download only
+                            </span>
+                          )}
                           <a
                             href={`/api/me/resumes/${r.id}/file`}
                             className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
@@ -1280,6 +1394,38 @@ export function CandidateProfilePage() {
 
             <div className="flex justify-end pt-2">
               <Button variant="secondary" onClick={() => setCheckResumeTarget(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      {/* Authorized PDF inline preview dialog */}
+      <Dialog
+        open={pdfPreviewTarget !== null}
+        onOpenChange={(open) => !open && setPdfPreviewTarget(null)}
+        title={pdfPreviewTarget ? `Preview: ${pdfPreviewTarget.label || pdfPreviewTarget.originalName}` : 'PDF Preview'}
+        description="Served inline to your authenticated session only."
+      >
+        {pdfPreviewTarget && (
+          <div className="space-y-4">
+            <iframe
+              title={`PDF preview of ${pdfPreviewTarget.originalName}`}
+              src={`/api/me/resumes/${pdfPreviewTarget.id}/file?inline=1`}
+              className="h-[65vh] w-full rounded-[10px] border border-[var(--color-border)] bg-white"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <a
+                href={`/api/me/resumes/${pdfPreviewTarget.id}/file?inline=1`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-primary)] hover:bg-[var(--color-sunken)]"
+              >
+                Open in new tab
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+              <Button variant="secondary" onClick={() => setPdfPreviewTarget(null)}>
                 Close
               </Button>
             </div>
