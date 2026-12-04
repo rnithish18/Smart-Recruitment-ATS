@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
 import type { Prisma } from '@prisma/client';
-import type { CreateJobInput, EmploymentType, JobStatus, UpdateJobInput, WorkMode } from '@ats/shared';
+import {
+  computeSmartMatch,
+  type CreateJobInput,
+  type EmploymentType,
+  type JobStatus,
+  type UpdateJobInput,
+  type WorkMode,
+} from '@ats/shared';
 import { prisma } from '../db/prisma.js';
 import { conflict, forbidden, notFound } from '../utils/errors.js';
 
@@ -14,17 +21,53 @@ function makeSlug(title: string): string {
   return `${base || 'job'}-${suffix}`;
 }
 
+export type PublicJobSort = 'newest' | 'closingSoon' | 'bestMatch';
+
 export async function listPublicJobs(query: {
   q?: string;
   department?: string;
   location?: string;
   workMode?: WorkMode;
   employmentType?: EmploymentType;
+  salaryMin?: number;
+  salaryMax?: number;
+  expMin?: number;
+  expMax?: number;
+  sort?: PublicJobSort;
+  candidateId?: string;
   page?: number;
   pageSize?: number;
 }) {
   const page = Math.max(1, query.page ?? 1);
   const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+  const andFilters: Prisma.JobWhereInput[] = [];
+
+  if (query.salaryMin !== undefined && Number.isFinite(query.salaryMin)) {
+    andFilters.push({
+      OR: [
+        { salaryMax: { gte: query.salaryMin } },
+        { AND: [{ salaryMax: null }, { salaryMin: { gte: query.salaryMin } }] },
+      ],
+    });
+  }
+  if (query.salaryMax !== undefined && Number.isFinite(query.salaryMax)) {
+    andFilters.push({
+      OR: [
+        { salaryMin: { lte: query.salaryMax } },
+        { AND: [{ salaryMin: null }, { salaryMax: { lte: query.salaryMax } }] },
+      ],
+    });
+  }
+  if (query.expMax !== undefined && Number.isFinite(query.expMax)) {
+    andFilters.push({
+      OR: [{ minExperienceYears: null }, { minExperienceYears: { lte: query.expMax } }],
+    });
+  }
+  if (query.expMin !== undefined && Number.isFinite(query.expMin)) {
+    andFilters.push({
+      minExperienceYears: { gte: query.expMin },
+    });
+  }
 
   const where: Prisma.JobWhereInput = {
     status: 'PUBLISHED',
@@ -46,14 +89,107 @@ export async function listPublicJobs(query: {
           ],
         }
       : {}),
+    ...(andFilters.length > 0 ? { AND: andFilters } : {}),
   };
+
+  const sortMode = query.sort ?? 'newest';
+
+  const mapRow = (j: {
+    id: string;
+    slug: string;
+    title: string;
+    department: string;
+    location: string;
+    workMode: WorkMode;
+    employmentType: EmploymentType;
+    skills: string[];
+    minExperienceYears: number | null;
+    salaryMin: number | null;
+    salaryMax: number | null;
+    salaryCurrency: string | null;
+    openingsCount: number;
+    publishedAt: Date | null;
+    closingAt: Date | null;
+    company: { name: string };
+  }) => ({
+    id: j.id,
+    slug: j.slug,
+    title: j.title,
+    department: j.department,
+    location: j.location,
+    workMode: j.workMode,
+    employmentType: j.employmentType,
+    skills: j.skills,
+    minExperienceYears: j.minExperienceYears,
+    salaryMin: j.salaryMin,
+    salaryMax: j.salaryMax,
+    salaryCurrency: j.salaryCurrency,
+    openingsCount: j.openingsCount,
+    publishedAt: j.publishedAt?.toISOString() ?? null,
+    closingAt: j.closingAt?.toISOString() ?? null,
+    companyName: j.company.name,
+  });
+
+  if (sortMode === 'bestMatch' && query.candidateId) {
+    const [allRows, profile, deptRows] = await Promise.all([
+      prisma.job.findMany({
+        where,
+        include: { company: { select: { name: true, slug: true } } },
+        orderBy: { publishedAt: 'desc' },
+      }),
+      prisma.candidateProfile.findUnique({
+        where: { userId: query.candidateId },
+        select: { skills: true, yearsExperience: true },
+      }),
+      prisma.job.findMany({
+        where: { status: 'PUBLISHED' },
+        distinct: ['department'],
+        select: { department: true },
+        orderBy: { department: 'asc' },
+      }),
+    ]);
+
+    const candData = {
+      skills: profile?.skills ?? [],
+      yearsExperience: profile?.yearsExperience ?? null,
+    };
+
+    const scored = allRows
+      .map((j) => ({
+        row: j,
+        score: computeSmartMatch(
+          { skills: j.skills, minExperienceYears: j.minExperienceYears },
+          candData,
+        ).score,
+      }))
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return (b.row.publishedAt?.getTime() ?? 0) - (a.row.publishedAt?.getTime() ?? 0);
+      });
+
+    const total = scored.length;
+    const paged = scored.slice((page - 1) * pageSize, page * pageSize).map((x) => mapRow(x.row));
+
+    return {
+      data: paged,
+      departments: deptRows.map((d) => d.department),
+      page,
+      pageSize,
+      total,
+    };
+  }
+
+  const orderBy: Prisma.JobOrderByWithRelationInput[] =
+    sortMode === 'closingSoon'
+      ? [{ closingAt: { sort: 'asc', nulls: 'last' } }, { publishedAt: 'desc' }]
+      : [{ publishedAt: 'desc' }];
 
   const [total, rows, deptRows] = await Promise.all([
     prisma.job.count({ where }),
     prisma.job.findMany({
       where,
       include: { company: { select: { name: true, slug: true } } },
-      orderBy: { publishedAt: 'desc' },
+      orderBy,
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
@@ -66,29 +202,23 @@ export async function listPublicJobs(query: {
   ]);
 
   return {
-    data: rows.map((j) => ({
-      id: j.id,
-      slug: j.slug,
-      title: j.title,
-      department: j.department,
-      location: j.location,
-      workMode: j.workMode,
-      employmentType: j.employmentType,
-      skills: j.skills,
-      minExperienceYears: j.minExperienceYears,
-      salaryMin: j.salaryMin,
-      salaryMax: j.salaryMax,
-      salaryCurrency: j.salaryCurrency,
-      openingsCount: j.openingsCount,
-      publishedAt: j.publishedAt?.toISOString() ?? null,
-      closingAt: j.closingAt?.toISOString() ?? null,
-      companyName: j.company.name,
-    })),
+    data: rows.map(mapRow),
     departments: deptRows.map((d) => d.department),
     page,
     pageSize,
     total,
   };
+}
+
+function computeSkillOverlapRatio(skillsA: string[], skillsB: string[]): number {
+  const setA = new Set(skillsA.map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const setB = new Set(skillsB.map((s) => s.trim().toLowerCase()).filter(Boolean));
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let shared = 0;
+  for (const s of setA) {
+    if (setB.has(s)) shared += 1;
+  }
+  return shared / Math.max(setA.size, setB.size);
 }
 
 export async function getPublicJobBySlug(slug: string) {
@@ -97,6 +227,50 @@ export async function getPublicJobBySlug(slug: string) {
     include: { company: { select: { name: true, slug: true, timeZone: true } } },
   });
   if (!job) throw notFound('Job not found');
+
+  const candidateOthers = await prisma.job.findMany({
+    where: {
+      status: 'PUBLISHED',
+      id: { not: job.id },
+      OR: [{ closingAt: null }, { closingAt: { gte: new Date() } }],
+    },
+    include: { company: { select: { name: true } } },
+    orderBy: { publishedAt: 'desc' },
+    take: 40,
+  });
+
+  const similarJobs = candidateOthers
+    .map((other) => {
+      const sameDept = other.department.trim().toLowerCase() === job.department.trim().toLowerCase();
+      const overlapRatio = computeSkillOverlapRatio(job.skills, other.skills);
+      return { other, sameDept, overlapRatio };
+    })
+    .filter((entry) => entry.sameDept || entry.overlapRatio >= 0.4)
+    .sort((a, b) => {
+      if (a.overlapRatio !== b.overlapRatio) return b.overlapRatio - a.overlapRatio;
+      if (a.sameDept !== b.sameDept) return a.sameDept ? -1 : 1;
+      return (b.other.publishedAt?.getTime() ?? 0) - (a.other.publishedAt?.getTime() ?? 0);
+    })
+    .slice(0, 4)
+    .map(({ other, sameDept, overlapRatio }) => ({
+      id: other.id,
+      slug: other.slug,
+      title: other.title,
+      department: other.department,
+      location: other.location,
+      workMode: other.workMode,
+      employmentType: other.employmentType,
+      salaryMin: other.salaryMin,
+      salaryMax: other.salaryMax,
+      salaryCurrency: other.salaryCurrency,
+      closingAt: other.closingAt?.toISOString() ?? null,
+      companyName: other.company.name,
+      similarityReason:
+        overlapRatio >= 0.4
+          ? `${Math.round(overlapRatio * 100)}% skills overlap`
+          : `Same department (${other.department})`,
+      sameDepartment: sameDept,
+    }));
 
   return {
     id: job.id,
@@ -117,6 +291,7 @@ export async function getPublicJobBySlug(slug: string) {
     publishedAt: job.publishedAt?.toISOString() ?? null,
     closingAt: job.closingAt?.toISOString() ?? null,
     companyName: job.company.name,
+    similarJobs,
   };
 }
 

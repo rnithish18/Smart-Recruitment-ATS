@@ -16,7 +16,9 @@ import {
   Dialog,
   EmptyState,
   ErrorState,
+  Input,
   Pagination,
+  Select,
   TableSkeleton,
   useToast,
 } from '../components/ui';
@@ -50,6 +52,10 @@ export function PublicJobsPage() {
   const location = searchParams.get('location') ?? '';
   const workMode = searchParams.get('workMode') ?? 'ALL';
   const employmentType = searchParams.get('employmentType') ?? 'ALL';
+  const salaryMin = searchParams.get('salaryMin') ?? '';
+  const salaryMax = searchParams.get('salaryMax') ?? '';
+  const expLevel = searchParams.get('expLevel') ?? 'ALL';
+  const sort = searchParams.get('sort') ?? 'newest';
   const page = Number(searchParams.get('page') ?? 1) || 1;
 
   const [quickApplyJob, setQuickApplyJob] = useState<PublicJobSummary | null>(null);
@@ -76,12 +82,29 @@ export function PublicJobsPage() {
     setSearchParams(next);
   };
 
+  const expBounds =
+    expLevel === 'ENTRY_0_1'
+      ? { expMax: '1' }
+      : expLevel === 'UP_TO_3'
+        ? { expMax: '3' }
+        : expLevel === 'UP_TO_5'
+          ? { expMax: '5' }
+          : expLevel === 'SENIOR_5_PLUS'
+            ? { expMin: '5' }
+            : {};
+
+  const effectiveSort = sort === 'bestMatch' && !isCandidate ? 'newest' : sort;
+
   const queryStr = new URLSearchParams({
     ...(q ? { q } : {}),
     ...(department ? { department } : {}),
     ...(location ? { location } : {}),
     ...(workMode !== 'ALL' ? { workMode } : {}),
     ...(employmentType !== 'ALL' ? { employmentType } : {}),
+    ...(salaryMin && /^\d+$/.test(salaryMin) ? { salaryMin } : {}),
+    ...(salaryMax && /^\d+$/.test(salaryMax) ? { salaryMax } : {}),
+    ...expBounds,
+    ...(effectiveSort !== 'newest' ? { sort: effectiveSort } : {}),
     page: String(page),
     pageSize: '20',
   }).toString();
@@ -171,7 +194,15 @@ export function PublicJobsPage() {
 
   const departments = data?.departments ?? [];
   const hasActiveFilters = Boolean(
-    q || department || location || workMode !== 'ALL' || employmentType !== 'ALL',
+    q ||
+      department ||
+      location ||
+      workMode !== 'ALL' ||
+      employmentType !== 'ALL' ||
+      salaryMin ||
+      salaryMax ||
+      expLevel !== 'ALL' ||
+      effectiveSort !== 'newest',
   );
 
   const chipClass = (active: boolean) =>
@@ -223,6 +254,50 @@ export function PublicJobsPage() {
               className="min-h-[44px] sm:min-h-[38px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px] placeholder:text-[var(--color-text-muted)]"
             />
           </div>
+        </div>
+
+        {/* Salary range, experience level & sort controls */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Input
+            id="jobs-salary-min"
+            label="Min salary"
+            type="number"
+            min={0}
+            placeholder="e.g. 600000"
+            value={salaryMin}
+            onChange={(e) => updateParam('salaryMin', e.target.value.replace(/[^0-9]/g, ''))}
+          />
+          <Input
+            id="jobs-salary-max"
+            label="Max salary"
+            type="number"
+            min={0}
+            placeholder="e.g. 2500000"
+            value={salaryMax}
+            onChange={(e) => updateParam('salaryMax', e.target.value.replace(/[^0-9]/g, ''))}
+          />
+          <Select
+            label="Experience level"
+            value={expLevel}
+            onValueChange={(val) => updateParam('expLevel', val)}
+            options={[
+              { value: 'ALL', label: 'Any experience' },
+              { value: 'ENTRY_0_1', label: 'Entry (0–1 yr)' },
+              { value: 'UP_TO_3', label: 'Up to 3 yrs' },
+              { value: 'UP_TO_5', label: 'Up to 5 yrs' },
+              { value: 'SENIOR_5_PLUS', label: '5+ yrs' },
+            ]}
+          />
+          <Select
+            label="Sort by"
+            value={effectiveSort}
+            onValueChange={(val) => updateParam('sort', val === 'newest' ? '' : val)}
+            options={[
+              { value: 'newest', label: 'Newest first' },
+              { value: 'closingSoon', label: 'Closing soon' },
+              ...(isCandidate ? [{ value: 'bestMatch', label: 'Best match (for you)' }] : []),
+            ]}
+          />
         </div>
 
         {/* Department category chips built from real values */}

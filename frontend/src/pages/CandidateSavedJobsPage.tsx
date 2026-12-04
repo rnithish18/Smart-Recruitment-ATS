@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellPlus, Bookmark, Clock, Trash2 } from 'lucide-react';
+import { BellPlus, Bookmark, Clock, GitCompare, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatClosingCountdown, type SmartMatchResult, type WorkMode } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
   Button,
+  Checkbox,
   CompanyTile,
   EmptyState,
   ErrorState,
@@ -22,7 +23,12 @@ interface SavedJobRow {
   savedAt: string;
   alreadyApplied: boolean;
   match: SmartMatchResult;
-  job: PublicJobSummary & { closingAt?: string | null };
+  job: PublicJobSummary & {
+    closingAt?: string | null;
+    status?: string;
+    isClosed?: boolean;
+    isExpired?: boolean;
+  };
 }
 
 interface JobAlertItem {
@@ -46,6 +52,9 @@ export function CandidateSavedJobsPage() {
   const [alertLocation, setAlertLocation] = useState('');
   const [alertWorkMode, setAlertWorkMode] = useState<'ANY' | WorkMode>('ANY');
   const [alertError, setAlertError] = useState<string | null>(null);
+  const [deptFilter, setDeptFilter] = useState('ALL');
+  const [locationFilter, setLocationFilter] = useState('ALL');
+  const [compareIds, setCompareIds] = useState<string[]>([]);
 
   const savedQuery = useQuery({
     queryKey: ['candidate', 'saved-jobs'],
@@ -117,8 +126,46 @@ export function CandidateSavedJobsPage() {
     },
   });
 
-  const rows = savedQuery.data?.data ?? [];
+  const rows = useMemo(() => savedQuery.data?.data ?? [], [savedQuery.data]);
   const alerts = alertsQuery.data?.data ?? [];
+
+  const departments = useMemo(
+    () => Array.from(new Set(rows.map((r) => r.job.department))).sort(),
+    [rows],
+  );
+  const locations = useMemo(
+    () => Array.from(new Set(rows.map((r) => r.job.location))).sort(),
+    [rows],
+  );
+
+  const filteredRows = useMemo(
+    () =>
+      rows.filter((r) => {
+        if (deptFilter !== 'ALL' && r.job.department !== deptFilter) return false;
+        if (locationFilter !== 'ALL' && r.job.location !== locationFilter) return false;
+        return true;
+      }),
+    [rows, deptFilter, locationFilter],
+  );
+
+  const comparedRows = useMemo(
+    () => rows.filter((r) => compareIds.includes(r.job.id)).slice(0, 3),
+    [rows, compareIds],
+  );
+
+  const toggleCompare = (jobId: string, checked: boolean) => {
+    setCompareIds((prev) => {
+      if (checked) {
+        if (prev.includes(jobId)) return prev;
+        if (prev.length >= 3) {
+          showToast('Select up to 3 saved jobs to compare', 'error');
+          return prev;
+        }
+        return [...prev, jobId];
+      }
+      return prev.filter((id) => id !== jobId);
+    });
+  };
 
   return (
     <CandidateShell
@@ -156,70 +203,250 @@ export function CandidateSavedJobsPage() {
       )}
 
       {rows.length > 0 && (
-        <div className="grid max-w-[920px] gap-4 md:grid-cols-2">
-          {rows.map(({ job, match, alreadyApplied }) => {
-            const salary = formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency);
-            const countdown = formatClosingCountdown(job.closingAt);
+        <div className="space-y-5 max-w-[960px]">
+          <div className="saas-card grid gap-3 p-4 sm:grid-cols-3">
+            <Select
+              label="Filter by department"
+              value={deptFilter}
+              onValueChange={setDeptFilter}
+              options={[
+                { value: 'ALL', label: 'All departments' },
+                ...departments.map((d) => ({ value: d, label: d })),
+              ]}
+            />
+            <Select
+              label="Filter by location"
+              value={locationFilter}
+              onValueChange={setLocationFilter}
+              options={[
+                { value: 'ALL', label: 'All locations' },
+                ...locations.map((l) => ({ value: l, label: l })),
+              ]}
+            />
+            <div className="flex items-end justify-between gap-2 pb-1">
+              <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                Showing {filteredRows.length} of {rows.length} saved
+              </span>
+              {(deptFilter !== 'ALL' || locationFilter !== 'ALL') && (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="sm"
+                  onClick={() => {
+                    setDeptFilter('ALL');
+                    setLocationFilter('ALL');
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
+          </div>
 
-            return (
-              <div key={job.id} className="saas-card flex flex-col justify-between gap-4 p-5">
-                <div className="flex items-start gap-3.5">
-                  <CompanyTile name={job.companyName} size="md" />
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        to={`/jobs/${job.slug}`}
-                        className="text-[16px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)]"
-                      >
-                        {job.title}
-                      </Link>
-                      {hasSkills ? (
-                        <Badge tone={match.score >= 70 ? 'success' : 'violet'}>
-                          {match.score}% match
-                        </Badge>
-                      ) : (
-                        <Badge tone="neutral">Add your skills to see matches</Badge>
-                      )}
+          {filteredRows.length === 0 ? (
+            <EmptyState
+              illustration="search"
+              message="No saved jobs match the selected department or location."
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {filteredRows.map(({ job, match, alreadyApplied }) => {
+                const salary = formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency);
+                const countdown = formatClosingCountdown(job.closingAt);
+                const isClosed = Boolean(job.isClosed || job.status === 'CLOSED');
+                const isExpired = Boolean(!isClosed && (job.isExpired || countdown?.isExpired));
+                const isCompared = compareIds.includes(job.id);
+
+                return (
+                  <div key={job.id} className="saas-card flex flex-col justify-between gap-4 p-5">
+                    <div className="flex items-start gap-3.5">
+                      <CompanyTile name={job.companyName} size="md" />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {isClosed ? (
+                            <span className="text-[16px] font-semibold text-[var(--color-text)]">
+                              {job.title}
+                            </span>
+                          ) : (
+                            <Link
+                              to={`/jobs/${job.slug}`}
+                              className="text-[16px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)]"
+                            >
+                              {job.title}
+                            </Link>
+                          )}
+                          {isClosed && <Badge tone="danger">Closed</Badge>}
+                          {isExpired && <Badge tone="warning">Expired</Badge>}
+                          {hasSkills ? (
+                            <Badge tone={match.score >= 70 ? 'success' : 'violet'}>
+                              {match.score}% match
+                            </Badge>
+                          ) : (
+                            <Badge tone="neutral">Add your skills to see matches</Badge>
+                          )}
+                        </div>
+                        <p className="text-[13px] text-[var(--color-text-muted)]">
+                          {job.companyName} · {job.department} · {job.location}
+                          {salary ? ` · ${salary}` : ''}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          <Badge tone="info">{job.workMode}</Badge>
+                          <Badge tone="neutral">{job.employmentType.replace('_', ' ')}</Badge>
+                          {alreadyApplied && <Badge tone="success">Applied</Badge>}
+                          {!isClosed && countdown && (
+                            <Badge tone={countdown.isClosingSoon ? 'warning' : 'outline'}>
+                              <Clock className="mr-1 inline h-3 w-3" />
+                              {countdown.label}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <p className="text-[13px] text-[var(--color-text-muted)]">
-                      {job.companyName} · {job.department} · {job.location}
-                      {salary ? ` · ${salary}` : ''}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      <Badge tone="info">{job.workMode}</Badge>
-                      <Badge tone="neutral">{job.employmentType.replace('_', ' ')}</Badge>
-                      {alreadyApplied && <Badge tone="success">Applied</Badge>}
-                      {countdown && (
-                        <Badge tone={countdown.isClosingSoon ? 'warning' : 'outline'}>
-                          <Clock className="mr-1 inline h-3 w-3" />
-                          {countdown.label}
-                        </Badge>
-                      )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        {isClosed ? (
+                          <span className="text-[12px] text-[var(--color-text-muted)]">
+                            No longer accepting applications
+                          </span>
+                        ) : (
+                          <Link
+                            to={`/jobs/${job.slug}`}
+                            className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                          >
+                            View details
+                          </Link>
+                        )}
+                        <Checkbox
+                          label="Compare"
+                          checked={isCompared}
+                          onCheckedChange={(chk) => toggleCompare(job.id, chk)}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="sm"
+                        loading={removeMutation.isPending}
+                        onClick={() => {
+                          setCompareIds((prev) => prev.filter((id) => id !== job.id));
+                          removeMutation.mutate(job.id);
+                        }}
+                      >
+                        <Bookmark className="h-3.5 w-3.5 fill-current text-[var(--color-primary)]" />
+                        Remove
+                      </Button>
                     </div>
                   </div>
-                </div>
+                );
+              })}
+            </div>
+          )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
-                  <Link
-                    to={`/jobs/${job.slug}`}
-                    className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                  >
-                    View details
-                  </Link>
-                  <Button
-                    type="button"
-                    variant="quiet"
-                    size="sm"
-                    loading={removeMutation.isPending}
-                    onClick={() => removeMutation.mutate(job.id)}
-                  >
-                    <Bookmark className="h-3.5 w-3.5 fill-current text-[var(--color-primary)]" />
-                    Remove
-                  </Button>
+          {/* Factual side-by-side comparison of 2–3 saved jobs */}
+          {comparedRows.length > 0 && (
+            <section className="saas-card p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <GitCompare className="h-4 w-4 text-[var(--color-primary)]" />
+                  <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                    Compare saved roles ({comparedRows.length}/3)
+                  </h2>
                 </div>
+                <Button variant="quiet" size="sm" onClick={() => setCompareIds([])}>
+                  Clear selection
+                </Button>
               </div>
-            );
-          })}
+              {comparedRows.length < 2 ? (
+                <p className="text-[13px] text-[var(--color-text-muted)]">
+                  Select at least 2 saved jobs above to view a side-by-side factual comparison.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-[13px]">
+                    <thead>
+                      <tr className="border-b border-[var(--color-border)] text-[var(--color-text-muted)]">
+                        <th className="py-2 pr-4 font-semibold">Attribute</th>
+                        {comparedRows.map(({ job }) => (
+                          <th key={job.id} className="py-2 px-3 font-semibold text-[var(--color-text)]">
+                            {job.title}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--color-border)]">
+                      <tr>
+                        <th className="py-2.5 pr-4 font-medium text-[var(--color-text-muted)]">Company</th>
+                        {comparedRows.map(({ job }) => (
+                          <td key={job.id} className="py-2.5 px-3">{job.companyName}</td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th className="py-2.5 pr-4 font-medium text-[var(--color-text-muted)]">Status</th>
+                        {comparedRows.map(({ job }) => (
+                          <td key={job.id} className="py-2.5 px-3">
+                            {job.isClosed ? 'Closed' : job.isExpired ? 'Expired' : 'Open'}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th className="py-2.5 pr-4 font-medium text-[var(--color-text-muted)]">Department & location</th>
+                        {comparedRows.map(({ job }) => (
+                          <td key={job.id} className="py-2.5 px-3">{job.department} · {job.location}</td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th className="py-2.5 pr-4 font-medium text-[var(--color-text-muted)]">Work mode</th>
+                        {comparedRows.map(({ job }) => (
+                          <td key={job.id} className="py-2.5 px-3">{job.workMode} · {job.employmentType.replace('_', ' ')}</td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th className="py-2.5 pr-4 font-medium text-[var(--color-text-muted)]">Salary</th>
+                        {comparedRows.map(({ job }) => (
+                          <td key={job.id} className="py-2.5 px-3">
+                            {formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency) ?? 'Not listed'}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th className="py-2.5 pr-4 font-medium text-[var(--color-text-muted)]">Required experience</th>
+                        {comparedRows.map(({ job }) => (
+                          <td key={job.id} className="py-2.5 px-3 tabular-nums">
+                            {job.minExperienceYears != null ? `${job.minExperienceYears}+ yrs` : 'Not specified'}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th className="py-2.5 pr-4 font-medium text-[var(--color-text-muted)]">Closing date</th>
+                        {comparedRows.map(({ job }) => (
+                          <td key={job.id} className="py-2.5 px-3 tabular-nums">
+                            {job.closingAt ? new Date(job.closingAt).toLocaleDateString('en-IN') : 'Open until filled'}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th className="py-2.5 pr-4 font-medium text-[var(--color-text-muted)]">Your match score</th>
+                        {comparedRows.map(({ job, match }) => (
+                          <td key={job.id} className="py-2.5 px-3 tabular-nums">
+                            {hasSkills ? `${match.score}%` : 'Add skills first'}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th className="py-2.5 pr-4 font-medium text-[var(--color-text-muted)]">Required skills</th>
+                        {comparedRows.map(({ job }) => (
+                          <td key={job.id} className="py-2.5 px-3">
+                            {job.skills && job.skills.length > 0 ? job.skills.join(', ') : 'None listed'}
+                          </td>
+                        ))}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 

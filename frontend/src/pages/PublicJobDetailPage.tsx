@@ -20,10 +20,27 @@ import { ApiClientError, apiRequest } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
 
+interface SimilarJobSummary {
+  id: string;
+  slug: string;
+  title: string;
+  department: string;
+  location: string;
+  workMode: string;
+  employmentType: string;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryCurrency: string | null;
+  closingAt: string | null;
+  companyName: string;
+  similarityReason: string;
+}
+
 interface PublicJobDetail extends PublicJobSummary {
   description: string;
   requirements: string;
   closingAt?: string | null;
+  similarJobs?: SimilarJobSummary[];
 }
 
 interface ResumeSummary {
@@ -44,6 +61,7 @@ export function PublicJobDetailPage() {
   const [quickApplyOpen, setQuickApplyOpen] = useState(false);
   const [quickApplyError, setQuickApplyError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['public', 'job', slug],
@@ -279,9 +297,30 @@ export function PublicJobDetailPage() {
 
             <section className="space-y-2">
               <h2 className="text-[16px] font-semibold text-[var(--color-text)]">Role overview</h2>
-              <p className="whitespace-pre-line text-[14px] text-[var(--color-text)]">
-                {job.description}
-              </p>
+              {(() => {
+                const limit = 320;
+                const isLong = job.description.length > limit;
+                const visibleText =
+                  isLong && !descExpanded ? `${job.description.slice(0, limit).trimEnd()}...` : job.description;
+                return (
+                  <div className="space-y-2">
+                    <p className="whitespace-pre-line text-[14px] text-[var(--color-text)]">
+                      {visibleText}
+                    </p>
+                    {isLong && (
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="sm"
+                        aria-expanded={descExpanded}
+                        onClick={() => setDescExpanded((v) => !v)}
+                      >
+                        {descExpanded ? 'Show less' : 'Show full description'}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
 
             <section className="space-y-2">
@@ -390,6 +429,57 @@ export function PublicJobDetailPage() {
                   </div>
                 </>
               )}
+            </section>
+          )}
+
+          {/* Similar open roles (same department or >=40% required-skills overlap) */}
+          {job.similarJobs && job.similarJobs.length > 0 && (
+            <section className="saas-card p-6 space-y-4">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                  Similar open roles
+                </h2>
+                <p className="text-[12px] text-[var(--color-text-muted)]">
+                  Published openings sharing this department or at least 40% of required skills
+                </p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {job.similarJobs.map((sim) => {
+                  const simSalary = formatSalaryRange(sim.salaryMin, sim.salaryMax, sim.salaryCurrency);
+                  const simCountdown = formatClosingCountdown(sim.closingAt);
+                  return (
+                    <Link
+                      key={sim.id}
+                      to={`/jobs/${sim.slug}`}
+                      className="block rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 hover:border-[var(--color-primary)] transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <CompanyTile name={sim.companyName} size="sm" />
+                          <div className="min-w-0">
+                            <p className="truncate text-[14px] font-semibold text-[var(--color-text)]">
+                              {sim.title}
+                            </p>
+                            <p className="truncate text-[12px] text-[var(--color-text-muted)]">
+                              {sim.companyName} · {sim.location}
+                            </p>
+                          </div>
+                        </div>
+                        <Badge tone="violet">{sim.similarityReason}</Badge>
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        <Badge tone="info">{sim.workMode}</Badge>
+                        {simSalary && <Badge tone="neutral">{simSalary}</Badge>}
+                        {simCountdown && (
+                          <Badge tone={simCountdown.isClosingSoon ? 'warning' : 'outline'}>
+                            {simCountdown.label}
+                          </Badge>
+                        )}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
             </section>
           )}
         </>

@@ -620,7 +620,7 @@ export async function listSavedJobs(candidateId: string) {
     prisma.savedJob.findMany({
       where: {
         candidateId,
-        job: { status: 'PUBLISHED' },
+        job: { status: { in: ['PUBLISHED', 'CLOSED'] } },
       },
       include: {
         job: {
@@ -640,6 +640,7 @@ export async function listSavedJobs(candidateId: string) {
     skills: profile?.skills ?? [],
     yearsExperience: profile?.yearsExperience ?? null,
   };
+  const nowMs = Date.now();
 
   return savedRows.map((row) => ({
     savedAt: row.createdAt.toISOString(),
@@ -662,6 +663,9 @@ export async function listSavedJobs(candidateId: string) {
       salaryMax: row.job.salaryMax,
       salaryCurrency: row.job.salaryCurrency,
       openingsCount: row.job.openingsCount,
+      status: row.job.status,
+      isClosed: row.job.status === 'CLOSED',
+      isExpired: Boolean(row.job.closingAt && row.job.closingAt.getTime() < nowMs),
       publishedAt: row.job.publishedAt?.toISOString() ?? null,
       closingAt: row.job.closingAt?.toISOString() ?? null,
       companyName: row.job.company.name,
