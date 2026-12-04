@@ -125,3 +125,35 @@ export const listMyInterviews: RequestHandler = async (req, res, next) => {
     next(err);
   }
 };
+
+export const downloadMyInterviewIcs: RequestHandler = async (req, res, next) => {
+  try {
+    const ics = await interviewService.getCandidateInterviewIcs(
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${ics.filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(ics.content);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadStaffInterviewIcs: RequestHandler = async (req, res, next) => {
+  try {
+    const ics = await interviewService.getStaffInterviewIcs(
+      req.currentUser!.companyId,
+      String(req.params.id),
+    );
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${ics.filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(ics.content);
+  } catch (err) {
+    next(err);
+  }
+};

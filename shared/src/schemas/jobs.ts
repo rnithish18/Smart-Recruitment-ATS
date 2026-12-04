@@ -19,9 +19,51 @@ const optionalNonNegativeYears = z.preprocess(
 const jobSkillsArray = z.array(z.string().trim().min(1).max(50)).max(30);
 
 const optionalClosingDate = z.preprocess(
-  (val) => (val === '' || val === null || val === undefined ? null : val),
+  (val) => {
+    if (val === '' || val === null || val === undefined) return null;
+    if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
+      return `${val.trim()}T23:59:59.000Z`;
+    }
+    return val;
+  },
   z.string().datetime({ offset: true }).nullable().optional(),
 );
+
+export interface ClosingCountdown {
+  label: string;
+  daysRemaining: number;
+  isClosingSoon: boolean;
+  isExpired: boolean;
+}
+
+export function formatClosingCountdown(
+  closingAt: string | Date | null | undefined,
+  now: Date = new Date(),
+): ClosingCountdown | null {
+  if (!closingAt) return null;
+  const target = closingAt instanceof Date ? closingAt : new Date(closingAt);
+  if (Number.isNaN(target.getTime())) return null;
+
+  const diffMs = target.getTime() - now.getTime();
+  if (diffMs < 0) {
+    return {
+      label: 'Closing date passed',
+      daysRemaining: -1,
+      isClosingSoon: false,
+      isExpired: true,
+    };
+  }
+
+  const daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+  const label =
+    daysRemaining === 1 ? 'Closes in 1 day' : `Closes in ${daysRemaining} days`;
+  return {
+    label,
+    daysRemaining,
+    isClosingSoon: daysRemaining <= 7,
+    isExpired: false,
+  };
+}
 
 export const createJobSchema = z
   .object({

@@ -6,6 +6,7 @@ import {
   candidateProfileSchema,
   photoVisibilitySchema,
   submitApplicationSchema,
+  withdrawApplicationSchema,
 } from '@ats/shared';
 import { env } from '../config/env.js';
 import * as candidateAssistService from '../services/candidateAssistService.js';
@@ -61,8 +62,8 @@ export const uploadResume: RequestHandler = async (req, res, next) => {
       throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', check.reason ?? 'Unsupported file type');
     }
 
-    const resume = await candidateService.saveCandidateResume(req.currentUser!.id, req.file);
-    res.status(201).json({ resume });
+    const result = await candidateService.saveCandidateResume(req.currentUser!.id, req.file);
+    res.status(201).json(result);
   } catch (err) {
     next(err);
   }
@@ -262,10 +263,7 @@ export const removeSavedJob: RequestHandler = async (req, res, next) => {
 
 export const withdrawMyApplication: RequestHandler = async (req, res, next) => {
   try {
-    const version = Number(req.body?.version);
-    if (!Number.isInteger(version) || version < 1) {
-      throw badRequest('Current application version is required');
-    }
+    const input = withdrawApplicationSchema.parse(req.body);
     const application = await pipelineService.transitionApplicationStatus({
       applicationId: String(req.params.id),
       actorId: req.currentUser!.id,
@@ -273,8 +271,8 @@ export const withdrawMyApplication: RequestHandler = async (req, res, next) => {
       actorCompanyId: null,
       input: {
         toStatus: 'WITHDRAWN',
-        version,
-        reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined,
+        version: input.version,
+        reason: input.reason,
       },
     });
     res.json({ application });

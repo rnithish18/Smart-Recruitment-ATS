@@ -20,32 +20,32 @@ CSRF: Fetch token via `GET /api/auth/csrf`, send in `x-csrf-token` header on all
 - `POST /api/auth/change-password` -> `{ "currentPassword", "newPassword" }` -> `200` `{ "user": AuthUser }`
 
 ### Public Jobs
-- `GET /api/public/jobs?q=&department=&location=&workMode=&employmentType=&page=&pageSize=` -> Paginated published jobs (`skills`, `minExperienceYears`, and available `departments`)
-- `GET /api/public/jobs/:slug` -> `{ "job": PublicJobDetail }`
+- `GET /api/public/jobs?q=&department=&location=&workMode=&employmentType=&page=&pageSize=` -> Paginated published jobs (`skills`, `minExperienceYears`, `closingAt`, and available `departments`)
+- `GET /api/public/jobs/:slug` -> `{ "job": PublicJobDetail }` (includes optional `closingAt`)
 
 ### Candidate (`/api/me/*`)
-- `GET /api/me/overview` -> Dashboard summary (includes 8-item `profileStrength`, `profileSummary`, `nextBestStep`, `savedJobsCount`, recommended top 12, onboarding preview, notification bell items)
+- `GET /api/me/overview` -> Dashboard summary (includes 8-item `profileStrength`, `profileSummary`, `nextBestStep`, `savedJobsCount`, recommended top 12, onboarding preview, notification bell items including saved `"Closing soon: ..."` roles)
 - `GET, PUT /api/me/profile` -> Candidate profile, validated HTTPS profile links (`linkedinUrl`, `githubUrl`, `leetcodeUrl`, `hackerrankUrl`, `kaggleUrl`, `portfolioUrl`, `otherLinkLabel`, `otherLinkUrl`), and `profileStrength`
 - `GET, POST, DELETE /api/me/photo` -> Private candidate photo upload (`<= 2 MB` JPG/PNG/WebP normalized to `256x256` WebP with EXIF stripped, served with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`)
 - `PATCH /api/me/photo-visibility` -> `{ "showPhotoToRecruiters": boolean }` (defaults `false`)
 - `GET /api/me/saved-jobs`, `POST /api/me/saved-jobs/:jobId`, `DELETE /api/me/saved-jobs/:jobId` -> Candidate bookmark list for published jobs
-- `GET, POST /api/me/resumes`, `GET /api/me/resumes/:id/file`, `DELETE /api/me/resumes/:id`
+- `GET, POST /api/me/resumes`, `GET /api/me/resumes/:id/file`, `DELETE /api/me/resumes/:id` (`POST` returns `{ "resume", "duplicateWarning" }` when active `sha256` matches an existing file without blocking upload; list includes `isDuplicateContent`)
 - `POST /api/me/resumes/:id/analysis` -> Rate-limited, rule-based in-memory PDF/DOCX checklist (`{ "jobId"?: uuid }` -> `"Automated checklist, not a hiring decision"`; extracted text never stored or logged)
 - `GET /api/me/recommended-jobs` -> Candidate-only rule-based smart match list (returns `candidateHasSkills` and `saved` flag alongside 80% skill match + 20% experience fit)
 - `GET /api/me/jobs/:jobId/match` -> Candidate-only smart match score & rule-based skill gap suggestions (`candidateHasSkills` included)
-- `POST /api/me/jobs/:jobId/application-start`, `POST /api/me/jobs/:jobId/applications`
-- `GET /api/me/applications`, `GET /api/me/applications/:id`, `POST /api/me/applications/:id/withdraw`
-- `GET /api/me/interviews` (includes `jobId` for interview prep link; never includes feedback)
+- `POST /api/me/jobs/:jobId/application-start`, `POST /api/me/jobs/:jobId/applications` (blocks if `closingAt` deadline has passed with `409`)
+- `GET /api/me/applications`, `GET /api/me/applications/:id`, `POST /api/me/applications/:id/withdraw` (`{ "version", "reason"? }`, `.strict()` Zod checked)
+- `GET /api/me/interviews` (includes `jobId` for interview prep link; never includes feedback), `GET /api/me/interviews/:id/ics` (`text/calendar` `.ics` download; `404` other candidate / `409` cancelled)
 - `GET /api/me/offers`, `GET /api/me/offers/:id`, `GET /api/me/offers/:id/pdf`, `POST /api/me/offers/:id/accept`, `POST /api/me/offers/:id/decline`
 - `GET /api/me/onboarding`, `POST /api/me/onboarding/:taskId/complete`
 
 ### Staff: Jobs, Pipeline, Interviews, Offers, Onboarding, Analytics (`HR`, `ADMIN`)
-- `GET, POST /api/jobs`, `GET, PATCH /api/jobs/:id`, `POST /api/jobs/:id/publish|close|archive`
-- `GET /api/applications`, `GET /api/applications/:id`, `GET /api/applications/:id/history`, `GET /api/applications/:id/resume`, `POST /api/applications/:id/transitions`
-- `GET /api/candidates?q=&page=&pageSize=` -> Scoped to company applicants (includes validated links; `photoUrl` only when `showPhotoToRecruiters` is true)
+- `GET, POST /api/jobs`, `GET, PATCH /api/jobs/:id` (accepts optional `closingAt` date/datetime), `POST /api/jobs/:id/publish|close|archive`
+- `GET /api/applications`, `GET /api/applications/export.csv` (company-scoped CSV download respecting filters with formula escaping, no scores), `GET /api/applications/:id`, `GET /api/applications/:id/history`, `GET /api/applications/:id/resume`, `POST /api/applications/:id/transitions`
+- `GET /api/candidates?q=&page=&pageSize=`, `GET /api/candidates/export.csv?q=` -> Scoped to company applicants (includes validated links; `photoUrl` only when `showPhotoToRecruiters` is true)
 - `GET /api/candidates/:id/photo` -> Authorized applicant WebP photo (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`); returns `404` for other companies, non-applicants, or when consent is off
 - `GET /api/staff`
-- `GET, POST /api/interviews`, `GET, PATCH /api/interviews/:id`, `POST /api/interviews/:id/cancel|complete|feedback`
+- `GET, POST /api/interviews`, `GET /api/interviews/:id`, `GET /api/interviews/:id/ics` (`text/calendar` `.ics` download scoped to company), `PATCH /api/interviews/:id`, `POST /api/interviews/:id/cancel|complete|feedback`
 - `GET, POST /api/offer-templates`, `PATCH /api/offer-templates/:id`, `POST /api/offer-templates/:id/approve` (`ADMIN` only)
 - `GET /api/offers`, `POST /api/applications/:id/offers`, `GET, PATCH /api/offers/:id`, `POST /api/offers/:id/issue`, `GET /api/offers/:id/pdf`
 - `GET /api/onboarding`, `GET, POST /api/applications/:id/onboarding-tasks`, `PATCH /api/onboarding-tasks/:id`

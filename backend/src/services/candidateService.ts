@@ -260,6 +260,11 @@ export async function listCandidateResumes(candidateId: string) {
     orderBy: { createdAt: 'desc' },
   });
 
+  const shaCounts = new Map<string, number>();
+  for (const r of resumes) {
+    shaCounts.set(r.sha256, (shaCounts.get(r.sha256) ?? 0) + 1);
+  }
+
   return resumes.map((r) => ({
     id: r.id,
     originalName: r.originalName,
@@ -267,6 +272,7 @@ export async function listCandidateResumes(candidateId: string) {
     sizeBytes: r.sizeBytes,
     createdAt: r.createdAt.toISOString(),
     inUse: r._count.applications > 0,
+    isDuplicateContent: (shaCounts.get(r.sha256) ?? 0) > 1,
   }));
 }
 
@@ -280,12 +286,17 @@ export async function saveCandidateResume(
     throw badRequest(check.reason ?? 'Invalid resume file');
   }
 
+  const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
+  const existingDuplicate = await prisma.resume.findFirst({
+    where: { candidateId, sha256, deletedAt: null },
+    select: { id: true, originalName: true, createdAt: true },
+    orderBy: { createdAt: 'desc' },
+  });
+
   const root = getUploadsRoot();
   const storageKey = `resumes/${crypto.randomUUID()}${check.extension}`;
   const fullPath = path.join(root, storageKey);
   fs.writeFileSync(fullPath, file.buffer);
-
-  const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
 
   const created = await prisma.resume.create({
     data: {
@@ -299,12 +310,23 @@ export async function saveCandidateResume(
   });
 
   return {
-    id: created.id,
-    originalName: created.originalName,
-    mimeType: created.mimeType,
-    sizeBytes: created.sizeBytes,
-    createdAt: created.createdAt.toISOString(),
-    inUse: false,
+    resume: {
+      id: created.id,
+      originalName: created.originalName,
+      mimeType: created.mimeType,
+      sizeBytes: created.sizeBytes,
+      createdAt: created.createdAt.toISOString(),
+      inUse: false,
+      isDuplicateContent: Boolean(existingDuplicate),
+    },
+    duplicateWarning: existingDuplicate
+      ? {
+          existingResumeId: existingDuplicate.id,
+          existingOriginalName: existingDuplicate.originalName,
+          uploadedAt: existingDuplicate.createdAt.toISOString(),
+          message: `This file matches "${existingDuplicate.originalName}" you previously uploaded. Both versions are kept.`,
+        }
+      : null,
   };
 }
 
@@ -361,6 +383,9 @@ export async function submitCandidateApplication(
     });
     if (!job) {
       throw conflict('This job is no longer accepting applications');
+    }
+    if (job.closingAt && job.closingAt.getTime() < Date.now()) {
+      throw conflict('The application deadline for this job has passed');
     }
 
     const existing = await tx.application.findUnique({

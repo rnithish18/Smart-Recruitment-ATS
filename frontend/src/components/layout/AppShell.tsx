@@ -15,6 +15,7 @@ import {
   Compass,
   FileText,
   Kanban,
+  Keyboard,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -338,6 +339,15 @@ function UnifiedShell({
                 <kbd className="hidden md:inline-flex items-center rounded border border-[var(--color-border)] bg-[var(--color-sunken)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)]">
                   Ctrl+K
                 </kbd>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Keyboard shortcuts"
+                onClick={() => window.dispatchEvent(new CustomEvent('ats:open-shortcuts'))}
+                className="inline-flex h-[44px] w-[44px] sm:h-[38px] sm:w-[38px] items-center justify-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:bg-[var(--color-sunken)] hover:text-[var(--color-text)] cursor-pointer"
+              >
+                <Keyboard className="h-[18px] w-[18px]" />
               </button>
 
               {/* Notification bell */}

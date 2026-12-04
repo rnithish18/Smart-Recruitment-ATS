@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3, CheckCircle2, Lock, MousePointerClick } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { PaginatedResponse } from '@ats/shared';
+import { formatClosingCountdown, type PaginatedResponse } from '@ats/shared';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import {
   Badge,
@@ -31,6 +31,7 @@ export interface PublicJobSummary {
   salaryCurrency: string | null;
   openingsCount: number;
   publishedAt: string | null;
+  closingAt?: string | null;
   companyName: string;
 }
 
@@ -198,6 +199,7 @@ export function PublicHomePage() {
           <div className="grid gap-4 md:grid-cols-2">
             {data.data.map((job) => {
               const salary = formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency);
+              const countdown = formatClosingCountdown(job.closingAt);
               return (
                 <div
                   key={job.id}
@@ -219,6 +221,11 @@ export function PublicHomePage() {
                         <Badge tone="info">{job.workMode}</Badge>
                         <Badge tone="neutral">{job.employmentType.replace('_', ' ')}</Badge>
                         {salary && <Badge tone="neutral">{salary}</Badge>}
+                        {countdown && (
+                          <Badge tone={countdown.isClosingSoon ? 'warning' : 'outline'}>
+                            {countdown.label}
+                          </Badge>
+                        )}
                       </div>
                       {job.skills && job.skills.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-1">

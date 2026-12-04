@@ -2,28 +2,28 @@
 
 Inspected directly against `database/schema.prisma`, `shared/src/`, `backend/src/`, `backend/tests/`, `frontend/src/`, `database/delete-candidate.ts`, and `tests/e2e/` on branch `main` at commit `a1533e9`.
 
-## Summary Counts
+## Summary Counts (Pre-Implementation Baseline -> Level 1 Completed)
 
 | Level | Done | Partly | Missing | Total |
 |---|---|---|---|---|
-| Level 1 (Easy) | 0 | 3 | 4 | 7 |
+| Level 1 (Easy — baseline -> after Level 1) | 0 -> 7 | 3 -> 0 | 4 -> 0 | 7 |
 | Level 2 (Medium) | 0 | 6 | 4 | 10 |
 | Level 3 (Harder) | 0 | 1 | 6 | 7 |
-| **Total** | **0** | **10** | **14** | **24** |
+| **Total (Baseline)** | **0** | **10** | **14** | **24** |
 
 ---
 
-## Level 1 — Easy
+## Level 1 — Easy (Completed)
 
-| # | Feature | Status | Code & Test Evidence | Remaining Work |
-|---|---|---|---|---|
-| 1 | Application withdrawal by candidate with confirmation naming the job | **Partly** | `POST /api/me/applications/:id/withdraw` in [candidateRoutes.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/routes/candidateRoutes.ts#L150-L154), [candidateController.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/controllers/candidateController.ts#L263-L284), [pipelineService.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/services/pipelineService.ts#L120-L130), dialog in [CandidateApplicationDetailPage.tsx](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/frontend/src/pages/CandidateApplicationDetailPage.tsx#L175-L193), rules in [transitions.test.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/shared/src/transitions.test.ts#L32). | Validate body with `.strict()` Zod schema, validate UUID format (`404` on invalid ID), and add explicit API (`401`/`403`/`404`/withdraw) + Playwright tests. |
-| 2 | Job application deadline (`closingAt`, `"Closes in N days"` label, `"closing soon"` notification) | **Partly** | `closingAt` field in [schema.prisma](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/database/schema.prisma#L179), [jobs.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/shared/src/schemas/jobs.ts#L21-L72), [jobService.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/services/jobService.ts#L84), [PublicJobDetailPage.tsx](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/frontend/src/pages/PublicJobDetailPage.tsx#L169-L174), and `NextBestStep` in [candidateStrength.test.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/shared/src/candidateStrength.test.ts#L85). | Add closing date picker to `HrJobEditorPage.tsx`, reject expired deadlines in `submitCandidateApplication`, standardize `"Closes in N days"` badge on job cards/details, and emit `"closing soon"` notification items in `dashboardService.ts`. |
-| 3 | Interview calendar download (`.ics`) for upcoming interviews | **Missing** | Checked [interviewRoutes.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/routes/interviewRoutes.ts) and [CandidateInterviewsPage.tsx](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/frontend/src/pages/CandidateInterviewsPage.tsx). No `.ics` endpoint or button exists. | Add `.ics` generator service, scoped candidate/staff download routes, `401`/`403`/`404` tests, and buttons on interviews views. |
-| 4 | Keyboard shortcuts help dialog opened with `?` | **Missing** | Checked [AppShell.tsx](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/frontend/src/components/layout/AppShell.tsx) (`Ctrl+K` quick search only). No `?` listener or shortcuts dialog exists. | Add global `?` shortcut listener (ignoring form inputs), accessible `KeyboardShortcutsDialog`, and trigger button. |
-| 5 | CSV export of applications and candidates for HR (company-scoped) | **Missing** | Checked [pipelineRoutes.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/routes/pipelineRoutes.ts), [HrCandidatesPage.tsx](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/frontend/src/pages/HrCandidatesPage.tsx), and [HrPipelinePage.tsx](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/frontend/src/pages/HrPipelinePage.tsx). | Add CSV formatter (formula-injection safe), company-scoped endpoints (`/api/applications/export.csv`, `/api/candidates/export.csv`), `401`/`403`/`404` tests, and export buttons. |
-| 6 | Duplicate resume warning using file hash (warn only, never block) | **Partly** | `sha256` hash computed and stored in [candidateService.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/services/candidateService.ts#L288-L298). No duplicate check or UI warning banner exists. | Query matching active `sha256` per candidate before create, return `duplicateWarning` while always allowing upload, and render warning alert on `CandidateProfilePage.tsx`. |
-| 7 | Copy-link button on job pages | **Missing** | Checked [PublicJobsPage.tsx](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/frontend/src/pages/PublicJobsPage.tsx) and [PublicJobDetailPage.tsx](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/frontend/src/pages/PublicJobDetailPage.tsx). | Add `"Copy link"` button with clipboard copy + toast fallback on job cards and job detail pages. |
+| # | Feature | Baseline -> Current | Code & Test Evidence |
+|---|---|---|---|
+| 1 | Application withdrawal by candidate with confirmation naming the job | Partly -> **Done** | `.strict()` `withdrawApplicationSchema` in `shared/src/schemas/applications.ts`, `UUID_REGEX` check in `pipelineService.ts`, dialog in `CandidateApplicationDetailPage.tsx`, verified in `backend/tests/level1.test.ts` & `tests/e2e/level1.spec.ts`. |
+| 2 | Job application deadline (`closingAt`, `"Closes in N days"`, `"closing soon"` notification) | Partly -> **Done** | `formatClosingCountdown` in `shared/src/schemas/jobs.ts`, closing date input on `HrJobEditorPage.tsx`, expired apply guard in `candidateService.ts`, `"Closes in N days"` labels across job lists/detail/saved/dashboard, `"Closing soon"` bell items in `dashboardService.ts`, tested in `jobs.test.ts`, `level1.test.ts`, and `level1.spec.ts`. |
+| 3 | Interview calendar download (`.ics`) for upcoming interviews | Missing -> **Done** | `backend/src/utils/ics.ts`, scoped `GET /api/me/interviews/:id/ics` & `GET /api/interviews/:id/ics` in `interviewRoutes.ts`, buttons on `CandidateInterviewsPage.tsx` & `HrInterviewsPage.tsx`, verified (`401`/`403`/`404`/`409`/`200`) in `level1.test.ts` & `level1.spec.ts`. |
+| 4 | Keyboard shortcuts help dialog opened with `?` | Missing -> **Done** | `KeyboardShortcutsDialog.tsx` mounted in `App.tsx`, header button in `AppShell.tsx`, skips inputs cleanly, verified with `axe-core` in `tests/e2e/level1.spec.ts`. |
+| 5 | CSV export of applications and candidates for HR (company-scoped) | Missing -> **Done** | `backend/src/utils/csv.ts` (formula-injection escaping), shared query helpers + scoped `GET /api/applications/export.csv` & `GET /api/candidates/export.csv` (no match scores), buttons in `HrPipelinePage.tsx` & `HrCandidatesPage.tsx`, verified in `level1.test.ts` & `level1.spec.ts`. |
+| 6 | Duplicate resume warning using file hash (warn only, never block) | Partly -> **Done** | Active SHA-256 check in `candidateService.ts` returning non-blocking `duplicateWarning` & `isDuplicateContent`, inline amber warning & badge on `CandidateProfilePage.tsx`, verified in `level1.test.ts` & `level1.spec.ts`. |
+| 7 | Copy-link button on job pages | Missing -> **Done** | `frontend/src/lib/clipboard.ts`, Copy link buttons on `PublicJobsPage.tsx` & `PublicJobDetailPage.tsx` with feedback toast, verified in `tests/e2e/level1.spec.ts`. |
 
 ---
 

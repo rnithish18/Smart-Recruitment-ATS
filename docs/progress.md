@@ -1,11 +1,22 @@
 # Autonomous Build Progress
 
-Last updated: 2026-12-03 21:12 IST
+Last updated: 2026-12-04 09:13 IST
 
 ## Current Status
-- **Weeks 1–4:** Merged to `main` and pushed to `origin`.
-- **UI Redesign, Part 4 & Brand Mark:** Merged to `main`.
-- **Profile Photos, Profile Links, Visual Refresh & Candidate Features (`refresh-candidate-v2`):** Implemented across `database`, `shared`, `backend`, `frontend`, `tests/e2e`, and `docs/`.
+- **Part 1 & Part 2 (`logo-v2.png` + Energy Portal Preloader):** Merged to `main` (`a1533e9`) and pushed to `origin`.
+- **Part 3 Feature Audit & Level 1 Easy Features (#1–#7):** Implemented on `feat/level-1-easy`; ready for full verification, merge to `main`, and Level 2 start.
+
+## Completed (Part 1, Part 2 & Level 1)
+- **Part 1 (Logo v2 Swap & Favicons):** Copied `docs/brand/logo-v2.png` unmodified to `frontend/public/brand/logo-v2.png`, built `BrandLogo` (`40px` `#0B1442`–`#1B2A63` tile via CSS positioning/fit beside real `Smart Recruitment ATS` text across sidebar, public header, intro bands, `README.md`, Slide 1 of `docs/presentation.md`), cropped/scaled favicons (`32px`, `180px`, `192px`, `512px`, `favicon.ico`) honestly noting `32px` interior silhouette blur, updated `AGENTS.md` & Decision `#12`.
+- **Part 2 (Startup Energy Portal Preloader):** Embedded `#ats-preloader` outside `#root` in `frontend/index.html` referencing `/brand/logo-v2.png` cleanly, wired `window.atsHidePreloader()` in `main.tsx` + `vite-env.d.ts`, amended `AGENTS.md` (glow/neon restricted to `#ats-preloader` & logo) + Decision `#13`, verified via `tests/e2e/loader.spec.ts`.
+- **Part 3 & Level 1 Easy (#1–#7):**
+  - Inspected full codebase and authored `docs/feature-audit.md`.
+  - Tightened application withdrawal (`withdrawApplicationSchema`, UUID check, job-named dialog) + `401/403/404` & interview-cancellation tests.
+  - Added `Application deadline (optional)` (`closingAt`) editor input, expired-deadline server guard, shared `formatClosingCountdown` (`"Closes in N days"`), and candidate bell `"Closing soon"` notifications.
+  - Added RFC 5545 interview `.ics` downloads (`/api/me/interviews/:id/ics`, `/api/interviews/:id/ics`) and UI actions on Candidate/HR interviews views.
+  - Added `?` `KeyboardShortcutsDialog` (skipping form fields cleanly) + top-bar shortcut button.
+  - Added company-scoped CSV exports (`/api/applications/export.csv`, `/api/candidates/export.csv`) with formula-injection neutralization and no scores.
+  - Added non-blocking SHA-256 duplicate resume warnings and `"Copy link"` job buttons.
 
 ## Completed (`refresh-candidate-v2`)
 - **Part 0 & Part 1 (Sync, Rules & Spec):** Synced `main` cleanly with `origin/main` (`1a6c967`), branched `refresh-candidate-v2`, updated `AGENTS.md` (allowing candidate-uploaded photos while keeping `< 24 KB`), added `PROJECT_SPEC.md` Section 20 & permission matrix rows, recorded Decisions #9–#11 in `docs/decisions.md`, verified `docs/brand/logo-v2.*` is absent (keeping existing `logo-mark.png`), and installed `sharp`.

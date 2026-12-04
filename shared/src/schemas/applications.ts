@@ -102,6 +102,13 @@ export const submitApplicationSchema = z
   })
   .strict();
 
+export const withdrawApplicationSchema = z
+  .object({
+    version: z.number().int().positive('Application version is required'),
+    reason: z.string().trim().max(500, 'Reason must be at most 500 characters').optional(),
+  })
+  .strict();
+
 export const transitionApplicationSchema = z
   .object({
     toStatus: ApplicationStatusSchema,
@@ -131,5 +138,6 @@ export const analyzeResumeSchema = z
 export type CandidateProfileInput = z.infer<typeof candidateProfileSchema>;
 export type PhotoVisibilityInput = z.infer<typeof photoVisibilitySchema>;
 export type SubmitApplicationInput = z.infer<typeof submitApplicationSchema>;
+export type WithdrawApplicationInput = z.infer<typeof withdrawApplicationSchema>;
 export type TransitionApplicationInput = z.infer<typeof transitionApplicationSchema>;
 export type AnalyzeResumeInput = z.infer<typeof analyzeResumeSchema>;

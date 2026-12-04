@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, CheckCircle2, CircleAlert, Clock, MessageSquare } from 'lucide-react';
+import { Bookmark, Check, CheckCircle2, CircleAlert, Clock, MessageSquare, Share2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { SmartMatchResult } from '@ats/shared';
+import { formatClosingCountdown, type SmartMatchResult } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import {
@@ -17,6 +17,7 @@ import {
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError, apiRequest } from '../lib/api';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
 
 interface PublicJobDetail extends PublicJobSummary {
@@ -40,6 +41,7 @@ export function PublicJobDetailPage() {
 
   const [quickApplyOpen, setQuickApplyOpen] = useState(false);
   const [quickApplyError, setQuickApplyError] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['public', 'job', slug],
@@ -128,6 +130,19 @@ export function PublicJobDetailPage() {
 
   const salary = job ? formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency) : null;
   const match = matchQuery.data?.match;
+  const countdown = formatClosingCountdown(job?.closingAt);
+
+  const handleCopyLink = async () => {
+    if (!job) return;
+    const ok = await copyTextToClipboard(`${window.location.origin}/jobs/${job.slug}`);
+    if (ok) {
+      setCopiedLink(true);
+      showToast('Job link copied');
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } else {
+      showToast('Could not copy link', 'error');
+    }
+  };
 
   const content = (
     <div className="max-w-[920px] space-y-6">
@@ -166,64 +181,84 @@ export function PublicJobDetailPage() {
                       <Badge tone="outline">Min {job.minExperienceYears}+ yrs exp</Badge>
                     )}
                     {salary && <Badge tone="violet">{salary}</Badge>}
-                    {job.closingAt && (
-                      <Badge tone="warning">
+                    {countdown && (
+                      <Badge tone={countdown.isClosingSoon ? 'warning' : 'outline'}>
                         <Clock className="mr-1 inline h-3 w-3" />
-                        Closes {new Date(job.closingAt).toLocaleDateString('en-IN')}
+                        {countdown.label}
                       </Badge>
                     )}
                   </div>
                 </div>
               </div>
 
-              {isCandidate ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    aria-pressed={isSaved}
-                    loading={saveToggleMutation.isPending}
-                    onClick={() => saveToggleMutation.mutate()}
-                  >
-                    <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-current text-[var(--color-primary)]' : ''}`} />
-                    {isSaved ? 'Saved' : 'Save job'}
-                  </Button>
-                  {existingApp ? (
-                    <Link
-                      to={`/candidate/applications/${existingApp.id}`}
-                      className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                    >
-                      View my application
-                    </Link>
-                  ) : (
-                    <>
-                      <Button
-                        variant="primary"
-                        onClick={() => {
-                          setQuickApplyError(null);
-                          setQuickApplyOpen(true);
-                        }}
-                      >
-                        Apply with saved profile
-                      </Button>
-                      <Link
-                        to={`/candidate/apply/${job.id}`}
-                        className="inline-flex min-h-[44px] sm:min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                      >
-                        Apply for role
-                      </Link>
-                    </>
-                  )}
-                </div>
-              ) : user ? null : (
-                <Link
-                  to="/login"
-                  className="inline-flex min-h-[44px] sm:min-h-[38px] items-center rounded-[10px] px-5 text-[14px] font-medium text-white"
-                  style={{ background: 'var(--gradient-brand)' }}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`Copy link for ${job.title}`}
+                  onClick={handleCopyLink}
                 >
-                  Sign in to apply
-                </Link>
-              )}
+                  {copiedLink ? (
+                    <Check className="h-4 w-4 text-[var(--color-success)]" />
+                  ) : (
+                    <Share2 className="h-4 w-4" />
+                  )}
+                  {copiedLink ? 'Copied' : 'Copy link'}
+                </Button>
+                {isCandidate ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      aria-pressed={isSaved}
+                      loading={saveToggleMutation.isPending}
+                      onClick={() => saveToggleMutation.mutate()}
+                    >
+                      <Bookmark
+                        className={`h-4 w-4 ${isSaved ? 'fill-current text-[var(--color-primary)]' : ''}`}
+                      />
+                      {isSaved ? 'Saved' : 'Save job'}
+                    </Button>
+                    {existingApp ? (
+                      <Link
+                        to={`/candidate/applications/${existingApp.id}`}
+                        className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                      >
+                        View my application
+                      </Link>
+                    ) : countdown?.isExpired ? (
+                      <Badge tone="danger">Application deadline passed</Badge>
+                    ) : (
+                      <>
+                        <Button
+                          variant="primary"
+                          onClick={() => {
+                            setQuickApplyError(null);
+                            setQuickApplyOpen(true);
+                          }}
+                        >
+                          Apply with saved profile
+                        </Button>
+                        <Link
+                          to={`/candidate/apply/${job.id}`}
+                          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                        >
+                          Apply for role
+                        </Link>
+                      </>
+                    )}
+                  </>
+                ) : user ? null : (
+                  <Link
+                    to="/login"
+                    className="inline-flex min-h-[44px] sm:min-h-[38px] items-center rounded-[10px] px-5 text-[14px] font-medium text-white"
+                    style={{ background: 'var(--gradient-brand)' }}
+                  >
+                    Sign in to apply
+                  </Link>
+                )}
+              </div>
             </div>
 
             {job.skills && job.skills.length > 0 && (

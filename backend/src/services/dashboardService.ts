@@ -1,5 +1,5 @@
 import { TZDate } from '@date-fns/tz';
-import { computeNextBestStep, computeProfileStrength } from '@ats/shared';
+import { computeNextBestStep, computeProfileStrength, formatClosingCountdown } from '@ats/shared';
 import { endOfWeek, startOfWeek } from 'date-fns';
 import { prisma } from '../db/prisma.js';
 import { forbidden } from '../utils/errors.js';
@@ -162,6 +162,19 @@ export async function getCandidateOverview(candidateId: string) {
       ? Math.round((onboardingCompletedTasks / onboardingTotalTasks) * 100)
       : null;
 
+  const closingSoonNotifications: BellNotificationItem[] = mappedSavedJobs
+    .filter((s) => !s.alreadyApplied && s.closingAt)
+    .map((s) => ({ s, countdown: formatClosingCountdown(s.closingAt) }))
+    .filter((x) => x.countdown && !x.countdown.isExpired && x.countdown.isClosingSoon)
+    .map(({ s, countdown }) => ({
+      id: `closing-${s.id}`,
+      title: `Closing soon: ${s.title}`,
+      detail: `${s.companyName} · ${countdown!.label}`,
+      href: `/jobs/${s.slug}`,
+      createdAt: s.closingAt,
+      kind: 'attention' as const,
+    }));
+
   const notifications: BellNotificationItem[] = [
     ...pendingOffers.map((o) => ({
       id: `offer-${o.id}`,
@@ -179,6 +192,7 @@ export async function getCandidateOverview(candidateId: string) {
       createdAt: iv.startsAt.toISOString(),
       kind: 'interview' as const,
     })),
+    ...closingSoonNotifications,
   ];
 
   const linksCount = [

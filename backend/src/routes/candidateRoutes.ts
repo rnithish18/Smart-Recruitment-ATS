@@ -6,6 +6,7 @@ import {
   candidateProfileSchema,
   photoVisibilitySchema,
   submitApplicationSchema,
+  withdrawApplicationSchema,
 } from '@ats/shared';
 import { env } from '../config/env.js';
 import * as candidateController from '../controllers/candidateController.js';
@@ -150,5 +151,6 @@ candidateRouter.get(
 candidateRouter.post(
   '/me/applications/:id/withdraw',
   requireRole('CANDIDATE'),
+  validateBody(withdrawApplicationSchema),
   candidateController.withdrawMyApplication,
 );

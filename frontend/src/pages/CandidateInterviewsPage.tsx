@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { MapPin, MessageSquare, Video } from 'lucide-react';
+import { CalendarPlus, MapPin, MessageSquare, Video } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { InterviewStatus } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
@@ -112,13 +112,22 @@ export function CandidateInterviewsPage() {
                     <p className="text-[12px] text-[var(--color-text-muted)]">{iv.timeZone}</p>
                   </div>
                   {iv.status === 'SCHEDULED' && (
-                    <Link
-                      to={`/candidate/practice?jobId=${encodeURIComponent(iv.jobId)}`}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-primary)] hover:bg-[var(--color-sunken)]"
-                    >
-                      <MessageSquare className="h-3.5 w-3.5" />
-                      Prepare
-                    </Link>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <a
+                        href={`/api/me/interviews/${iv.id}/ics`}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                      >
+                        <CalendarPlus className="h-3.5 w-3.5" />
+                        Download .ics
+                      </a>
+                      <Link
+                        to={`/candidate/practice?jobId=${encodeURIComponent(iv.jobId)}`}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-primary)] hover:bg-[var(--color-sunken)]"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5" />
+                        Prepare
+                      </Link>
+                    </div>
                   )}
                 </div>
               </div>

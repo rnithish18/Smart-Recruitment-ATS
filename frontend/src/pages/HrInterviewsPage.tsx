@@ -470,6 +470,12 @@ export function HrInterviewsPage() {
                         <div className="inline-flex flex-wrap justify-end gap-1.5">
                           {r.status === 'SCHEDULED' && (
                             <>
+                              <a
+                                href={`/api/interviews/${r.id}/ics`}
+                                className="inline-flex min-h-[32px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-[12px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                              >
+                                Download .ics
+                              </a>
                               <Button
                                 variant="secondary"
                                 size="sm"

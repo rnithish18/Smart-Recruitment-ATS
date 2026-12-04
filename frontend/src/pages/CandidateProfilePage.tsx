@@ -70,6 +70,14 @@ interface ResumeItem {
   sizeBytes: number;
   createdAt: string;
   inUse: boolean;
+  isDuplicateContent?: boolean;
+}
+
+interface DuplicateResumeWarning {
+  existingResumeId: string;
+  existingOriginalName: string;
+  uploadedAt: string;
+  message: string;
 }
 
 interface JobOption {
@@ -124,6 +132,7 @@ export function CandidateProfilePage() {
 
   const [formError, setFormError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [duplicateWarning, setDuplicateWarning] = useState<DuplicateResumeWarning | null>(null);
   const [uploading, setUploading] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoUploading, setPhotoUploading] = useState(false);
@@ -298,6 +307,7 @@ export function CandidateProfilePage() {
 
   const handleFileUpload = async (file: File) => {
     setUploadError(null);
+    setDuplicateWarning(null);
     setUploading(true);
     try {
       const token = await getCsrfToken();
@@ -313,8 +323,16 @@ export function CandidateProfilePage() {
         const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
         throw new Error(body?.error?.message ?? 'Upload failed');
       }
+      const data = (await res.json().catch(() => null)) as {
+        duplicateWarning?: DuplicateResumeWarning | null;
+      } | null;
       await queryClient.invalidateQueries({ queryKey: ['candidate'] });
-      showToast('Resume uploaded');
+      if (data?.duplicateWarning) {
+        setDuplicateWarning(data.duplicateWarning);
+        showToast('Resume saved (matches an existing file)');
+      } else {
+        showToast('Resume uploaded');
+      }
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Could not upload resume.');
     } finally {
@@ -760,6 +778,16 @@ export function CandidateProfilePage() {
                 onFileSelect={handleFileUpload}
               />
 
+              {duplicateWarning && (
+                <div
+                  role="status"
+                  className="rounded-[12px] border border-[var(--color-warning)]/30 bg-[var(--color-warning-soft)] px-4 py-3 text-[13px] text-[var(--color-warning)]"
+                >
+                  <p className="font-semibold">Duplicate file warning</p>
+                  <p className="mt-0.5">{duplicateWarning.message}</p>
+                </div>
+              )}
+
               {resumesQuery.isLoading && <Skeleton className="h-24 w-full" />}
               {resumesQuery.data && resumesQuery.data.data.length === 0 && (
                 <EmptyState
@@ -785,6 +813,7 @@ export function CandidateProfilePage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         {r.inUse && <Badge tone="info">In use</Badge>}
+                        {r.isDuplicateContent && <Badge tone="warning">Duplicate hash</Badge>}
                         <Button
                           type="button"
                           variant="secondary"

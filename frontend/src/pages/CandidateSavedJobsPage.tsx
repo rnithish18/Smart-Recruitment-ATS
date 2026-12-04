@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import type { SmartMatchResult } from '@ats/shared';
+import { formatClosingCountdown, type SmartMatchResult } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -95,13 +95,7 @@ export function CandidateSavedJobsPage() {
         <div className="grid max-w-[920px] gap-4 md:grid-cols-2">
           {rows.map(({ job, match, alreadyApplied }) => {
             const salary = formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency);
-            const closingDate = job.closingAt ? new Date(job.closingAt) : null;
-            const daysUntilClose =
-              closingDate != null
-                ? Math.ceil((closingDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-                : null;
-            const isClosingSoon =
-              daysUntilClose !== null && daysUntilClose >= 0 && daysUntilClose <= 7;
+            const countdown = formatClosingCountdown(job.closingAt);
 
             return (
               <div key={job.id} className="saas-card flex flex-col justify-between gap-4 p-5">
@@ -131,12 +125,10 @@ export function CandidateSavedJobsPage() {
                       <Badge tone="info">{job.workMode}</Badge>
                       <Badge tone="neutral">{job.employmentType.replace('_', ' ')}</Badge>
                       {alreadyApplied && <Badge tone="success">Applied</Badge>}
-                      {closingDate && (
-                        <Badge tone={isClosingSoon ? 'warning' : 'outline'}>
+                      {countdown && (
+                        <Badge tone={countdown.isClosingSoon ? 'warning' : 'outline'}>
                           <Clock className="mr-1 inline h-3 w-3" />
-                          {isClosingSoon
-                            ? `Closes in ${Math.max(1, daysUntilClose!)}d`
-                            : `Closes ${closingDate.toLocaleDateString('en-IN')}`}
+                          {countdown.label}
                         </Badge>
                       )}
                     </div>

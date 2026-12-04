@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RoleCode } from '@ats/shared';
 import { ToastProvider } from './components/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { KeyboardShortcutsDialog } from './components/layout/KeyboardShortcutsDialog';
 import { AdminActivityPage } from './pages/AdminActivityPage';
 import { AdminCompanyPage } from './pages/AdminCompanyPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
@@ -101,6 +102,7 @@ export function App() {
       <ToastProvider>
         <AuthProvider>
           <BrowserRouter>
+            <KeyboardShortcutsDialog />
             <Routes>
               <Route path="/" element={<PublicHomePage />} />
               <Route path="/jobs" element={<PublicJobsPage />} />

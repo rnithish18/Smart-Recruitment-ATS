@@ -25,6 +25,7 @@ interface JobDetail extends CreateJobInput {
   status: JobStatus;
   skills: string[];
   minExperienceYears: number | null;
+  closingAt?: string | null;
 }
 
 export function HrJobEditorPage() {
@@ -68,6 +69,7 @@ export function HrJobEditorPage() {
       minExperienceYears: undefined,
       salaryCurrency: 'INR',
       openingsCount: 1,
+      closingAt: '',
     },
   });
 
@@ -89,6 +91,7 @@ export function HrJobEditorPage() {
         salaryMax: job.salaryMax ?? undefined,
         salaryCurrency: job.salaryCurrency ?? 'INR',
         openingsCount: job.openingsCount,
+        closingAt: job.closingAt ? job.closingAt.slice(0, 10) : '',
       });
     }
   }, [job, reset]);
@@ -135,6 +138,10 @@ export function HrJobEditorPage() {
             : null,
         salaryMin: values.salaryMin ? Number(values.salaryMin) : null,
         salaryMax: values.salaryMax ? Number(values.salaryMax) : null,
+        closingAt:
+          typeof values.closingAt === 'string' && values.closingAt.trim() !== ''
+            ? values.closingAt.trim()
+            : null,
       };
       let savedId = id;
       if (isNew) {
@@ -391,7 +398,7 @@ export function HrJobEditorPage() {
               </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Input
                 label="Minimum salary (optional)"
                 type="number"
@@ -411,6 +418,13 @@ export function HrJobEditorPage() {
                 disabled={isReadOnly}
                 error={errors.salaryCurrency?.message}
                 {...register('salaryCurrency')}
+              />
+              <Input
+                label="Application deadline (optional)"
+                type="date"
+                disabled={isReadOnly}
+                error={errors.closingAt?.message}
+                {...register('closingAt')}
               />
             </div>
 

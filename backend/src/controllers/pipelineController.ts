@@ -6,22 +6,45 @@ import * as candidateService from '../services/candidateService.js';
 import * as pipelineService from '../services/pipelineService.js';
 import { notFound } from '../utils/errors.js';
 
+function parseStaffAppQuery(reqQuery: Record<string, unknown>) {
+  const statusParsed = ApplicationStatusSchema.safeParse(reqQuery.status);
+  return {
+    jobId: typeof reqQuery.jobId === 'string' ? reqQuery.jobId : undefined,
+    status: statusParsed.success ? statusParsed.data : undefined,
+    includeClosed: reqQuery.includeClosed === 'true',
+    q: typeof reqQuery.q === 'string' ? reqQuery.q : undefined,
+    dateFrom: typeof reqQuery.dateFrom === 'string' ? reqQuery.dateFrom : undefined,
+    dateTo: typeof reqQuery.dateTo === 'string' ? reqQuery.dateTo : undefined,
+    sortBy: typeof reqQuery.sortBy === 'string' ? reqQuery.sortBy : undefined,
+    sortDir: (reqQuery.sortDir === 'asc' ? 'asc' : 'desc') as 'asc' | 'desc',
+    page: Number(reqQuery.page ?? 1) || 1,
+    pageSize: Number(reqQuery.pageSize ?? 20) || 20,
+  };
+}
+
 export const listApplications: RequestHandler = async (req, res, next) => {
   try {
-    const statusParsed = ApplicationStatusSchema.safeParse(req.query.status);
-    const result = await pipelineService.listStaffApplications(req.currentUser!.companyId, {
-      jobId: typeof req.query.jobId === 'string' ? req.query.jobId : undefined,
-      status: statusParsed.success ? statusParsed.data : undefined,
-      includeClosed: req.query.includeClosed === 'true',
-      q: typeof req.query.q === 'string' ? req.query.q : undefined,
-      dateFrom: typeof req.query.dateFrom === 'string' ? req.query.dateFrom : undefined,
-      dateTo: typeof req.query.dateTo === 'string' ? req.query.dateTo : undefined,
-      sortBy: typeof req.query.sortBy === 'string' ? req.query.sortBy : undefined,
-      sortDir: req.query.sortDir === 'asc' ? 'asc' : 'desc',
-      page: Number(req.query.page ?? 1) || 1,
-      pageSize: Number(req.query.pageSize ?? 20) || 20,
-    });
+    const result = await pipelineService.listStaffApplications(
+      req.currentUser!.companyId,
+      parseStaffAppQuery(req.query as Record<string, unknown>),
+    );
     res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const exportApplicationsCsv: RequestHandler = async (req, res, next) => {
+  try {
+    const csv = await pipelineService.exportCompanyApplicationsCsv(
+      req.currentUser!.companyId,
+      parseStaffAppQuery(req.query as Record<string, unknown>),
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="applications-export.csv"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(csv);
   } catch (err) {
     next(err);
   }
@@ -99,6 +122,21 @@ export const listCandidates: RequestHandler = async (req, res, next) => {
       pageSize: Number(req.query.pageSize ?? 20) || 20,
     });
     res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const exportCandidatesCsv: RequestHandler = async (req, res, next) => {
+  try {
+    const csv = await pipelineService.exportCompanyCandidatesCsv(req.currentUser!.companyId, {
+      q: typeof req.query.q === 'string' ? req.query.q : undefined,
+    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="candidates-export.csv"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(csv);
   } catch (err) {
     next(err);
   }

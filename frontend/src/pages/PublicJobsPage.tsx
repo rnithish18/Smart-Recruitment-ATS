@@ -1,8 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark } from 'lucide-react';
+import { Bookmark, Check, Clock, Share2 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import type { PaginatedResponse, SmartMatchResult } from '@ats/shared';
+import {
+  formatClosingCountdown,
+  type PaginatedResponse,
+  type SmartMatchResult,
+} from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import {
@@ -18,6 +22,7 @@ import {
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError, apiRequest } from '../lib/api';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
 
 interface RecommendedJobEntry {
@@ -49,6 +54,19 @@ export function PublicJobsPage() {
 
   const [quickApplyJob, setQuickApplyJob] = useState<PublicJobSummary | null>(null);
   const [quickApplyError, setQuickApplyError] = useState<string | null>(null);
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+
+  const handleCopyJobLink = async (slug: string) => {
+    const url = `${window.location.origin}/jobs/${slug}`;
+    const ok = await copyTextToClipboard(url);
+    if (ok) {
+      setCopiedSlug(slug);
+      showToast('Job link copied');
+      window.setTimeout(() => setCopiedSlug((curr) => (curr === slug ? null : curr)), 2000);
+    } else {
+      showToast('Could not copy link', 'error');
+    }
+  };
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -316,6 +334,7 @@ export function PublicJobsPage() {
             {data.data.map((job) => {
               const salary = formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency);
               const recEntry = matchByJobId.get(job.id);
+              const countdown = formatClosingCountdown(job.closingAt);
               return (
                 <div
                   key={job.id}
@@ -351,6 +370,12 @@ export function PublicJobsPage() {
                         {job.minExperienceYears != null && (
                           <Badge tone="outline">Min {job.minExperienceYears}y exp</Badge>
                         )}
+                        {countdown && (
+                          <Badge tone={countdown.isClosingSoon ? 'warning' : 'outline'}>
+                            <Clock className="mr-1 inline h-3 w-3" />
+                            {countdown.label}
+                          </Badge>
+                        )}
                       </div>
                       {job.skills && job.skills.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-1">
@@ -368,12 +393,28 @@ export function PublicJobsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
-                    <Link
-                      to={`/jobs/${job.slug}`}
-                      className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                    >
-                      View details
-                    </Link>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        to={`/jobs/${job.slug}`}
+                        className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                      >
+                        View details
+                      </Link>
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="sm"
+                        aria-label={`Copy link for ${job.title}`}
+                        onClick={() => handleCopyJobLink(job.slug)}
+                      >
+                        {copiedSlug === job.slug ? (
+                          <Check className="h-3.5 w-3.5 text-[var(--color-success)]" />
+                        ) : (
+                          <Share2 className="h-3.5 w-3.5" />
+                        )}
+                        {copiedSlug === job.slug ? 'Copied' : 'Copy link'}
+                      </Button>
+                    </div>
 
                     {isCandidate && (
                       <div className="flex items-center gap-2">

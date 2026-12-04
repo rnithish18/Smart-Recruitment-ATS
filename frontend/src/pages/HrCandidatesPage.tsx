@@ -57,7 +57,18 @@ export function HrCandidatesPage() {
   });
 
   return (
-    <StaffShell title="Candidates" fullWidth>
+    <StaffShell
+      title="Candidates"
+      fullWidth
+      primaryAction={
+        <a
+          href={`/api/candidates/export.csv${q ? `?${new URLSearchParams({ q }).toString()}` : ''}`}
+          className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+        >
+          Export CSV
+        </a>
+      }
+    >
       <div className="space-y-4">
         <div className="saas-card p-4">
           <label htmlFor="cand-search" className="block text-[13px] font-medium text-[var(--color-text)]">

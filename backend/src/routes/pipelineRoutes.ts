@@ -12,6 +12,11 @@ pipelineRouter.get(
   pipelineController.listApplications,
 );
 pipelineRouter.get(
+  '/applications/export.csv',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.exportApplicationsCsv,
+);
+pipelineRouter.get(
   '/applications/:id',
   requireRole('HR', 'ADMIN'),
   pipelineController.getApplication,
@@ -36,6 +41,11 @@ pipelineRouter.get(
   '/candidates',
   requireRole('HR', 'ADMIN'),
   pipelineController.listCandidates,
+);
+pipelineRouter.get(
+  '/candidates/export.csv',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.exportCandidatesCsv,
 );
 pipelineRouter.get(
   '/candidates/:id/photo',

@@ -13,11 +13,12 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import type {
-  ApplicationStatus,
-  NextBestStepResult,
-  ProfileStrengthResult,
-  SmartMatchResult,
+import {
+  formatClosingCountdown,
+  type ApplicationStatus,
+  type NextBestStepResult,
+  type ProfileStrengthResult,
+  type SmartMatchResult,
 } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
@@ -362,7 +363,9 @@ export function CandidateDashboardPage() {
                     />
                   ) : (
                     <div className="space-y-3">
-                      {filteredDashboardJobs.map(({ job, match, alreadyApplied, saved }) => (
+                      {filteredDashboardJobs.map(({ job, match, alreadyApplied, saved }) => {
+                        const countdown = formatClosingCountdown(job.closingAt);
+                        return (
                         <div
                           key={job.id}
                           className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 flex flex-wrap items-start justify-between gap-3"
@@ -385,6 +388,11 @@ export function CandidateDashboardPage() {
                                   <Badge tone="neutral">Add your skills to see matches</Badge>
                                 )}
                                 {alreadyApplied && <Badge tone="info">Applied</Badge>}
+                                {countdown && (
+                                  <Badge tone={countdown.isClosingSoon ? 'warning' : 'outline'}>
+                                    {countdown.label}
+                                  </Badge>
+                                )}
                               </div>
                               <p className="text-[12px] text-[var(--color-text-muted)]">
                                 {job.companyName} · {job.department} · {job.location} ·{' '}
@@ -416,7 +424,8 @@ export function CandidateDashboardPage() {
                             </Link>
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </section>

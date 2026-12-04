@@ -8,6 +8,7 @@ import {
   type TransitionApplicationInput,
 } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
+import { buildCsv } from '../utils/csv.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import { getUploadsRoot, pickProfileLinks } from './candidateService.js';
 
@@ -22,6 +23,9 @@ export async function transitionApplicationStatus(params: {
   input: TransitionApplicationInput;
 }) {
   const { applicationId, actorId, actorRole, actorCompanyId, input } = params;
+  if (!UUID_REGEX.test(applicationId)) {
+    throw notFound('Application not found');
+  }
 
   return prisma.$transaction(async (tx) => {
     const app = await tx.application.findUnique({
@@ -162,26 +166,24 @@ export async function transitionApplicationStatus(params: {
   });
 }
 
-export async function listStaffApplications(
-  companyId: string | null,
-  query: {
-    jobId?: string;
-    status?: ApplicationStatus;
-    includeClosed?: boolean;
-    q?: string;
-    dateFrom?: string;
-    dateTo?: string;
-    sortBy?: string;
-    sortDir?: 'asc' | 'desc';
-    page?: number;
-    pageSize?: number;
-  },
-) {
-  if (!companyId) throw forbidden();
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+interface StaffApplicationQuery {
+  jobId?: string;
+  status?: ApplicationStatus;
+  includeClosed?: boolean;
+  q?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  sortBy?: string;
+  sortDir?: 'asc' | 'desc';
+  page?: number;
+  pageSize?: number;
+}
 
-  const where: Prisma.ApplicationWhereInput = {
+function buildStaffApplicationWhere(
+  companyId: string,
+  query: StaffApplicationQuery,
+): Prisma.ApplicationWhereInput {
+  return {
     job: { companyId },
     ...(query.jobId ? { jobId: query.jobId } : {}),
     ...(query.status
@@ -205,6 +207,16 @@ export async function listStaffApplications(
       },
     }),
   };
+}
+
+export async function listStaffApplications(
+  companyId: string | null,
+  query: StaffApplicationQuery,
+) {
+  if (!companyId) throw forbidden();
+  const page = Math.max(1, query.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+  const where = buildStaffApplicationWhere(companyId, query);
 
   const orderBy: Prisma.ApplicationOrderByWithRelationInput =
     query.sortBy === 'submittedAt'
@@ -255,6 +267,7 @@ export async function listStaffApplications(
 
 export async function getStaffApplicationDetail(companyId: string | null, applicationId: string) {
   if (!companyId) throw forbidden();
+  if (!UUID_REGEX.test(applicationId)) throw notFound('Application not found');
   const app = await prisma.application.findFirst({
     where: { id: applicationId, job: { companyId } },
     include: {
@@ -320,6 +333,7 @@ export async function getStaffApplicationDetail(companyId: string | null, applic
 
 export async function getStaffApplicationHistory(companyId: string | null, applicationId: string) {
   if (!companyId) throw forbidden();
+  if (!UUID_REGEX.test(applicationId)) throw notFound('Application not found');
   const app = await prisma.application.findFirst({
     where: { id: applicationId, job: { companyId } },
     select: { id: true },
@@ -336,6 +350,7 @@ export async function getStaffApplicationHistory(companyId: string | null, appli
 
 export async function getStaffApplicationResume(companyId: string | null, applicationId: string) {
   if (!companyId) throw forbidden();
+  if (!UUID_REGEX.test(applicationId)) throw notFound('Resume not found');
   const app = await prisma.application.findFirst({
     where: { id: applicationId, job: { companyId } },
     include: { resume: true },
@@ -344,16 +359,9 @@ export async function getStaffApplicationResume(companyId: string | null, applic
   return app.resume;
 }
 
-export async function searchCompanyCandidates(
-  companyId: string | null,
-  query: { q?: string; page?: number; pageSize?: number },
-) {
-  if (!companyId) throw forbidden();
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
-  const term = query.q?.trim();
-
-  const where: Prisma.UserWhereInput = {
+function buildStaffCandidateWhere(companyId: string, q?: string): Prisma.UserWhereInput {
+  const term = q?.trim();
+  return {
     roleCode: 'CANDIDATE',
     applications: { some: { job: { companyId } } },
     ...(term
@@ -367,6 +375,16 @@ export async function searchCompanyCandidates(
         }
       : {}),
   };
+}
+
+export async function searchCompanyCandidates(
+  companyId: string | null,
+  query: { q?: string; page?: number; pageSize?: number },
+) {
+  if (!companyId) throw forbidden();
+  const page = Math.max(1, query.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+  const where = buildStaffCandidateWhere(companyId, query.q);
 
   const [total, users] = await Promise.all([
     prisma.user.count({ where }),
@@ -449,4 +467,92 @@ export async function getApplicantPhotoForStaff(companyId: string | null, candid
   }
 
   return fullPath;
+}
+
+export async function exportCompanyApplicationsCsv(
+  companyId: string | null,
+  query: StaffApplicationQuery,
+): Promise<string> {
+  if (!companyId) throw forbidden();
+  const where = buildStaffApplicationWhere(companyId, query);
+  const rows = await prisma.application.findMany({
+    where,
+    include: {
+      candidate: { select: { fullName: true, email: true } },
+      job: { select: { title: true, department: true } },
+    },
+    orderBy: { submittedAt: 'desc' },
+    take: 5000,
+  });
+
+  return buildCsv(
+    [
+      'Application ID',
+      'Candidate Name',
+      'Candidate Email',
+      'Job Title',
+      'Department',
+      'Stage',
+      'Submitted At',
+      'Last Updated',
+    ],
+    rows.map((a) => [
+      a.id,
+      a.candidate.fullName,
+      a.candidate.email,
+      a.job.title,
+      a.job.department,
+      a.status,
+      a.submittedAt.toISOString(),
+      a.statusChangedAt.toISOString(),
+    ]),
+  );
+}
+
+export async function exportCompanyCandidatesCsv(
+  companyId: string | null,
+  query: { q?: string },
+): Promise<string> {
+  if (!companyId) throw forbidden();
+  const where = buildStaffCandidateWhere(companyId, query.q);
+  const users = await prisma.user.findMany({
+    where,
+    include: {
+      candidateProfile: true,
+      applications: {
+        where: { job: { companyId } },
+        include: { job: { select: { title: true } } },
+        orderBy: { submittedAt: 'desc' },
+      },
+    },
+    orderBy: { fullName: 'asc' },
+    take: 5000,
+  });
+
+  return buildCsv(
+    [
+      'Candidate ID',
+      'Full Name',
+      'Email',
+      'City',
+      'Headline',
+      'Years Experience',
+      'Skills',
+      'Applications Count',
+      'Latest Job',
+      'Latest Stage',
+    ],
+    users.map((u) => [
+      u.id,
+      u.fullName,
+      u.email,
+      u.candidateProfile?.city ?? '',
+      u.candidateProfile?.headline ?? '',
+      u.candidateProfile?.yearsExperience ?? '',
+      (u.candidateProfile?.skills ?? []).join('; '),
+      u.applications.length,
+      u.applications[0]?.job.title ?? '',
+      u.applications[0]?.status ?? '',
+    ]),
+  );
 }

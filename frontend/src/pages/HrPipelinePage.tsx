@@ -303,7 +303,17 @@ export function HrPipelinePage() {
       title="Pipeline"
       fullWidth
       primaryAction={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={`/api/applications/export.csv?${new URLSearchParams({
+              ...(jobId !== 'ALL' ? { jobId } : {}),
+              ...(q ? { q } : {}),
+              ...(includeClosed || view === 'table' ? { includeClosed: 'true' } : {}),
+            }).toString()}`}
+            className="inline-flex min-h-[34px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+          >
+            Export CSV
+          </a>
           <Button
             variant={view === 'board' ? 'primary' : 'secondary'}
             size="sm"

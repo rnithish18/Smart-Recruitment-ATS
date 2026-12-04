@@ -2,6 +2,10 @@ import type { Prisma } from '@prisma/client';
 import type { InterviewStatus, InterviewType, Recommendation } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
+import { buildInterviewIcs } from '../utils/ics.js';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function listCompanyStaff(companyId: string | null) {
   if (!companyId) throw forbidden();
@@ -618,4 +622,95 @@ export async function listCandidateInterviews(candidateId: string) {
     locationOrLink: iv.locationOrLink,
     status: iv.status,
   }));
+}
+
+function toInterviewIcsResponse(iv: {
+  id: string;
+  title: string;
+  type: string;
+  startsAt: Date;
+  endsAt: Date;
+  timeZone: string;
+  locationOrLink: string;
+  status: string;
+  jobTitle: string;
+  companyName: string;
+}) {
+  if (iv.status === 'CANCELLED') {
+    throw conflict('Cancelled interviews cannot be downloaded to a calendar');
+  }
+  const slug = iv.jobTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  const content = buildInterviewIcs({
+    uid: iv.id,
+    summary: `${iv.title} — ${iv.jobTitle} (${iv.companyName})`,
+    description: `${iv.type} interview for ${iv.jobTitle} at ${iv.companyName} (${iv.timeZone}).`,
+    location: iv.locationOrLink,
+    startsAt: iv.startsAt,
+    endsAt: iv.endsAt,
+  });
+  return {
+    filename: `interview-${slug || 'schedule'}.ics`,
+    content,
+  };
+}
+
+export async function getCandidateInterviewIcs(candidateId: string, interviewId: string) {
+  if (!UUID_REGEX.test(interviewId)) throw notFound('Interview not found');
+  const iv = await prisma.interview.findFirst({
+    where: { id: interviewId, application: { candidateId } },
+    select: {
+      id: true,
+      title: true,
+      type: true,
+      startsAt: true,
+      endsAt: true,
+      timeZone: true,
+      locationOrLink: true,
+      status: true,
+      application: {
+        select: { job: { select: { title: true, company: { select: { name: true } } } } },
+      },
+    },
+  });
+  if (!iv) throw notFound('Interview not found');
+  return toInterviewIcsResponse({
+    ...iv,
+    jobTitle: iv.application.job.title,
+    companyName: iv.application.job.company.name,
+  });
+}
+
+export async function getStaffInterviewIcs(companyId: string | null, interviewId: string) {
+  if (!companyId) throw forbidden();
+  if (!UUID_REGEX.test(interviewId)) throw notFound('Interview not found');
+  const iv = await prisma.interview.findFirst({
+    where: { id: interviewId, application: { job: { companyId } } },
+    select: {
+      id: true,
+      title: true,
+      type: true,
+      startsAt: true,
+      endsAt: true,
+      timeZone: true,
+      locationOrLink: true,
+      status: true,
+      application: {
+        select: {
+          candidate: { select: { fullName: true } },
+          job: { select: { title: true, company: { select: { name: true } } } },
+        },
+      },
+    },
+  });
+  if (!iv) throw notFound('Interview not found');
+  return toInterviewIcsResponse({
+    ...iv,
+    title: `${iv.title} (${iv.application.candidate.fullName})`,
+    jobTitle: iv.application.job.title,
+    companyName: iv.application.job.company.name,
+  });
 }

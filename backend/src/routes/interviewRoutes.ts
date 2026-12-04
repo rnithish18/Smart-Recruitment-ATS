@@ -13,6 +13,11 @@ export const interviewRouter = Router();
 
 interviewRouter.get('/staff', requireRole('HR', 'ADMIN'), interviewController.listStaff);
 interviewRouter.get('/me/interviews', requireRole('CANDIDATE'), interviewController.listMyInterviews);
+interviewRouter.get(
+  '/me/interviews/:id/ics',
+  requireRole('CANDIDATE'),
+  interviewController.downloadMyInterviewIcs,
+);
 
 interviewRouter.get('/interviews', requireRole('HR', 'ADMIN'), interviewController.listInterviews);
 interviewRouter.post(
@@ -22,6 +27,11 @@ interviewRouter.post(
   interviewController.createInterview,
 );
 interviewRouter.get('/interviews/:id', requireRole('HR', 'ADMIN'), interviewController.getInterview);
+interviewRouter.get(
+  '/interviews/:id/ics',
+  requireRole('HR', 'ADMIN'),
+  interviewController.downloadStaffInterviewIcs,
+);
 interviewRouter.patch(
   '/interviews/:id',
   requireRole('HR', 'ADMIN'),
