@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { canTransitionStatus, type ApplicationStatus } from '@ats/shared';
+import { ApplicationMessagesCard } from '../components/ApplicationMessagesCard';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Button,
@@ -171,6 +172,8 @@ export function CandidateApplicationDetailPage() {
               })}
             </ol>
           </section>
+
+          <ApplicationMessagesCard mode="candidate" applicationId={app.id} />
 
           <Dialog
             open={confirmWithdraw}

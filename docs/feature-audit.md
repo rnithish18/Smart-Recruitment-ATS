@@ -8,8 +8,8 @@ Inspected directly against `database/schema.prisma`, `shared/src/`, `backend/src
 |---|---|---|---|---|
 | Level 1 (Easy — baseline -> after Level 1) | 0 -> 7 | 3 -> 0 | 4 -> 0 | 7 |
 | Level 2 (Medium — baseline -> after Level 2) | 0 -> 10 | 6 -> 0 | 4 -> 0 | 10 |
-| Level 3 (Harder) | 0 | 1 | 6 | 7 |
-| **Total (Current: Level 1 & 2 Complete)** | **17** | **1** | **6** | **24** |
+| Level 3 (Harder — baseline -> after Level 3) | 0 -> 7 | 1 -> 0 | 6 -> 0 | 7 |
+| **Total (Current: Level 1, 2 & 3 Complete)** | **24** | **0** | **0** | **24** |
 
 ---
 
@@ -44,14 +44,14 @@ Inspected directly against `database/schema.prisma`, `shared/src/`, `backend/src
 
 ---
 
-## Level 3 — Harder
+## Level 3 — Harder (Completed)
 
-| # | Feature | Status | Code & Test Evidence | Remaining Work |
-|---|---|---|---|---|
-| 18 | Cover letter builder (profile + job template, editable, saved as text) | **Partly** | Plain `applications.coverNote` in [schema.prisma](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/database/schema.prisma#L277). | Add saved `cover_letters` table, template generator from profile/job (no AI), CRUD API, and UI builder integrated with apply flow. |
-| 19 | Career DNA (radar chart of candidate skill groups vs best-fit roles, candidate-only) | **Missing** | Checked `shared/src/` and `frontend/src/pages/`. | Add static skill-to-group map in `shared/`, candidate-only API & Recharts RadarChart page showing skill group balance and fitting roles. |
-| 20 | Smart career path (static role ladders, next step & missing skills from own data) | **Missing** | Checked `shared/src/` and `frontend/src/pages/`. | Add static role ladders in `shared/`, candidate-only endpoint & interactive ladder view comparing candidate skills against next role step. |
-| 21 | Resume builder (two plain templates, profile prefill, embedded-font PDF download) | **Missing** | [pdfService.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/services/pdfService.ts) builds Offer Letter PDFs only. | Add two plain PDFKit templates reusing IBM Plex Sans embedded fonts, candidate endpoint `POST /api/me/resume-builder/pdf`, and UI editor. |
-| 22 | Reports (PDF & Excel export of Analytics with date range shown) | **Missing** | Checked [analyticsRoutes.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/routes/analyticsRoutes.ts) and [HrAnalyticsPage.tsx](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/frontend/src/pages/HrAnalyticsPage.tsx). | Add scoped PDFKit analytics report + OOXML/Excel (`.xlsx` or validated SpreadsheetML/XLSX builder) endpoints showing active date range and UI export actions. |
-| 23 | Admin job approval & company verification workflow (status, reason, audit) | **Missing** | Checked [schema.prisma](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/database/schema.prisma), [jobRoutes.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/routes/jobRoutes.ts), and [adminRoutes.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/routes/adminRoutes.ts). | Add approval/verification status + reason fields, publish guard or review queue endpoints for Admin, audit log entries, and Admin/HR UI. |
-| 24 | Recruiter & candidate messaging per application (text-only, rate/length limited, report button, scoped, polling) | **Missing** | Checked [schema.prisma](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/database/schema.prisma), [pipelineRoutes.ts](file:///c:/Users/rdars/Downloads/AI/Qveto%20technology_internship/ATS/backend/src/routes/pipelineRoutes.ts), and application detail pages. | Add `application_messages` & reports schema, rate-limited text-only endpoints with strict `401`/`403`/`404` checks, polling UI on candidate/HR application pages, and report action. |
+| # | Feature | Baseline -> Current | Code & Test Evidence |
+|---|---|---|---|
+| 18 | Cover letter builder (profile + job template, editable, saved as text) | Partly -> **Done** | `cover_letters` table, deterministic `buildCoverLetterDraft` (`shared/src/coverLetter.ts`), candidate-only API (`/api/me/cover-letters*`), editor UI on `/candidate/career` & cover-letter loader inside `CandidateApplyPage.tsx`, tested in `level3.test.ts` & `level3.spec.ts`. |
+| 19 | Career DNA (radar chart of candidate skill groups vs best-fit roles, candidate-only) | Missing -> **Done** | Static 6-group classifier `buildCareerDnaAnalysis` (`shared/src/careerDna.ts`), candidate-only `GET /api/me/career-dna` (`403` staff), Recharts `RadarChart` + accessible table toggle on `/candidate/career` (`CandidateCareerPage.tsx`), tested in `level3.test.ts` & `level3.spec.ts`. |
+| 20 | Smart career path (static role ladders, next step & missing skills from own data) | Missing -> **Done** | Static `CAREER_LADDERS` & `buildCareerPathRecommendation` (`shared/src/careerPath.ts`), candidate-only `GET /api/me/career-path`, ladder comparison showing current/next steps & missing skills on `/candidate/career`, tested in `level3.test.ts` & `level3.spec.ts`. |
+| 21 | Resume builder (two plain templates, profile prefill, embedded-font PDF download) | Missing -> **Done** | Two plain layouts (`classic`, `compact`) using embedded IBM Plex Sans fonts in `pdfService.ts` (`generateResumeBuilderPdfBuffer`), `POST /api/me/resume-builder/pdf`, profile-prefilled editor UI on `/candidate/career`, verified in `level3.test.ts` & `level3.spec.ts`. |
+| 22 | Reports (PDF & Excel export of Analytics with date range shown) | Missing -> **Done** | Pure OOXML `.xlsx` generator (`backend/src/utils/xlsx.ts`), PDF report builder (`pdfService.ts`), `GET /api/analytics/export.pdf` & `GET /api/analytics/export.xlsx` including active `dateRange`, export buttons & date-window indicator in `HrAnalyticsPage.tsx`, verified in `level3.test.ts` & `level3.spec.ts`. |
+| 23 | Admin job approval & company verification workflow (status, reason, audit) | Missing -> **Done** | `CompanyVerificationStatus` & `JobApprovalStatus` enums, Admin-only `PATCH /api/admin/company/verification`, `GET /api/admin/jobs`, `POST /api/admin/jobs/:id/approval`, HR `POST /api/jobs/:id/submit-approval`, `409` publish guards in `jobService.ts`, full `ActivityLog` trail, UI in `AdminCompanyPage.tsx`, `HrJobsPage.tsx`, & `HrJobEditorPage.tsx`, tested in `level3.test.ts` & `level3.spec.ts`. |
+| 24 | Recruiter & candidate messaging per application (text-only, rate/length limited, report button, scoped, polling) | Missing -> **Done** | `application_messages` table, `messageService.ts`, `messageRateLimiter` (`15/min`), `2000`-char Zod limit, scoped candidate & staff endpoints (`401/403/404`), report dialog logging `APPLICATION_MESSAGE_REPORTED` in `ActivityLog`, 10s polling `<ApplicationMessagesCard />` on `CandidateApplicationDetailPage.tsx` & `HrApplicationDetailPage.tsx`, tested in `level3.test.ts` & `level3.spec.ts`. |

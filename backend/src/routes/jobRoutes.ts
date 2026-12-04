@@ -24,5 +24,6 @@ jobRouter.patch(
   jobController.updateJob,
 );
 jobRouter.post('/jobs/:id/publish', requireRole('HR', 'ADMIN'), jobController.publishJob);
+jobRouter.post('/jobs/:id/submit-approval', requireRole('HR', 'ADMIN'), jobController.submitApproval);
 jobRouter.post('/jobs/:id/close', requireRole('HR', 'ADMIN'), jobController.closeJob);
 jobRouter.post('/jobs/:id/archive', requireRole('HR', 'ADMIN'), jobController.archiveJob);

@@ -716,6 +716,7 @@ export async function exportCandidateDataJson(candidateId: string) {
         include: { job: { select: { slug: true, title: true, company: { select: { name: true } } } } },
       },
       jobAlerts: { orderBy: { createdAt: 'desc' } },
+      coverLetters: { orderBy: { updatedAt: 'desc' } },
       notificationPrefs: true,
     },
   });
@@ -784,6 +785,12 @@ export async function exportCandidateDataJson(candidateId: string) {
       skills: a.skills,
       createdAt: a.createdAt.toISOString(),
     })),
+    coverLetters: user.coverLetters.map((c) => ({
+      id: c.id,
+      title: c.title,
+      content: c.content,
+      createdAt: c.createdAt.toISOString(),
+    })),
     notificationPreferences: user.notificationPrefs.map((p) => ({
       eventType: p.eventType,
       enabled: p.enabled,
@@ -827,6 +834,11 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
     await tx.candidateProfile.deleteMany({ where: { userId: user.id } });
     await tx.savedJob.deleteMany({ where: { candidateId: user.id } });
     await tx.jobAlert.deleteMany({ where: { userId: user.id } });
+    await tx.coverLetter.deleteMany({ where: { userId: user.id } });
+    await tx.applicationMessage.updateMany({
+      where: { senderId: user.id },
+      data: { body: '[Message removed upon account deletion]' },
+    });
     await tx.inAppNotification.deleteMany({ where: { userId: user.id } });
     await tx.userNotificationPreference.deleteMany({ where: { userId: user.id } });
     await tx.authToken.deleteMany({ where: { userId: user.id } });

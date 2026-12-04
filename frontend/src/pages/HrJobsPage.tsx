@@ -1,6 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import type { JobStatus, PaginatedResponse } from '@ats/shared';
+import {
+  JOB_APPROVAL_LABELS,
+  type JobApprovalStatus,
+  type JobStatus,
+  type PaginatedResponse,
+} from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -25,6 +30,7 @@ interface StaffJobRow {
   employmentType: string;
   openingsCount: number;
   status: JobStatus;
+  approvalStatus?: JobApprovalStatus;
   applicationsCount: number;
   publishedAt: string | null;
   updatedAt: string;
@@ -152,7 +158,20 @@ export function HrJobsPage() {
                 {
                   key: 'status',
                   header: 'Status',
-                  render: (r) => <Badge tone={jobStatusTone[r.status]}>{r.status}</Badge>,
+                  render: (r) => (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone={jobStatusTone[r.status]}>{r.status}</Badge>
+                      {r.approvalStatus && r.approvalStatus !== 'APPROVED' && (
+                        <Badge
+                          tone={
+                            r.approvalStatus === 'PENDING_REVIEW' ? 'warning' : 'danger'
+                          }
+                        >
+                          {JOB_APPROVAL_LABELS[r.approvalStatus]}
+                        </Badge>
+                      )}
+                    </div>
+                  ),
                 },
                 {
                   key: 'openingsCount',

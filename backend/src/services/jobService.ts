@@ -176,6 +176,9 @@ export async function listStaffJobs(
       minExperienceYears: j.minExperienceYears,
       openingsCount: j.openingsCount,
       status: j.status,
+      approvalStatus: j.approvalStatus,
+      approvalNote: j.approvalNote,
+      approvedAt: j.approvedAt?.toISOString() ?? null,
       applicationsCount: j._count.applications,
       publishedAt: j.publishedAt?.toISOString() ?? null,
       closingAt: j.closingAt?.toISOString() ?? null,
@@ -191,10 +194,44 @@ export async function getStaffJobById(companyId: string | null, jobId: string) {
   if (!companyId) throw forbidden();
   const job = await prisma.job.findFirst({
     where: { id: jobId, companyId },
-    include: { _count: { select: { applications: true } } },
+    include: {
+      company: { select: { name: true, verificationStatus: true, verificationNote: true } },
+      _count: { select: { applications: true } },
+    },
   });
   if (!job) throw notFound('Job not found');
   return job;
+}
+
+export async function submitJobForApproval(
+  companyId: string | null,
+  actorId: string,
+  jobId: string,
+) {
+  if (!companyId) throw forbidden();
+  const existing = await prisma.job.findFirst({ where: { id: jobId, companyId } });
+  if (!existing) throw notFound('Job not found');
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.job.update({
+      where: { id: existing.id },
+      data: {
+        approvalStatus: 'PENDING_REVIEW',
+        approvalNote: null,
+      },
+    });
+    await tx.activityLog.create({
+      data: {
+        companyId,
+        actorId,
+        action: 'JOB_APPROVAL_REQUESTED',
+        entityType: 'job',
+        entityId: updated.id,
+        details: { title: updated.title },
+      },
+    });
+    return updated;
+  });
 }
 
 export async function createStaffJob(
@@ -353,11 +390,20 @@ function jobMatchesAlert(
 
 export async function publishStaffJob(companyId: string | null, actorId: string, jobId: string) {
   if (!companyId) throw forbidden();
-  const existing = await prisma.job.findFirst({ where: { id: jobId, companyId } });
+  const existing = await prisma.job.findFirst({
+    where: { id: jobId, companyId },
+    include: { company: { select: { verificationStatus: true } } },
+  });
   if (!existing) throw notFound('Job not found');
 
   if (existing.status !== 'DRAFT') {
     throw conflict(`Cannot publish a job in ${existing.status} status`);
+  }
+  if (existing.company.verificationStatus !== 'VERIFIED') {
+    throw conflict('Company verification must be Verified before publishing jobs');
+  }
+  if (existing.approvalStatus !== 'APPROVED') {
+    throw conflict('Admin approval is required before publishing this job');
   }
 
   return prisma.$transaction(async (tx) => {

@@ -143,3 +143,16 @@ export const archiveJob: RequestHandler = async (req, res, next) => {
     next(err);
   }
 };
+
+export const submitApproval: RequestHandler = async (req, res, next) => {
+  try {
+    const job = await jobService.submitJobForApproval(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.json({ job });
+  } catch (err) {
+    next(err);
+  }
+};

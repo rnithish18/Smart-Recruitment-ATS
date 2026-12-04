@@ -4,16 +4,20 @@ import rateLimit from 'express-rate-limit';
 import {
   analyzeResumeSchema,
   candidateProfileSchema,
+  coverLetterSchema,
+  createApplicationMessageSchema,
   deleteCandidateAccountSchema,
   jobAlertSchema,
   photoVisibilitySchema,
+  reportApplicationMessageSchema,
+  resumeBuilderSchema,
   submitApplicationSchema,
   updateResumeSchema,
   withdrawApplicationSchema,
 } from '@ats/shared';
 import { env } from '../config/env.js';
 import * as candidateController from '../controllers/candidateController.js';
-import { requireRole } from '../middleware/auth.js';
+import { messageRateLimiter, requireRole } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 
 const upload = multer({
@@ -179,4 +183,59 @@ candidateRouter.post(
   requireRole('CANDIDATE'),
   validateBody(withdrawApplicationSchema),
   candidateController.withdrawMyApplication,
+);
+
+candidateRouter.get('/me/career-dna', requireRole('CANDIDATE'), candidateController.getCareerDna);
+candidateRouter.get('/me/career-path', requireRole('CANDIDATE'), candidateController.getCareerPath);
+candidateRouter.get(
+  '/me/cover-letters/template',
+  requireRole('CANDIDATE'),
+  candidateController.previewCoverLetter,
+);
+candidateRouter.get(
+  '/me/cover-letters',
+  requireRole('CANDIDATE'),
+  candidateController.listCoverLetters,
+);
+candidateRouter.post(
+  '/me/cover-letters',
+  requireRole('CANDIDATE'),
+  validateBody(coverLetterSchema),
+  candidateController.createCoverLetter,
+);
+candidateRouter.patch(
+  '/me/cover-letters/:id',
+  requireRole('CANDIDATE'),
+  validateBody(coverLetterSchema),
+  candidateController.updateCoverLetter,
+);
+candidateRouter.delete(
+  '/me/cover-letters/:id',
+  requireRole('CANDIDATE'),
+  candidateController.deleteCoverLetter,
+);
+candidateRouter.post(
+  '/me/resume-builder/pdf',
+  requireRole('CANDIDATE'),
+  validateBody(resumeBuilderSchema),
+  candidateController.downloadBuiltResumePdf,
+);
+
+candidateRouter.get(
+  '/me/applications/:id/messages',
+  requireRole('CANDIDATE'),
+  candidateController.listMyApplicationMessages,
+);
+candidateRouter.post(
+  '/me/applications/:id/messages',
+  requireRole('CANDIDATE'),
+  messageRateLimiter,
+  validateBody(createApplicationMessageSchema),
+  candidateController.postMyApplicationMessage,
+);
+candidateRouter.post(
+  '/me/applications/:id/messages/:messageId/report',
+  requireRole('CANDIDATE'),
+  validateBody(reportApplicationMessageSchema),
+  candidateController.reportMyApplicationMessage,
 );

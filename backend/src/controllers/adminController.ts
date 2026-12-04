@@ -1,6 +1,8 @@
 import type { RequestHandler } from 'express';
 import {
+  companyVerificationSchema,
   createStaffUserSchema,
+  jobApprovalDecisionSchema,
   updateCompanySchema,
   updateStaffUserSchema,
 } from '@ats/shared';
@@ -107,6 +109,44 @@ export const retryNotification: RequestHandler = async (req, res, next) => {
     );
     await processPendingNotifications(5);
     res.json({ notification });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateVerification: RequestHandler = async (req, res, next) => {
+  try {
+    const input = companyVerificationSchema.parse(req.body);
+    const company = await adminService.updateCompanyVerification(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      input,
+    );
+    res.json({ company });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listJobsForApproval: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await adminService.listAdminJobsForApproval(req.currentUser!.companyId);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const decideJobApproval: RequestHandler = async (req, res, next) => {
+  try {
+    const input = jobApprovalDecisionSchema.parse(req.body);
+    const job = await adminService.decideJobApproval(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ job });
   } catch (err) {
     next(err);
   }

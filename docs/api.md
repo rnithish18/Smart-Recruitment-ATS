@@ -49,13 +49,18 @@ CSRF: Fetch token via `GET /api/auth/csrf`, send in `x-csrf-token` header on all
 - `GET /api/me/jobs/:jobId/match` -> Candidate-only smart match score & rule-based skill gap suggestions (`candidateHasSkills` included)
 - `POST /api/me/jobs/:jobId/application-start`, `POST /api/me/jobs/:jobId/applications` (blocks if `closingAt` deadline has passed with `409`)
 - `GET /api/me/applications`, `GET /api/me/applications/:id`, `POST /api/me/applications/:id/withdraw` (`{ "version", "reason"? }`, `.strict()` Zod checked)
+- `GET, POST /api/me/applications/:id/messages`, `POST /api/me/applications/:id/messages/:messageId/report` (candidate-owned text-only `1..2000` char messaging, `15/min` rate limit, report audit logging; `404` other candidate)
+- `GET /api/me/career-dna` -> Candidate-only static skill-group radar distribution & top 3 benchmark role fits (`403` staff)
+- `GET /api/me/career-path` -> Candidate-only static career ladders highlighting current stage, next step, and missing skills (`403` staff)
+- `GET /api/me/cover-letters/template?jobId=`, `GET, POST /api/me/cover-letters`, `PATCH, DELETE /api/me/cover-letters/:id` -> Template draft & CRUD (`404` other candidate)
+- `POST /api/me/resume-builder/pdf` -> Candidate-only plain structured PDF generator (`classic` / `compact`, embedded IBM Plex Sans)
 - `GET /api/me/interviews` (includes `jobId` for interview prep link; never includes feedback), `GET /api/me/interviews/:id/ics` (`text/calendar` `.ics` download; `404` other candidate / `409` cancelled)
 - `GET /api/me/offers`, `GET /api/me/offers/:id`, `GET /api/me/offers/:id/pdf`, `POST /api/me/offers/:id/accept`, `POST /api/me/offers/:id/decline`
 - `GET /api/me/onboarding`, `POST /api/me/onboarding/:taskId/complete`
 
 ### Staff: Jobs, Pipeline, Interviews, Offers, Onboarding, Analytics (`HR`, `ADMIN`)
-- `GET, POST /api/jobs`, `GET, PATCH /api/jobs/:id` (accepts optional `closingAt` date/datetime), `POST /api/jobs/:id/publish|close|archive`
-- `GET /api/applications`, `GET /api/applications/export.csv` (company-scoped CSV download respecting filters with formula escaping, no scores), `GET /api/applications/compare?ids=a,b[,c]` (2–3 company-scoped applications side by side without scores/ranking), `GET /api/applications/:id`, `GET /api/applications/:id/history`, `GET /api/applications/:id/resume`, `POST /api/applications/:id/transitions` (supports internal `rejectionReasonCode` + optional note when rejecting; never returned to candidate)
+- `GET, POST /api/jobs`, `GET, PATCH /api/jobs/:id` (accepts optional `closingAt` date/datetime), `POST /api/jobs/:id/submit-approval` (marks `PENDING_REVIEW`), `POST /api/jobs/:id/publish|close|archive` (`publish` enforces `VERIFIED` company & `APPROVED` job -> `409` otherwise)
+- `GET /api/applications`, `GET /api/applications/export.csv` (company-scoped CSV download respecting filters with formula escaping, no scores), `GET /api/applications/compare?ids=a,b[,c]` (2–3 company-scoped applications side by side without scores/ranking), `GET /api/applications/:id`, `GET /api/applications/:id/history`, `GET /api/applications/:id/resume`, `POST /api/applications/:id/transitions` (supports internal `rejectionReasonCode` + optional note when rejecting; never returned to candidate), `GET, POST /api/applications/:id/messages`, `POST /api/applications/:id/messages/:messageId/report` (staff text-only `1..2000` char messaging & reporting)
 - `GET /api/candidates?q=&page=&pageSize=`, `GET /api/candidates/export.csv?q=` -> Scoped to company applicants (includes validated links; `photoUrl` only when `showPhotoToRecruiters` is true)
 - `GET /api/candidates/:id/photo` -> Authorized applicant WebP photo (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`); returns `404` for other companies, non-applicants, or when consent is off
 - `GET /api/staff`
@@ -64,11 +69,11 @@ CSRF: Fetch token via `GET /api/auth/csrf`, send in `x-csrf-token` header on all
 - `GET /api/offers`, `POST /api/applications/:id/offers`, `GET, PATCH /api/offers/:id`, `POST /api/offers/:id/issue`, `GET /api/offers/:id/pdf`
 - `GET /api/onboarding`, `GET, POST /api/applications/:id/onboarding-tasks`, `PATCH /api/onboarding-tasks/:id`
 - `GET /api/dashboard/hr`
-- `GET /api/analytics/summary|volume|funnel|time-to-hire|offers` -> Supports `?period=this_month|last_30_days|last_90_days`, explicit `dateFrom`/`dateTo`, `jobId`, `status`; returns `stageBreakdown`, `rejectionBreakdown` (internal category counts), `topSkills`, and `interviewRatings`
+- `GET /api/analytics/summary|volume|funnel|time-to-hire|offers`, `GET /api/analytics/export.pdf`, `GET /api/analytics/export.xlsx` -> Supports `?period=this_month|last_30_days|last_90_days`, explicit `dateFrom`/`dateTo`, `jobId`, `status`; returns `stageBreakdown`, `rejectionBreakdown` (internal category counts), `topSkills`, `interviewRatings`, and downloadable PDF/Excel reports showing active date range
 
 ### Admin (`ADMIN`)
 - `GET /api/admin/overview`
 - `GET, POST /api/admin/users`, `PATCH /api/admin/users/:id`
-- `GET, PATCH /api/admin/company`
+- `GET, PATCH /api/admin/company`, `PATCH /api/admin/company/verification` (`{ "status", "note" }`), `GET /api/admin/jobs`, `POST /api/admin/jobs/:id/approval` (`{ "status": "APPROVED" | "CHANGES_REQUESTED", "note" }`)
 - `GET /api/admin/activity?actorId=&action=&entityType=&dateFrom=&dateTo=&page=&pageSize=` -> Returns filtered activity entries + `filters` options (`actors`, `actions`, `entityTypes`)
 - `GET /api/admin/notifications`, `POST /api/admin/notifications/:id/retry`

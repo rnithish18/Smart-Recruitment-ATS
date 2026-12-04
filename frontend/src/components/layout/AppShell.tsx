@@ -202,6 +202,11 @@ function UnifiedShell({
     { to: '/candidate/interviews', label: 'My interviews', icon: <Calendar className="h-[18px] w-[18px]" /> },
     { to: '/candidate/onboarding', label: 'Onboarding', icon: <CheckSquare className="h-[18px] w-[18px]" /> },
     {
+      to: '/candidate/career',
+      label: 'Career tools',
+      icon: <ClipboardList className="h-[18px] w-[18px]" />,
+    },
+    {
       to: '/candidate/practice',
       label: 'Practice interview',
       icon: <MessageSquare className="h-[18px] w-[18px]" />,
