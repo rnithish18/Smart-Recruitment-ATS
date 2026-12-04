@@ -19,6 +19,7 @@ import { interviewRouter } from './routes/interviewRoutes.js';
 import { jobRouter } from './routes/jobRoutes.js';
 import { offerRouter } from './routes/offerRoutes.js';
 import { pipelineRouter } from './routes/pipelineRoutes.js';
+import { seoRouter } from './routes/seoRoutes.js';
 import { userRouter } from './routes/userRoutes.js';
 
 const PgStore = connectPgSimple(session);
@@ -72,6 +73,9 @@ export function createApp() {
   );
 
   app.use(loadSessionUser);
+
+  // Public SEO endpoints (no auth/CSRF required; only exposes open published job slugs)
+  app.use('/', seoRouter);
 
   // Health check before CSRF (GET only anyway)
   app.use('/api', healthRouter);

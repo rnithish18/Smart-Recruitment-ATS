@@ -12,6 +12,7 @@ import {
   EmptyState,
   ErrorState,
   Input,
+  Pagination,
   Select,
   TableSkeleton,
   useToast,
@@ -54,6 +55,8 @@ export function CandidateSavedJobsPage() {
   const [alertError, setAlertError] = useState<string | null>(null);
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [locationFilter, setLocationFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
   const [compareIds, setCompareIds] = useState<string[]>([]);
 
   const savedQuery = useQuery({
@@ -146,6 +149,13 @@ export function CandidateSavedJobsPage() {
         return true;
       }),
     [rows, deptFilter, locationFilter],
+  );
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRows = useMemo(
+    () => filteredRows.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredRows, safePage],
   );
 
   const comparedRows = useMemo(
@@ -249,8 +259,9 @@ export function CandidateSavedJobsPage() {
               message="No saved jobs match the selected department or location."
             />
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {filteredRows.map(({ job, match, alreadyApplied }) => {
+            <div className="space-y-4">
+              <div className="grid gap-4 md:grid-cols-2">
+                {paginatedRows.map(({ job, match, alreadyApplied }) => {
                 const salary = formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency);
                 const countdown = formatClosingCountdown(job.closingAt);
                 const isClosed = Boolean(job.isClosed || job.status === 'CLOSED');
@@ -340,6 +351,13 @@ export function CandidateSavedJobsPage() {
                   </div>
                 );
               })}
+              </div>
+              <Pagination
+                page={safePage}
+                pageSize={pageSize}
+                total={filteredRows.length}
+                onPageChange={setPage}
+              />
             </div>
           )}
 

@@ -15,6 +15,7 @@ import {
   Skeleton,
 } from '../components/ui';
 import { apiRequest } from '../lib/api';
+import { usePageSeo } from '../lib/seo';
 
 export interface PublicJobSummary {
   id: string;
@@ -78,6 +79,13 @@ const FEATURES = [
 export function PublicHomePage() {
   const [search, setSearch] = useState('');
   const navigate = useNavigate();
+
+  usePageSeo({
+    title: 'Open positions | Smart Recruitment ATS',
+    description:
+      'Browse published roles at hiring companies, apply with your saved profile, and track every stage through onboarding.',
+    canonicalPath: '/',
+  });
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['public', 'jobs', 'newest'],

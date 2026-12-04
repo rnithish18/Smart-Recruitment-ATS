@@ -18,6 +18,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
+import { buildJobPostingJsonLd, usePageSeo } from '../lib/seo';
 import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
 
 interface SimilarJobSummary {
@@ -152,6 +153,22 @@ export function PublicJobDetailPage() {
   const salary = job ? formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryCurrency) : null;
   const match = matchQuery.data?.match;
   const countdown = formatClosingCountdown(job?.closingAt);
+
+  usePageSeo({
+    title: job ? `${job.title} at ${job.companyName} | Smart Recruitment ATS` : 'Job details | Smart Recruitment ATS',
+    description: job
+      ? `${job.title} (${job.department}, ${job.location}, ${job.workMode}) at ${job.companyName}.`
+      : 'Review role requirements, compensation range, and application steps.',
+    canonicalPath: job ? `/jobs/${job.slug}` : '/jobs',
+    ogType: 'article',
+    jsonLd:
+      job && !countdown?.isExpired
+        ? buildJobPostingJsonLd(
+            job,
+            typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173',
+          )
+        : null,
+  });
 
   const handleCopyLink = async () => {
     if (!job) return;

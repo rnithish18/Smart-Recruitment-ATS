@@ -9,6 +9,7 @@ import {
   CompanyTile,
   EmptyState,
   ErrorState,
+  Pagination,
   StageBadge,
   Table,
   TableSkeleton,
@@ -65,6 +66,8 @@ export function CandidateApplicationsPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<FilterTabKey>('ALL');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['candidate', 'applications'],
@@ -109,6 +112,13 @@ export function CandidateApplicationsPage() {
       );
     });
   }, [rows, tab, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRows = useMemo(
+    () => filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filtered, safePage],
+  );
 
   return (
     <CandidateShell
@@ -255,9 +265,10 @@ export function CandidateApplicationsPage() {
                 message="No applications match the selected stage or search filter."
               />
             ) : (
-              <Table
-                data={filtered}
-                rowKey={(r) => r.id}
+              <div className="space-y-2">
+                <Table
+                  data={paginatedRows}
+                  rowKey={(r) => r.id}
                 onRowClick={(r) => navigate(`/candidate/applications/${r.id}`)}
                 columns={[
                   {
@@ -316,7 +327,14 @@ export function CandidateApplicationsPage() {
                     ),
                   },
                 ]}
-              />
+                />
+                <Pagination
+                  page={safePage}
+                  pageSize={pageSize}
+                  total={filtered.length}
+                  onPageChange={setPage}
+                />
+              </div>
             )}
           </>
         )}

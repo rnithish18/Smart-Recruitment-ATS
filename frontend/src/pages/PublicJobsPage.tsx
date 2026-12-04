@@ -25,6 +25,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
+import { usePageSeo } from '../lib/seo';
 import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
 
 interface RecommendedJobEntry {
@@ -57,6 +58,16 @@ export function PublicJobsPage() {
   const expLevel = searchParams.get('expLevel') ?? 'ALL';
   const sort = searchParams.get('sort') ?? 'newest';
   const page = Number(searchParams.get('page') ?? 1) || 1;
+
+  const filterSummary = [q.trim(), department.trim(), location.trim()].filter(Boolean).join(' · ');
+  usePageSeo({
+    title: filterSummary
+      ? `Jobs: ${filterSummary} | Smart Recruitment ATS`
+      : 'Browse open jobs | Smart Recruitment ATS',
+    description:
+      'Filter published roles by department, location, work mode, experience level, and compensation range.',
+    canonicalPath: '/jobs',
+  });
 
   const [quickApplyJob, setQuickApplyJob] = useState<PublicJobSummary | null>(null);
   const [quickApplyError, setQuickApplyError] = useState<string | null>(null);
