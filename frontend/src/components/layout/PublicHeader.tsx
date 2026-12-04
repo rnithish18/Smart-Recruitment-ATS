@@ -1,9 +1,12 @@
+import { Moon, Sun } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { BrandLogo } from '../ui';
 
 export function PublicHeader() {
   const { user } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const workspaceLink =
     user?.role === 'ADMIN'
       ? '/admin'
@@ -32,6 +35,14 @@ export function PublicHeader() {
           </Link>
         </div>
         <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            onClick={toggleTheme}
+            className="inline-flex h-[44px] w-[44px] sm:h-[38px] sm:w-[38px] items-center justify-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:bg-[var(--color-sunken)] hover:text-[var(--color-text)] cursor-pointer"
+          >
+            {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+          </button>
           {workspaceLink ? (
             <Link
               to={workspaceLink}

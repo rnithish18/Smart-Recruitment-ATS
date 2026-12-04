@@ -573,10 +573,10 @@ export function CandidateDashboardPage() {
                     <p className="text-[13px] text-white/90">{nextBest.reason}</p>
                     <Link
                       to={nextBest.href}
-                      className="inline-flex min-h-[40px] w-full items-center justify-between rounded-[10px] bg-white px-4 text-[13px] font-semibold text-[var(--color-text)] hover:bg-white/95"
+                      className="inline-flex min-h-[40px] w-full items-center justify-between rounded-[10px] bg-white px-4 text-[13px] font-semibold text-[#111A33] hover:bg-white/95"
                     >
                       <span>{nextBest.ctaLabel}</span>
-                      <ArrowRight className="h-4 w-4 text-[var(--color-primary)]" />
+                      <ArrowRight className="h-4 w-4 text-[#2457D6]" />
                     </Link>
                   </section>
                 )}

@@ -195,6 +195,25 @@ export async function getCandidateOverview(candidateId: string) {
     ...closingSoonNotifications,
   ];
 
+  // Ensure closing-soon reminders are also persisted cleanly in in-app Notification Centre
+  for (const item of closingSoonNotifications) {
+    const existing = await prisma.inAppNotification.findFirst({
+      where: { userId: candidateId, kind: 'CLOSING_SOON', href: item.href },
+      select: { id: true },
+    });
+    if (!existing) {
+      await prisma.inAppNotification.create({
+        data: {
+          userId: candidateId,
+          kind: 'CLOSING_SOON',
+          title: item.title,
+          detail: item.detail,
+          href: item.href,
+        },
+      });
+    }
+  }
+
   const linksCount = [
     profile?.linkedinUrl,
     profile?.githubUrl,

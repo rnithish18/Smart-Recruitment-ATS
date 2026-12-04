@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RoleCode } from '@ats/shared';
 import { ToastProvider } from './components/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { KeyboardShortcutsDialog } from './components/layout/KeyboardShortcutsDialog';
 import { AdminActivityPage } from './pages/AdminActivityPage';
 import { AdminCompanyPage } from './pages/AdminCompanyPage';
@@ -22,6 +23,7 @@ import { CandidateProfilePage } from './pages/CandidateProfilePage';
 import { CandidateSavedJobsPage } from './pages/CandidateSavedJobsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { ForbiddenPage, NotFoundPage } from './pages/ErrorPages';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HrApplicationDetailPage } from './pages/HrApplicationDetailPage';
 import { HrAnalyticsPage } from './pages/HrAnalyticsPage';
 import { HrCandidatesPage } from './pages/HrCandidatesPage';
@@ -34,11 +36,14 @@ import { HrOffersPage } from './pages/HrOffersPage';
 import { HrOnboardingPage } from './pages/HrOnboardingPage';
 import { HrPipelinePage } from './pages/HrPipelinePage';
 import { LoginPage } from './pages/LoginPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { PublicHomePage } from './pages/PublicHomePage';
 import { PublicJobDetailPage } from './pages/PublicJobDetailPage';
 import { PublicJobsPage } from './pages/PublicJobsPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { StyleguidePage } from './pages/StyleguidePage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -101,16 +106,28 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <AuthProvider>
-          <BrowserRouter>
-            <KeyboardShortcutsDialog />
-            <Routes>
-              <Route path="/" element={<PublicHomePage />} />
-              <Route path="/jobs" element={<PublicJobsPage />} />
-              <Route path="/jobs/:slug" element={<PublicJobDetailPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-              <Route
-                path="/change-password"
+          <ThemeProvider>
+            <BrowserRouter>
+              <KeyboardShortcutsDialog />
+              <Routes>
+                <Route path="/" element={<PublicHomePage />} />
+                <Route path="/jobs" element={<PublicJobsPage />} />
+                <Route path="/jobs/:slug" element={<PublicJobDetailPage />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/register" element={<RegisterPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/verify-email" element={<VerifyEmailPage />} />
+                <Route
+                  path="/notifications"
+                  element={
+                    <RequireAuth>
+                      <NotificationsPage />
+                    </RequireAuth>
+                  }
+                />
+                <Route
+                  path="/change-password"
                 element={
                   <RequireAuth>
                     <ChangePasswordPage />
@@ -347,6 +364,7 @@ export function App() {
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </BrowserRouter>
+          </ThemeProvider>
         </AuthProvider>
       </ToastProvider>
     </QueryClientProvider>

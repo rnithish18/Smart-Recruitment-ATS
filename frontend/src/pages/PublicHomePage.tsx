@@ -133,7 +133,7 @@ export function PublicHomePage() {
                 <Button
                   type="submit"
                   variant="secondary"
-                  className="border-white bg-white text-[var(--color-text)] hover:bg-white/90"
+                  className="border-white bg-white !text-[#111A33] hover:bg-white/90"
                 >
                   Search jobs
                 </Button>

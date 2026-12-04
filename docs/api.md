@@ -18,6 +18,17 @@ CSRF: Fetch token via `GET /api/auth/csrf`, send in `x-csrf-token` header on all
 - `POST /api/auth/login` -> `{ "email", "password" }` -> `200` `{ "user": AuthUser }`
 - `POST /api/auth/logout` -> `204`
 - `POST /api/auth/change-password` -> `{ "currentPassword", "newPassword" }` -> `200` `{ "user": AuthUser }`
+- `POST /api/auth/forgot-password` -> `{ "email" }` -> `200` `{ "message", "simulated": boolean, "statusLabel": "Simulated, not sent" | "Sent" }` (rate-limited; hashed single-use token, zero account enumeration)
+- `POST /api/auth/reset-password` -> `{ "token", "newPassword" }` -> `200` `{ "reset": true }`
+- `POST /api/auth/verify-email/request` -> Authenticated -> `200` `{ "alreadyVerified", "simulated", "statusLabel", "message" }`
+- `POST /api/auth/verify-email` -> `{ "token" }` -> `200` `{ "user": AuthUser }`
+
+### Authenticated Account, Theme & Notification Centre
+- `GET, PUT /api/me/notification-preferences` -> Per-user opt-in/out preferences per event type (respected by outbox worker)
+- `PATCH /api/me/theme` -> `{ "themePreference": "light" | "dark" }` -> `200` `{ "themePreference" }`
+- `GET /api/notifications?page=&pageSize=` -> `{ "data", "unreadCount", "page", "pageSize", "total" }`
+- `POST /api/notifications/read-all` -> `200` `{ "markedCount" }`
+- `PATCH /api/notifications/:id/read` -> `200` `{ "notification" }` | `404` for other users
 
 ### Public Jobs
 - `GET /api/public/jobs?q=&department=&location=&workMode=&employmentType=&page=&pageSize=` -> Paginated published jobs (`skills`, `minExperienceYears`, `closingAt`, and available `departments`)
@@ -29,7 +40,10 @@ CSRF: Fetch token via `GET /api/auth/csrf`, send in `x-csrf-token` header on all
 - `GET, POST, DELETE /api/me/photo` -> Private candidate photo upload (`<= 2 MB` JPG/PNG/WebP normalized to `256x256` WebP with EXIF stripped, served with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`)
 - `PATCH /api/me/photo-visibility` -> `{ "showPhotoToRecruiters": boolean }` (defaults `false`)
 - `GET /api/me/saved-jobs`, `POST /api/me/saved-jobs/:jobId`, `DELETE /api/me/saved-jobs/:jobId` -> Candidate bookmark list for published jobs
-- `GET, POST /api/me/resumes`, `GET /api/me/resumes/:id/file`, `DELETE /api/me/resumes/:id` (`POST` returns `{ "resume", "duplicateWarning" }` when active `sha256` matches an existing file without blocking upload; list includes `isDuplicateContent`)
+- `GET, POST /api/me/job-alerts`, `DELETE /api/me/job-alerts/:id` -> Saved job search filters generating in-app notifications on matching job publish (`404` cross-user)
+- `GET, POST /api/me/resumes`, `PATCH /api/me/resumes/:id` (`{ "label"?, "isDefault"? }`), `GET /api/me/resumes/:id/file`, `DELETE /api/me/resumes/:id` (`POST` accepts optional `label` and returns `{ "resume", "duplicateWarning" }` when active `sha256` matches an existing file without blocking upload; list includes `isDuplicateContent`)
+- `GET /api/me/data-export` -> Candidate-only downloadable JSON export of own profile, resumes metadata, applications, saved jobs, alerts, and notification preferences
+- `POST /api/me/delete-account` -> `{ "password", "confirmation": "DELETE MY ACCOUNT" }` -> Permanently erases candidate PII, resumes, photo, links, and alerts while anonymizing historical application/audit links
 - `POST /api/me/resumes/:id/analysis` -> Rate-limited, rule-based in-memory PDF/DOCX checklist (`{ "jobId"?: uuid }` -> `"Automated checklist, not a hiring decision"`; extracted text never stored or logged)
 - `GET /api/me/recommended-jobs` -> Candidate-only rule-based smart match list (returns `candidateHasSkills` and `saved` flag alongside 80% skill match + 20% experience fit)
 - `GET /api/me/jobs/:jobId/match` -> Candidate-only smart match score & rule-based skill gap suggestions (`candidateHasSkills` included)
@@ -41,7 +55,7 @@ CSRF: Fetch token via `GET /api/auth/csrf`, send in `x-csrf-token` header on all
 
 ### Staff: Jobs, Pipeline, Interviews, Offers, Onboarding, Analytics (`HR`, `ADMIN`)
 - `GET, POST /api/jobs`, `GET, PATCH /api/jobs/:id` (accepts optional `closingAt` date/datetime), `POST /api/jobs/:id/publish|close|archive`
-- `GET /api/applications`, `GET /api/applications/export.csv` (company-scoped CSV download respecting filters with formula escaping, no scores), `GET /api/applications/:id`, `GET /api/applications/:id/history`, `GET /api/applications/:id/resume`, `POST /api/applications/:id/transitions`
+- `GET /api/applications`, `GET /api/applications/export.csv` (company-scoped CSV download respecting filters with formula escaping, no scores), `GET /api/applications/compare?ids=a,b[,c]` (2–3 company-scoped applications side by side without scores/ranking), `GET /api/applications/:id`, `GET /api/applications/:id/history`, `GET /api/applications/:id/resume`, `POST /api/applications/:id/transitions` (supports internal `rejectionReasonCode` + optional note when rejecting; never returned to candidate)
 - `GET /api/candidates?q=&page=&pageSize=`, `GET /api/candidates/export.csv?q=` -> Scoped to company applicants (includes validated links; `photoUrl` only when `showPhotoToRecruiters` is true)
 - `GET /api/candidates/:id/photo` -> Authorized applicant WebP photo (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`); returns `404` for other companies, non-applicants, or when consent is off
 - `GET /api/staff`
@@ -50,11 +64,11 @@ CSRF: Fetch token via `GET /api/auth/csrf`, send in `x-csrf-token` header on all
 - `GET /api/offers`, `POST /api/applications/:id/offers`, `GET, PATCH /api/offers/:id`, `POST /api/offers/:id/issue`, `GET /api/offers/:id/pdf`
 - `GET /api/onboarding`, `GET, POST /api/applications/:id/onboarding-tasks`, `PATCH /api/onboarding-tasks/:id`
 - `GET /api/dashboard/hr`
-- `GET /api/analytics/summary|volume|funnel|time-to-hire|offers` -> Supports `?period=this_month|last_30_days|last_90_days`, explicit `dateFrom`/`dateTo`, `jobId`, `status`; returns `stageBreakdown`, `topSkills`, and `interviewRatings`
+- `GET /api/analytics/summary|volume|funnel|time-to-hire|offers` -> Supports `?period=this_month|last_30_days|last_90_days`, explicit `dateFrom`/`dateTo`, `jobId`, `status`; returns `stageBreakdown`, `rejectionBreakdown` (internal category counts), `topSkills`, and `interviewRatings`
 
 ### Admin (`ADMIN`)
 - `GET /api/admin/overview`
 - `GET, POST /api/admin/users`, `PATCH /api/admin/users/:id`
 - `GET, PATCH /api/admin/company`
-- `GET /api/admin/activity`
+- `GET /api/admin/activity?actorId=&action=&entityType=&dateFrom=&dateTo=&page=&pageSize=` -> Returns filtered activity entries + `filters` options (`actors`, `actions`, `entityTypes`)
 - `GET /api/admin/notifications`, `POST /api/admin/notifications/:id/retry`

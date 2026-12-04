@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { getAllowedTransitions, type ApplicationStatus } from '@ats/shared';
+import {
+  getAllowedTransitions,
+  REJECTION_REASON_LABELS,
+  RejectionReasonCodeSchema,
+  type ApplicationStatus,
+  type RejectionReasonCode,
+} from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -112,6 +118,7 @@ export function HrApplicationDetailPage() {
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReasonCode, setRejectReasonCode] = useState<RejectionReasonCode>('ROLE_FILLED');
   const [rejectReason, setRejectReason] = useState('');
 
   // Offer draft form state
@@ -142,13 +149,20 @@ export function HrApplicationDetailPage() {
   const app = data?.application;
 
   const transitionMutation = useMutation({
-    mutationFn: (vars: { toStatus: ApplicationStatus; reason?: string }) =>
+    mutationFn: (vars: {
+      toStatus: ApplicationStatus;
+      reason?: string;
+      rejectionReasonCode?: RejectionReasonCode;
+    }) =>
       apiRequest(`/api/applications/${id}/transitions`, {
         method: 'POST',
         body: JSON.stringify({
           toStatus: vars.toStatus,
           version: app!.version,
           reason: vars.reason,
+          ...(vars.rejectionReasonCode
+            ? { rejectionReasonCode: vars.rejectionReasonCode }
+            : {}),
         }),
       }),
     onSuccess: async (_res, vars) => {
@@ -485,6 +499,7 @@ export function HrApplicationDetailPage() {
                     variant="danger"
                     className="w-full"
                     onClick={() => {
+                      setRejectReasonCode('ROLE_FILLED');
                       setRejectReason('');
                       setRejectOpen(true);
                     }}
@@ -521,14 +536,24 @@ export function HrApplicationDetailPage() {
         open={rejectOpen}
         onOpenChange={setRejectOpen}
         title={`Reject ${app?.candidate.fullName ?? ''}`}
-        description="Provide a reason for rejecting this application."
+        description="Select a fixed reason category and optional internal note. The candidate receives a neutral outcome update."
       >
         <div className="space-y-4">
+          <Select
+            label="Reason category"
+            value={rejectReasonCode}
+            onValueChange={(v) => setRejectReasonCode(v as RejectionReasonCode)}
+            options={RejectionReasonCodeSchema.options.map((code) => ({
+              value: code,
+              label: REJECTION_REASON_LABELS[code],
+            }))}
+          />
           <Textarea
-            label="Rejection reason"
+            label="Internal note (optional)"
             rows={3}
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="e.g. Strong background, but role requires deeper database tuning experience"
           />
           <div className="flex justify-end gap-2">
             <Button variant="quiet" onClick={() => setRejectOpen(false)}>
@@ -536,12 +561,12 @@ export function HrApplicationDetailPage() {
             </Button>
             <Button
               variant="danger"
-              disabled={rejectReason.trim().length < 3}
               loading={transitionMutation.isPending}
               onClick={() =>
                 transitionMutation.mutate({
                   toStatus: 'REJECTED',
-                  reason: rejectReason.trim(),
+                  rejectionReasonCode: rejectReasonCode,
+                  ...(rejectReason.trim() ? { reason: rejectReason.trim() } : {}),
                 })
               }
             >

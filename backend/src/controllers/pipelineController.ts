@@ -142,6 +142,16 @@ export const exportCandidatesCsv: RequestHandler = async (req, res, next) => {
   }
 };
 
+export const compareApplications: RequestHandler = async (req, res, next) => {
+  try {
+    const raw = typeof req.query.ids === 'string' ? req.query.ids.split(',') : [];
+    const data = await pipelineService.compareCompanyApplications(req.currentUser!.companyId, raw);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const getCandidatePhoto: RequestHandler = async (req, res, next) => {
   try {
     const fullPath = await pipelineService.getApplicantPhotoForStaff(

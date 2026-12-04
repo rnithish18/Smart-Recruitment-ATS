@@ -202,24 +202,63 @@ export async function updateCompanySettings(
 
 export async function listActivityLogs(
   companyId: string | null,
-  query: { page?: number; pageSize?: number; entityType?: string },
+  query: {
+    page?: number;
+    pageSize?: number;
+    actorId?: string;
+    action?: string;
+    entityType?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  },
 ) {
   if (!companyId) throw forbidden();
   const page = Math.max(1, query.page ?? 1);
   const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const start = query.dateFrom ? new Date(`${query.dateFrom}T00:00:00.000Z`) : null;
+  const end = query.dateTo ? new Date(`${query.dateTo}T23:59:59.999Z`) : null;
+
   const where = {
     companyId,
+    ...(query.actorId && uuidRegex.test(query.actorId) ? { actorId: query.actorId } : {}),
+    ...(query.action ? { action: query.action } : {}),
     ...(query.entityType ? { entityType: query.entityType } : {}),
+    ...((start && !Number.isNaN(start.getTime())) || (end && !Number.isNaN(end.getTime()))
+      ? {
+          createdAt: {
+            ...(start && !Number.isNaN(start.getTime()) ? { gte: start } : {}),
+            ...(end && !Number.isNaN(end.getTime()) ? { lte: end } : {}),
+          },
+        }
+      : {}),
   };
 
-  const [total, rows] = await Promise.all([
+  const [total, rows, actors, distinctActions, distinctEntities] = await Promise.all([
     prisma.activityLog.count({ where }),
     prisma.activityLog.findMany({
       where,
-      include: { actor: { select: { fullName: true, email: true } } },
+      include: { actor: { select: { id: true, fullName: true, email: true } } },
       orderBy: { createdAt: 'desc' },
       skip: (page - 1) * pageSize,
       take: pageSize,
+    }),
+    prisma.user.findMany({
+      where: { companyId },
+      select: { id: true, fullName: true },
+      orderBy: { fullName: 'asc' },
+    }),
+    prisma.activityLog.findMany({
+      where: { companyId },
+      distinct: ['action'],
+      select: { action: true },
+      orderBy: { action: 'asc' },
+    }),
+    prisma.activityLog.findMany({
+      where: { companyId },
+      distinct: ['entityType'],
+      select: { entityType: true },
+      orderBy: { entityType: 'asc' },
     }),
   ]);
 
@@ -230,9 +269,15 @@ export async function listActivityLogs(
       entityType: r.entityType,
       entityId: r.entityId,
       details: r.details,
+      actorId: r.actorId,
       actorName: r.actor?.fullName ?? 'System',
       createdAt: r.createdAt.toISOString(),
     })),
+    filters: {
+      actors,
+      actions: distinctActions.map((a) => a.action),
+      entityTypes: distinctEntities.map((e) => e.entityType),
+    },
     page,
     pageSize,
     total,

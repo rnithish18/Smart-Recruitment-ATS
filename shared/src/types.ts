@@ -1,4 +1,4 @@
-import type { RoleCode } from './enums.js';
+import type { RoleCode, ThemePreference } from './enums.js';
 
 export interface AuthUser {
   id: string;
@@ -8,6 +8,8 @@ export interface AuthUser {
   companyId: string | null;
   companyName: string | null;
   mustChangePassword: boolean;
+  emailVerified: boolean;
+  themePreference: ThemePreference;
 }
 
 export interface ApiErrorBody {

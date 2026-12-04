@@ -45,6 +45,8 @@ interface AnalyticsSummary {
   volumeByWeek: Array<{ weekStart: string; count: number }>;
   funnel: Array<{ stage: string; count: number; conversion: RateMetric }>;
   stageBreakdown: Array<{ status: string; count: number; percentage: number | null }>;
+  rejectionBreakdown?: Array<{ code: string; label: string; count: number; percentage: number | null }>;
+  rejectedTotal?: number;
   topSkills: Array<{ skill: string; count: number; percentage: number | null }>;
   timeToHire: { sampleSize: number; medianDays: number | null; averageDays: number | null };
   offers: { acceptanceRate: RateMetric; accepted: number; declined: number; pending: number };
@@ -449,13 +451,13 @@ export function HrAnalyticsPage() {
                         layout="vertical"
                         margin={{ top: 8, right: 24, left: 20, bottom: 8 }}
                       >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E1E6F2" />
-                        <XAxis type="number" allowDecimals={false} stroke="#54607F" fontSize={12} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                        <XAxis type="number" allowDecimals={false} stroke="var(--color-text-muted)" fontSize={12} />
                         <YAxis
                           type="category"
                           dataKey="stage"
                           width={90}
-                          stroke="#54607F"
+                          stroke="var(--color-text-muted)"
                           fontSize={12}
                         />
                         <Tooltip />
@@ -497,9 +499,9 @@ export function HrAnalyticsPage() {
                         data={data.volumeByWeek}
                         margin={{ top: 8, right: 16, left: -12, bottom: 8 }}
                       >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E1E6F2" />
-                        <XAxis dataKey="weekStart" stroke="#54607F" fontSize={12} />
-                        <YAxis allowDecimals={false} stroke="#54607F" fontSize={12} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                        <XAxis dataKey="weekStart" stroke="var(--color-text-muted)" fontSize={12} />
+                        <YAxis allowDecimals={false} stroke="var(--color-text-muted)" fontSize={12} />
                         <Tooltip />
                         <Line
                           type="monotone"
@@ -516,6 +518,40 @@ export function HrAnalyticsPage() {
                 )}
               </section>
             </div>
+
+            {data.rejectionBreakdown && (
+              <section className="saas-card p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                    Rejection reason breakdown (internal)
+                  </h2>
+                  <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                    {data.rejectedTotal ?? 0} rejected in cohort
+                  </span>
+                </div>
+                {(data.rejectedTotal ?? 0) === 0 ? (
+                  <EmptyState
+                    illustration="clipboard"
+                    message="Not enough data to summarize rejection reasons in this range."
+                  />
+                ) : (
+                  <Table
+                    data={data.rejectionBreakdown.filter((r) => r.count > 0)}
+                    rowKey={(r) => r.code}
+                    columns={[
+                      { key: 'label', header: 'Reason category', render: (r) => r.label },
+                      { key: 'count', header: 'Rejected count', align: 'right', render: (r) => r.count },
+                      {
+                        key: 'percentage',
+                        header: 'Share',
+                        align: 'right',
+                        render: (r) => (r.percentage !== null ? `${r.percentage}%` : 'Not enough data'),
+                      },
+                    ]}
+                  />
+                )}
+              </section>
+            )}
           </>
         )}
       </div>

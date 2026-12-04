@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ThemePreferenceSchema } from '../enums.js';
 
 export const passwordSchema = z
   .string()
@@ -31,6 +32,45 @@ export const changePasswordSchema = z
     path: ['newPassword'],
   });
 
+export const forgotPasswordSchema = z
+  .object({
+    email: z.string().trim().email('Enter a valid email address').max(255),
+  })
+  .strict();
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(16, 'Invalid reset token').max(256),
+    newPassword: passwordSchema,
+  })
+  .strict();
+
+export const verifyEmailSchema = z
+  .object({
+    token: z.string().trim().min(16, 'Invalid verification token').max(256),
+  })
+  .strict();
+
+export const updateThemeSchema = z
+  .object({
+    themePreference: ThemePreferenceSchema,
+  })
+  .strict();
+
+export const deleteCandidateAccountSchema = z
+  .object({
+    password: z.string().min(1, 'Enter your password').max(128),
+    confirmation: z.literal('DELETE MY ACCOUNT', {
+      errorMap: () => ({ message: 'Type DELETE MY ACCOUNT exactly to confirm deletion' }),
+    }),
+  })
+  .strict();
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+export type UpdateThemeInput = z.infer<typeof updateThemeSchema>;
+export type DeleteCandidateAccountInput = z.infer<typeof deleteCandidateAccountSchema>;

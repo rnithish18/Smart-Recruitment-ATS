@@ -1,15 +1,18 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import argon2 from 'argon2';
 import {
   computeProfileStrength,
   computeSmartMatch,
   type CandidateProfileInput,
+  type JobAlertInput,
   type SubmitApplicationInput,
+  type UpdateResumeInput,
 } from '@ats/shared';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
-import { AppError, badRequest, conflict, notFound } from '../utils/errors.js';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import { validateAndNormalizePhotoBuffer, validateResumeBuffer } from '../utils/fileCheck.js';
 
 const UUID_REGEX =
@@ -257,7 +260,7 @@ export async function listCandidateResumes(candidateId: string) {
   const resumes = await prisma.resume.findMany({
     where: { candidateId, deletedAt: null },
     include: { _count: { select: { applications: true } } },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
   });
 
   const shaCounts = new Map<string, number>();
@@ -268,6 +271,8 @@ export async function listCandidateResumes(candidateId: string) {
   return resumes.map((r) => ({
     id: r.id,
     originalName: r.originalName,
+    label: r.label,
+    isDefault: r.isDefault,
     mimeType: r.mimeType,
     sizeBytes: r.sizeBytes,
     createdAt: r.createdAt.toISOString(),
@@ -279,6 +284,7 @@ export async function listCandidateResumes(candidateId: string) {
 export async function saveCandidateResume(
   candidateId: string,
   file: { originalname: string; mimetype: string; buffer: Buffer },
+  label?: string,
 ) {
   const maxBytes = env.MAX_UPLOAD_MB * 1024 * 1024;
   const check = validateResumeBuffer(file.originalname, file.mimetype, file.buffer, maxBytes);
@@ -287,22 +293,28 @@ export async function saveCandidateResume(
   }
 
   const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
-  const existingDuplicate = await prisma.resume.findFirst({
-    where: { candidateId, sha256, deletedAt: null },
-    select: { id: true, originalName: true, createdAt: true },
-    orderBy: { createdAt: 'desc' },
-  });
+  const [existingDuplicate, activeCount] = await Promise.all([
+    prisma.resume.findFirst({
+      where: { candidateId, sha256, deletedAt: null },
+      select: { id: true, originalName: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.resume.count({ where: { candidateId, deletedAt: null } }),
+  ]);
 
   const root = getUploadsRoot();
   const storageKey = `resumes/${crypto.randomUUID()}${check.extension}`;
   const fullPath = path.join(root, storageKey);
   fs.writeFileSync(fullPath, file.buffer);
 
+  const cleanLabel = label && label.trim().length > 0 ? label.trim().slice(0, 80) : null;
   const created = await prisma.resume.create({
     data: {
       candidateId,
       storageKey,
       originalName: path.basename(file.originalname).slice(0, 200),
+      label: cleanLabel,
+      isDefault: activeCount === 0,
       mimeType: file.mimetype,
       sizeBytes: file.buffer.length,
       sha256,
@@ -313,6 +325,8 @@ export async function saveCandidateResume(
     resume: {
       id: created.id,
       originalName: created.originalName,
+      label: created.label,
+      isDefault: created.isDefault,
       mimeType: created.mimeType,
       sizeBytes: created.sizeBytes,
       createdAt: created.createdAt.toISOString(),
@@ -327,6 +341,50 @@ export async function saveCandidateResume(
           message: `This file matches "${existingDuplicate.originalName}" you previously uploaded. Both versions are kept.`,
         }
       : null,
+  };
+}
+
+export async function updateCandidateResume(
+  candidateId: string,
+  resumeId: string,
+  input: UpdateResumeInput,
+) {
+  if (!UUID_REGEX.test(resumeId)) {
+    throw notFound('Resume not found');
+  }
+
+  const existing = await prisma.resume.findFirst({
+    where: { id: resumeId, candidateId, deletedAt: null },
+    include: { _count: { select: { applications: true } } },
+  });
+  if (!existing) throw notFound('Resume not found');
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (input.isDefault) {
+      await tx.resume.updateMany({
+        where: { candidateId, deletedAt: null, id: { not: existing.id } },
+        data: { isDefault: false },
+      });
+    }
+    return tx.resume.update({
+      where: { id: existing.id },
+      data: {
+        ...(input.label !== undefined ? { label: input.label } : {}),
+        ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
+      },
+      include: { _count: { select: { applications: true } } },
+    });
+  });
+
+  return {
+    id: updated.id,
+    originalName: updated.originalName,
+    label: updated.label,
+    isDefault: updated.isDefault,
+    mimeType: updated.mimeType,
+    sizeBytes: updated.sizeBytes,
+    createdAt: updated.createdAt.toISOString(),
+    inUse: updated._count.applications > 0,
   };
 }
 
@@ -639,4 +697,221 @@ export async function removeSavedJob(candidateId: string, jobId: string) {
   await prisma.savedJob.deleteMany({
     where: { candidateId, jobId },
   });
+}
+
+export async function exportCandidateDataJson(candidateId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: candidateId },
+    include: {
+      candidateProfile: true,
+      resumes: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
+      applications: {
+        include: {
+          job: { select: { title: true, slug: true, company: { select: { name: true } } } },
+          history: { select: { fromStatus: true, toStatus: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+        },
+        orderBy: { submittedAt: 'desc' },
+      },
+      savedJobs: {
+        include: { job: { select: { slug: true, title: true, company: { select: { name: true } } } } },
+      },
+      jobAlerts: { orderBy: { createdAt: 'desc' } },
+      notificationPrefs: true,
+    },
+  });
+  if (!user) throw notFound('Candidate account not found');
+
+  return {
+    exportedAt: new Date().toISOString(),
+    retentionNote:
+      'If you delete your account, personal profile data, links, uploaded resume/photo files, alerts, and credentials are erased immediately; de-identified application audit counts remain for employer hiring compliance.',
+    account: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      emailVerified: Boolean(user.emailVerifiedAt),
+      themePreference: user.themePreference,
+      createdAt: user.createdAt.toISOString(),
+    },
+    profile: user.candidateProfile
+      ? {
+          phone: user.candidateProfile.phone,
+          city: user.candidateProfile.city,
+          headline: user.candidateProfile.headline,
+          yearsExperience: user.candidateProfile.yearsExperience,
+          skills: user.candidateProfile.skills,
+          hasPhoto: Boolean(user.candidateProfile.photoKey),
+          showPhotoToRecruiters: user.candidateProfile.showPhotoToRecruiters,
+          ...pickProfileLinks(user.candidateProfile),
+        }
+      : null,
+    resumes: user.resumes.map((r) => ({
+      id: r.id,
+      originalName: r.originalName,
+      label: r.label,
+      isDefault: r.isDefault,
+      mimeType: r.mimeType,
+      sizeBytes: r.sizeBytes,
+      createdAt: r.createdAt.toISOString(),
+    })),
+    applications: user.applications.map((a) => ({
+      id: a.id,
+      jobTitle: a.job.title,
+      companyName: a.job.company.name,
+      status: a.status,
+      coverNote: a.coverNote,
+      submittedAt: a.submittedAt.toISOString(),
+      history: a.history.map((h) => ({
+        fromStatus: h.fromStatus,
+        toStatus: h.toStatus,
+        createdAt: h.createdAt.toISOString(),
+      })),
+    })),
+    savedJobs: user.savedJobs.map((s) => ({
+      slug: s.job.slug,
+      title: s.job.title,
+      companyName: s.job.company.name,
+      savedAt: s.createdAt.toISOString(),
+    })),
+    jobAlerts: user.jobAlerts.map((a) => ({
+      id: a.id,
+      label: a.label,
+      q: a.q,
+      department: a.department,
+      location: a.location,
+      workMode: a.workMode,
+      employmentType: a.employmentType,
+      skills: a.skills,
+      createdAt: a.createdAt.toISOString(),
+    })),
+    notificationPreferences: user.notificationPrefs.map((p) => ({
+      eventType: p.eventType,
+      enabled: p.enabled,
+    })),
+  };
+}
+
+export async function deleteCandidateAccount(candidateId: string, password: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: candidateId },
+    include: { resumes: true, candidateProfile: true },
+  });
+  if (!user || user.roleCode !== 'CANDIDATE' || !user.isActive) {
+    throw forbidden();
+  }
+
+  const valid = await argon2.verify(user.passwordHash, password);
+  if (!valid) {
+    throw badRequest('Incorrect password', { password: 'Enter your current password to confirm' });
+  }
+
+  const root = path.resolve(getUploadsRoot());
+  for (const r of user.resumes) {
+    const filePath = path.resolve(root, r.storageKey);
+    if (filePath.startsWith(root + path.sep) && fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+  }
+  if (user.candidateProfile?.photoKey) {
+    const photoPath = path.resolve(root, user.candidateProfile.photoKey);
+    if (photoPath.startsWith(root + path.sep) && fs.existsSync(photoPath)) {
+      fs.unlinkSync(photoPath);
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.resume.updateMany({
+      where: { candidateId: user.id },
+      data: { originalName: 'deleted-resume.pdf', label: null, isDefault: false, deletedAt: new Date() },
+    });
+    await tx.candidateProfile.deleteMany({ where: { userId: user.id } });
+    await tx.savedJob.deleteMany({ where: { candidateId: user.id } });
+    await tx.jobAlert.deleteMany({ where: { userId: user.id } });
+    await tx.inAppNotification.deleteMany({ where: { userId: user.id } });
+    await tx.userNotificationPreference.deleteMany({ where: { userId: user.id } });
+    await tx.authToken.deleteMany({ where: { userId: user.id } });
+    await tx.application.updateMany({
+      where: { candidateId: user.id },
+      data: { coverNote: null },
+    });
+    await tx.user.update({
+      where: { id: user.id },
+      data: {
+        email: `deleted-${user.id}@anonymized.invalid`,
+        fullName: 'Deleted Candidate',
+        passwordHash: 'ANONYMIZED',
+        isActive: false,
+        emailVerifiedAt: null,
+      },
+    });
+    await tx.$executeRaw`DELETE FROM sessions WHERE sess::jsonb ->> 'userId' = ${user.id}`;
+  });
+
+  return {
+    deleted: true,
+    erasedData: [
+      'Profile details, photo, and external links',
+      'Uploaded resume files and filenames',
+      'Saved jobs, job alerts, and notification settings',
+      'Account credentials and active sessions',
+    ],
+    retainedForAudit: [
+      'De-identified application counts and stage timestamps required for company hiring audit trails',
+    ],
+  };
+}
+
+export async function listCandidateJobAlerts(candidateId: string) {
+  const rows = await prisma.jobAlert.findMany({
+    where: { userId: candidateId, isActive: true },
+    orderBy: { createdAt: 'desc' },
+  });
+  return rows.map((a) => ({
+    id: a.id,
+    label: a.label,
+    q: a.q,
+    department: a.department,
+    location: a.location,
+    workMode: a.workMode,
+    employmentType: a.employmentType,
+    skills: a.skills,
+    createdAt: a.createdAt.toISOString(),
+  }));
+}
+
+export async function createCandidateJobAlert(candidateId: string, input: JobAlertInput) {
+  const created = await prisma.jobAlert.create({
+    data: {
+      userId: candidateId,
+      label: input.label.trim(),
+      q: input.q?.trim() || null,
+      department: input.department?.trim() || null,
+      location: input.location?.trim() || null,
+      workMode: input.workMode ?? null,
+      employmentType: input.employmentType ?? null,
+      skills: input.skills ?? [],
+    },
+  });
+  return {
+    id: created.id,
+    label: created.label,
+    q: created.q,
+    department: created.department,
+    location: created.location,
+    workMode: created.workMode,
+    employmentType: created.employmentType,
+    skills: created.skills,
+    createdAt: created.createdAt.toISOString(),
+  };
+}
+
+export async function deleteCandidateJobAlert(candidateId: string, alertId: string) {
+  if (!UUID_REGEX.test(alertId)) {
+    throw notFound('Job alert not found');
+  }
+  const existing = await prisma.jobAlert.findFirst({
+    where: { id: alertId, userId: candidateId },
+  });
+  if (!existing) throw notFound('Job alert not found');
+  await prisma.jobAlert.delete({ where: { id: existing.id } });
 }

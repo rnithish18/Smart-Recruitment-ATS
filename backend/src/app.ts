@@ -19,6 +19,7 @@ import { interviewRouter } from './routes/interviewRoutes.js';
 import { jobRouter } from './routes/jobRoutes.js';
 import { offerRouter } from './routes/offerRoutes.js';
 import { pipelineRouter } from './routes/pipelineRoutes.js';
+import { userRouter } from './routes/userRoutes.js';
 
 const PgStore = connectPgSimple(session);
 
@@ -79,6 +80,7 @@ export function createApp() {
   app.use('/api', csrfSynchronisedProtection);
 
   app.use('/api/auth', authRouter);
+  app.use('/api', userRouter);
   app.use('/api', dashboardRouter);
   app.use('/api', jobRouter);
   app.use('/api', candidateRouter);

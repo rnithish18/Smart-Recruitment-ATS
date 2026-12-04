@@ -1,7 +1,15 @@
 import { Router } from 'express';
-import { changePasswordSchema, loginSchema, registerSchema } from '@ats/shared';
+import {
+  changePasswordSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+  verifyEmailSchema,
+} from '@ats/shared';
 import * as authController from '../controllers/authController.js';
 import {
+  authTokenRateLimiter,
   loginRateLimiter,
   registerRateLimiter,
   requireAuth,
@@ -25,4 +33,28 @@ authRouter.post(
   requireAuth,
   validateBody(changePasswordSchema),
   authController.changePassword,
+);
+authRouter.post(
+  '/verify-email/request',
+  requireAuth,
+  authTokenRateLimiter,
+  authController.requestVerification,
+);
+authRouter.post(
+  '/verify-email',
+  authTokenRateLimiter,
+  validateBody(verifyEmailSchema),
+  authController.verifyEmail,
+);
+authRouter.post(
+  '/forgot-password',
+  authTokenRateLimiter,
+  validateBody(forgotPasswordSchema),
+  authController.forgotPassword,
+);
+authRouter.post(
+  '/reset-password',
+  authTokenRateLimiter,
+  validateBody(resetPasswordSchema),
+  authController.resetPassword,
 );

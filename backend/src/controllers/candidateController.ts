@@ -4,8 +4,11 @@ import type { RequestHandler } from 'express';
 import {
   analyzeResumeSchema,
   candidateProfileSchema,
+  deleteCandidateAccountSchema,
+  jobAlertSchema,
   photoVisibilitySchema,
   submitApplicationSchema,
+  updateResumeSchema,
   withdrawApplicationSchema,
 } from '@ats/shared';
 import { env } from '../config/env.js';
@@ -62,8 +65,23 @@ export const uploadResume: RequestHandler = async (req, res, next) => {
       throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', check.reason ?? 'Unsupported file type');
     }
 
-    const result = await candidateService.saveCandidateResume(req.currentUser!.id, req.file);
+    const label = typeof req.body?.label === 'string' ? req.body.label : undefined;
+    const result = await candidateService.saveCandidateResume(req.currentUser!.id, req.file, label);
     res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateResume: RequestHandler = async (req, res, next) => {
+  try {
+    const input = updateResumeSchema.parse(req.body);
+    const resume = await candidateService.updateCandidateResume(
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ resume });
   } catch (err) {
     next(err);
   }
@@ -255,6 +273,63 @@ export const saveJob: RequestHandler = async (req, res, next) => {
 export const removeSavedJob: RequestHandler = async (req, res, next) => {
   try {
     await candidateService.removeSavedJob(req.currentUser!.id, String(req.params.jobId));
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const exportMyDataJson: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await candidateService.exportCandidateDataJson(req.currentUser!.id);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="my-ats-data-export.json"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteMyAccount: RequestHandler = async (req, res, next) => {
+  try {
+    const input = deleteCandidateAccountSchema.parse(req.body);
+    const result = await candidateService.deleteCandidateAccount(
+      req.currentUser!.id,
+      input.password,
+    );
+    req.session.destroy(() => {
+      res.clearCookie('ats.sid');
+      res.json(result);
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listJobAlerts: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await candidateService.listCandidateJobAlerts(req.currentUser!.id);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createJobAlert: RequestHandler = async (req, res, next) => {
+  try {
+    const input = jobAlertSchema.parse(req.body);
+    const alert = await candidateService.createCandidateJobAlert(req.currentUser!.id, input);
+    res.status(201).json({ alert });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteJobAlert: RequestHandler = async (req, res, next) => {
+  try {
+    await candidateService.deleteCandidateJobAlert(req.currentUser!.id, String(req.params.id));
     res.status(204).send();
   } catch (err) {
     next(err);

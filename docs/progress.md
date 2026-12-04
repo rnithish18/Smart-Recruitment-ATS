@@ -1,12 +1,15 @@
 # Autonomous Build Progress
 
-Last updated: 2026-12-04 09:13 IST
+Last updated: 2026-12-04 10:02 IST
 
 ## Current Status
-- **Part 1 & Part 2 (`logo-v2.png` + Energy Portal Preloader):** Merged to `main` (`a1533e9`) and pushed to `origin`.
-- **Part 3 Feature Audit & Level 1 Easy Features (#1–#7):** Implemented on `feat/level-1-easy`; ready for full verification, merge to `main`, and Level 2 start.
+- **Part 1, Part 2 & Level 1 Easy (#1–#7):** Merged to `main` (`d2da420`) and pushed to `origin`.
+- **Level 2 Medium (#8–#17):** Implemented on `feat/level-2-medium`; running full verification suite prior to merge and Level 3 start.
 
-## Completed (Part 1, Part 2 & Level 1)
+## Completed (Part 1, Part 2, Level 1 & Level 2)
+- **Level 2 Medium (#8–#17):**
+  - Added Prisma migration `20261204035613_level2_medium_features` (`ThemePreference`, `AuthTokenType`, `InAppNotificationKind`, `RejectionReasonCode`, `UserNotificationPreference`, `InAppNotification`, `AuthToken`, `JobAlert`, `Resume.label`/`isDefault`, `Application.rejectionReasonCode`).
+  - Added per-user notification preferences & outbox worker suppression (`notificationWorker.ts`), in-app Notification Centre (`/notifications`) + header bell links, self-service JSON data export & confirmation-gated account deletion, multiple labeled resumes with single default priority, hashed short-lived simulated password reset & email verification tokens (`/forgot-password`, `/reset-password`, `/verify-email`), light/dark theme toggle with WCAG AA contrast checks while keeping `#ats-preloader` dark, job alerts notifying on publish, score-free 2–3 applicant comparison, fixed rejection reason categories hidden from candidates + HR rejection breakdown analytics, and Admin audit log filters (`actorId`, `action`, `entityType`, `dateFrom`, `dateTo`).
 - **Part 1 (Logo v2 Swap & Favicons):** Copied `docs/brand/logo-v2.png` unmodified to `frontend/public/brand/logo-v2.png`, built `BrandLogo` (`40px` `#0B1442`–`#1B2A63` tile via CSS positioning/fit beside real `Smart Recruitment ATS` text across sidebar, public header, intro bands, `README.md`, Slide 1 of `docs/presentation.md`), cropped/scaled favicons (`32px`, `180px`, `192px`, `512px`, `favicon.ico`) honestly noting `32px` interior silhouette blur, updated `AGENTS.md` & Decision `#12`.
 - **Part 2 (Startup Energy Portal Preloader):** Embedded `#ats-preloader` outside `#root` in `frontend/index.html` referencing `/brand/logo-v2.png` cleanly, wired `window.atsHidePreloader()` in `main.tsx` + `vite-env.d.ts`, amended `AGENTS.md` (glow/neon restricted to `#ats-preloader` & logo) + Decision `#13`, verified via `tests/e2e/loader.spec.ts`.
 - **Part 3 & Level 1 Easy (#1–#7):**

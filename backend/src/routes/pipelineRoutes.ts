@@ -17,6 +17,11 @@ pipelineRouter.get(
   pipelineController.exportApplicationsCsv,
 );
 pipelineRouter.get(
+  '/applications/compare',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.compareApplications,
+);
+pipelineRouter.get(
   '/applications/:id',
   requireRole('HR', 'ADMIN'),
   pipelineController.getApplication,

@@ -10,6 +10,7 @@ interface AuthContextValue {
   register: (input: RegisterInput) => Promise<AuthUser>;
   logout: () => Promise<void>;
   changePassword: (input: ChangePasswordInput) => Promise<AuthUser>;
+  refreshUser: () => Promise<AuthUser | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -70,8 +71,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
+  const refreshUser = async (): Promise<AuthUser | null> => {
+    try {
+      const res = await apiRequest<{ user: AuthUser }>('/api/auth/me');
+      queryClient.setQueryData(['auth', 'me'], res.user);
+      return res.user;
+    } catch {
+      queryClient.setQueryData(['auth', 'me'], null);
+      return null;
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout, changePassword }}>
+    <AuthContext.Provider
+      value={{ user, isLoading, login, register, logout, changePassword, refreshUser }}
+    >
       {children}
     </AuthContext.Provider>
   );

@@ -1,0 +1,36 @@
+import { Router } from 'express';
+import {
+  updateNotificationPreferencesSchema,
+  updateThemeSchema,
+} from '@ats/shared';
+import * as userController from '../controllers/userController.js';
+import { requireAuth } from '../middleware/auth.js';
+import { validateBody } from '../middleware/validate.js';
+
+export const userRouter = Router();
+
+userRouter.get(
+  '/me/notification-preferences',
+  requireAuth,
+  userController.getNotificationPrefs,
+);
+userRouter.put(
+  '/me/notification-preferences',
+  requireAuth,
+  validateBody(updateNotificationPreferencesSchema),
+  userController.putNotificationPrefs,
+);
+userRouter.patch(
+  '/me/theme',
+  requireAuth,
+  validateBody(updateThemeSchema),
+  userController.patchTheme,
+);
+
+userRouter.get('/notifications', requireAuth, userController.listNotifications);
+userRouter.post(
+  '/notifications/read-all',
+  requireAuth,
+  userController.markAllNotificationsRead,
+);
+userRouter.patch('/notifications/:id/read', requireAuth, userController.markNotificationRead);

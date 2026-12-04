@@ -180,6 +180,7 @@ async function main() {
       fullName: 'Nandini Rao',
       roleCode: 'ADMIN',
       companyId: tidewell.id,
+      emailVerifiedAt: new Date(),
     },
   });
   const twHr1 = await prisma.user.create({
@@ -189,6 +190,7 @@ async function main() {
       fullName: 'Raghav Menon',
       roleCode: 'HR',
       companyId: tidewell.id,
+      emailVerifiedAt: new Date(),
     },
   });
   const twHr2 = await prisma.user.create({
@@ -198,6 +200,7 @@ async function main() {
       fullName: 'Simran Kaur',
       roleCode: 'HR',
       companyId: tidewell.id,
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -208,6 +211,7 @@ async function main() {
       fullName: 'Harishankar Nair',
       roleCode: 'ADMIN',
       companyId: marigold.id,
+      emailVerifiedAt: new Date(),
     },
   });
   const mfHr1 = await prisma.user.create({
@@ -217,6 +221,7 @@ async function main() {
       fullName: 'Deepa Kulkarni',
       roleCode: 'HR',
       companyId: marigold.id,
+      emailVerifiedAt: new Date(),
     },
   });
   const mfHr2 = await prisma.user.create({
@@ -226,6 +231,7 @@ async function main() {
       fullName: 'Vivek Joshi',
       roleCode: 'HR',
       companyId: marigold.id,
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -290,6 +296,7 @@ async function main() {
         fullName: c.name,
         roleCode: 'CANDIDATE',
         companyId: null,
+        emailVerifiedAt: new Date(),
         candidateProfile: {
           create: {
             phone,
@@ -315,6 +322,8 @@ async function main() {
         mimeType: 'application/pdf',
         sizeBytes: pdfBuf.length,
         sha256,
+        label: 'Primary resume',
+        isDefault: true,
       },
     });
 
@@ -623,6 +632,36 @@ async function main() {
       { companyId: tidewell.id, actorId: twHr1.id, action: 'JOB_PUBLISHED', entityType: 'job', entityId: jobs[0]!.id, details: { title: jobs[0]!.title } },
       { companyId: marigold.id, actorId: mfAdmin.id, action: 'TEMPLATE_APPROVED', entityType: 'offer_template', entityId: mfTemplateApproved.id, details: { name: mfTemplateApproved.name } },
       { companyId: marigold.id, actorId: mfHr1.id, action: 'JOB_PUBLISHED', entityType: 'job', entityId: jobs[6]!.id, details: { title: jobs[6]!.title } },
+    ],
+  });
+
+  // Sample saved job alert & initial in-app notifications for candidate 1 & HR 1
+  await prisma.jobAlert.create({
+    data: {
+      userId: candidateUsers[0]!.id,
+      label: 'TypeScript Engineering Roles',
+      department: 'Engineering',
+      skills: ['TypeScript', 'Node.js'],
+      isActive: true,
+    },
+  });
+
+  await prisma.inAppNotification.createMany({
+    data: [
+      {
+        userId: candidateUsers[0]!.id,
+        kind: 'APPLICATION',
+        title: 'Application submitted: Senior Backend Engineer',
+        detail: 'Tidewell Labs received your application and resume.',
+        href: '/candidate/applications',
+      },
+      {
+        userId: twHr1.id,
+        kind: 'SYSTEM',
+        title: 'Pending reviews in Hiring Pipeline',
+        detail: 'Active applicants await initial screening at Tidewell Labs.',
+        href: '/hr/pipeline',
+      },
     ],
   });
 

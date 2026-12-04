@@ -41,6 +41,8 @@ export async function processPendingNotifications(limit = 10): Promise<number> {
     const rows = await tx.$queryRaw<
       Array<{
         id: string;
+        recipient_user_id: string | null;
+        event_type: string;
         to_email: string;
         subject: string;
         body: string;
@@ -48,7 +50,7 @@ export async function processPendingNotifications(limit = 10): Promise<number> {
         attempts: number;
       }>
     >`
-      SELECT id, to_email, subject, body, html_body, attempts
+      SELECT id, recipient_user_id, event_type, to_email, subject, body, html_body, attempts
       FROM notifications
       WHERE status = 'PENDING' AND next_attempt_at <= NOW()
       ORDER BY next_attempt_at ASC
@@ -71,6 +73,31 @@ export async function processPendingNotifications(limit = 10): Promise<number> {
   for (const row of claimed) {
     const nextAttempts = row.attempts + 1;
     try {
+      if (row.recipient_user_id) {
+        const pref = await prisma.userNotificationPreference.findUnique({
+          where: {
+            userId_eventType: {
+              userId: row.recipient_user_id,
+              eventType: row.event_type,
+            },
+          },
+          select: { enabled: true },
+        });
+        if (pref && !pref.enabled) {
+          await prisma.notification.update({
+            where: { id: row.id },
+            data: {
+              status: 'SIMULATED',
+              attempts: nextAttempts,
+              sentAt: null,
+              lastError: 'Disabled by user notification preferences',
+              providerMessageId: 'suppressed-by-user-pref',
+            },
+          });
+          continue;
+        }
+      }
+
       if (env.MAIL_MODE === 'simulated') {
         await prisma.notification.update({
           where: { id: row.id },

@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import rateLimit from 'express-rate-limit';
-import type { AuthUser, RoleCode } from '@ats/shared';
+import type { AuthUser, RoleCode, ThemePreference } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
 import { env } from '../config/env.js';
 import { forbidden, unauthorized } from '../utils/errors.js';
@@ -64,6 +64,8 @@ export const loadSessionUser: RequestHandler = async (req, res, next) => {
     companyId: user.companyId,
     companyName: user.company?.name ?? null,
     mustChangePassword: user.mustChangePassword,
+    emailVerified: Boolean(user.emailVerifiedAt),
+    themePreference: user.themePreference as ThemePreference,
   };
   next();
 };
@@ -127,6 +129,19 @@ export const registerRateLimiter = rateLimit({
     error: {
       code: 'RATE_LIMITED',
       message: 'Too many registration requests. Try again later.',
+    },
+  },
+});
+
+export const authTokenRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 200 : 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many verification or password reset requests. Try again later.',
     },
   },
 });

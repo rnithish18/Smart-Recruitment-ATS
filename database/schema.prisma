@@ -86,6 +86,35 @@ enum OnboardingOwnerType {
   HR
 }
 
+enum ThemePreference {
+  light
+  dark
+}
+
+enum AuthTokenType {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
+enum InAppNotificationKind {
+  APPLICATION
+  INTERVIEW
+  OFFER
+  JOB_ALERT
+  CLOSING_SOON
+  SYSTEM
+}
+
+enum RejectionReasonCode {
+  SKILLS_MISMATCH
+  EXPERIENCE_GAP
+  ROLE_FILLED
+  COMPENSATION_ALIGNMENT
+  WITHDREW_IN_PROCESS
+  ASSESSMENT_NOT_CLEARED
+  OTHER_INTERNAL
+}
+
 model Role {
   code  String @id @db.VarChar(32)
   label String @db.VarChar(64)
@@ -120,6 +149,8 @@ model User {
   companyId              String?                 @map("company_id") @db.Uuid
   isActive               Boolean                 @default(true) @map("is_active")
   mustChangePassword     Boolean                 @default(false) @map("must_change_password")
+  emailVerifiedAt        DateTime?               @map("email_verified_at") @db.Timestamptz(6)
+  themePreference        ThemePreference         @default(light) @map("theme_preference")
   lastLoginAt            DateTime?               @map("last_login_at") @db.Timestamptz(6)
   createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -141,6 +172,10 @@ model User {
   notifications          Notification[]
   activityLogs           ActivityLog[]
   savedJobs              SavedJob[]
+  notificationPrefs      UserNotificationPreference[]
+  inAppNotifications     InAppNotification[]
+  authTokens             AuthToken[]
+  jobAlerts              JobAlert[]
 
   @@index([companyId])
   @@index([roleCode])
@@ -242,6 +277,8 @@ model Resume {
   mimeType     String        @map("mime_type") @db.VarChar(128)
   sizeBytes    Int           @map("size_bytes")
   sha256       String        @db.VarChar(64)
+  label        String?       @db.VarChar(80)
+  isDefault    Boolean       @default(false) @map("is_default")
   deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz(6)
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -274,9 +311,10 @@ model Application {
   jobId           String                     @map("job_id") @db.Uuid
   candidateId     String                     @map("candidate_id") @db.Uuid
   resumeId        String                     @map("resume_id") @db.Uuid
-  coverNote       String?                    @map("cover_note") @db.Text
-  status          ApplicationStatus          @default(APPLIED)
-  version         Int                        @default(1)
+  coverNote           String?                    @map("cover_note") @db.Text
+  status              ApplicationStatus          @default(APPLIED)
+  rejectionReasonCode RejectionReasonCode?       @map("rejection_reason_code")
+  version             Int                        @default(1)
   submittedAt     DateTime                   @default(now()) @map("submitted_at") @db.Timestamptz(6)
   statusChangedAt DateTime                   @default(now()) @map("status_changed_at") @db.Timestamptz(6)
   createdAt       DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -303,9 +341,10 @@ model ApplicationStatusHistory {
   applicationId String             @map("application_id") @db.Uuid
   fromStatus    ApplicationStatus? @map("from_status")
   toStatus      ApplicationStatus  @map("to_status")
-  changedBy     String             @map("changed_by") @db.Uuid
-  reason        String?            @db.Text
-  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  changedBy           String               @map("changed_by") @db.Uuid
+  reason              String?              @db.Text
+  rejectionReasonCode RejectionReasonCode? @map("rejection_reason_code")
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
 
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   actor       User        @relation(fields: [changedBy], references: [id])
@@ -437,7 +476,7 @@ model OnboardingTask {
 
 model Notification {
   id                String             @id @default(uuid()) @db.Uuid
-  companyId         String             @map("company_id") @db.Uuid
+  companyId         String?            @map("company_id") @db.Uuid
   recipientUserId   String?            @map("recipient_user_id") @db.Uuid
   eventType         String             @map("event_type") @db.VarChar(64)
   toEmail           String             @map("to_email") @db.VarChar(255)
@@ -454,8 +493,8 @@ model Notification {
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  company       Company @relation(fields: [companyId], references: [id])
-  recipientUser User?   @relation(fields: [recipientUserId], references: [id])
+  company       Company? @relation(fields: [companyId], references: [id])
+  recipientUser User?    @relation(fields: [recipientUserId], references: [id])
 
   @@index([companyId])
   @@index([status])
@@ -480,4 +519,69 @@ model ActivityLog {
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("activity_logs")
+}
+
+model UserNotificationPreference {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  eventType String   @map("event_type") @db.VarChar(64)
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventType])
+  @@index([userId])
+  @@map("user_notification_preferences")
+}
+
+model InAppNotification {
+  id        String                @id @default(uuid()) @db.Uuid
+  userId    String                @map("user_id") @db.Uuid
+  kind      InAppNotificationKind
+  title     String                @db.VarChar(180)
+  detail    String                @db.VarChar(400)
+  href      String                @db.VarChar(255)
+  readAt    DateTime?             @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("in_app_notifications")
+}
+
+model AuthToken {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  type      AuthTokenType
+  tokenHash String        @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime?     @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("auth_tokens")
+}
+
+model JobAlert {
+  id             String          @id @default(uuid()) @db.Uuid
+  userId         String          @map("user_id") @db.Uuid
+  label          String          @db.VarChar(100)
+  q              String?         @db.VarChar(120)
+  department     String?         @db.VarChar(100)
+  location       String?         @db.VarChar(120)
+  workMode       WorkMode?       @map("work_mode")
+  employmentType EmploymentType? @map("employment_type")
+  skills         String[]        @default([])
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@map("job_alerts")
 }

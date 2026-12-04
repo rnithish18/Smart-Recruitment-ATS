@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   BarChart3,
@@ -21,13 +21,16 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Moon,
   Search,
   Shield,
+  Sun,
   UserCheck,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { apiRequest } from '../../lib/api';
 import { BrandLogo, PersonAvatar } from '../ui';
 import { QuickSearchDialog, type QuickNavEntry } from './QuickSearchDialog';
@@ -70,6 +73,8 @@ function UnifiedShell({
   children,
 }: UnifiedShellProps) {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
@@ -130,6 +135,38 @@ function UnifiedShell({
   });
 
   const notifications = notifQuery.data?.notifications ?? [];
+
+  const inAppNotifsQuery = useQuery({
+    queryKey: ['in-app-notifications', user?.id],
+    queryFn: () =>
+      apiRequest<{
+        data: Array<{
+          id: string;
+          title: string;
+          body: string;
+          linkUrl: string | null;
+          readAt: string | null;
+        }>;
+        unreadCount: number;
+      }>('/api/notifications?pageSize=6'),
+    enabled: Boolean(user),
+    staleTime: 30_000,
+  });
+
+  const markInAppReadMutation = useMutation({
+    mutationFn: (id: string) => apiRequest(`/api/notifications/${id}/read`, { method: 'PATCH' }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['in-app-notifications'] });
+      await queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    },
+  });
+
+  const existingNotifTitles = new Set(notifications.map((n) => n.title));
+  const unreadInAppItems = (inAppNotifsQuery.data?.data ?? []).filter(
+    (item) => !item.readAt && !existingNotifTitles.has(item.title),
+  );
+  const bellCount = notifications.length + unreadInAppItems.length;
+
   const candidatePhotoUrl =
     mode === 'candidate' ? (notifQuery.data?.profileSummary?.photoUrl ?? null) : null;
 
@@ -345,9 +382,19 @@ function UnifiedShell({
                 type="button"
                 aria-label="Keyboard shortcuts"
                 onClick={() => window.dispatchEvent(new CustomEvent('ats:open-shortcuts'))}
-                className="inline-flex h-[44px] w-[44px] sm:h-[38px] sm:w-[38px] items-center justify-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:bg-[var(--color-sunken)] hover:text-[var(--color-text)] cursor-pointer"
+                className="hidden sm:inline-flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:bg-[var(--color-sunken)] hover:text-[var(--color-text)] cursor-pointer"
               >
                 <Keyboard className="h-[18px] w-[18px]" />
+              </button>
+
+              {/* Theme toggle */}
+              <button
+                type="button"
+                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                onClick={toggleTheme}
+                className="inline-flex h-[44px] w-[44px] sm:h-[38px] sm:w-[38px] items-center justify-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:bg-[var(--color-sunken)] hover:text-[var(--color-text)] cursor-pointer"
+              >
+                {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
               </button>
 
               {/* Notification bell */}
@@ -363,12 +410,12 @@ function UnifiedShell({
                   className="relative inline-flex h-[44px] w-[44px] sm:h-[38px] sm:w-[38px] items-center justify-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:bg-[var(--color-sunken)] cursor-pointer"
                 >
                   <Bell className="h-[18px] w-[18px]" />
-                  {notifications.length > 0 && (
+                  {bellCount > 0 && (
                     <span
                       data-testid="notification-count"
-                      className="absolute -right-1.5 -top-1.5 inline-flex min-w-[20px] items-center justify-center rounded-full bg-[var(--color-primary)] px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white tabular-nums"
+                      className="absolute -right-1.5 -top-1.5 inline-flex min-w-[20px] items-center justify-center rounded-full bg-[var(--color-primary-solid)] px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white tabular-nums"
                     >
-                      {notifications.length}
+                      {bellCount}
                     </span>
                   )}
                 </button>
@@ -385,15 +432,33 @@ function UnifiedShell({
                         Notifications
                       </p>
                       <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
-                        {notifications.length} active
+                        {bellCount} active
                       </span>
                     </div>
-                    {notifications.length === 0 ? (
+                    {bellCount === 0 ? (
                       <p className="rounded-[10px] bg-[var(--color-canvas)] px-3 py-4 text-center text-[13px] text-[var(--color-text-muted)]">
                         No active notifications right now.
                       </p>
                     ) : (
-                      <div className="max-h-[320px] space-y-1.5 overflow-y-auto">
+                      <div className="max-h-[300px] space-y-1.5 overflow-y-auto">
+                        {unreadInAppItems.map((item) => (
+                          <Link
+                            key={item.id}
+                            to={item.linkUrl ?? '/notifications'}
+                            onClick={() => {
+                              markInAppReadMutation.mutate(item.id);
+                              setBellOpen(false);
+                            }}
+                            className="block rounded-[10px] border border-[var(--color-primary)]/40 bg-[var(--color-accent-soft)]/35 px-3 py-2 hover:border-[var(--color-primary)]"
+                          >
+                            <p className="text-[13px] font-medium text-[var(--color-text)]">
+                              {item.title}
+                            </p>
+                            <p className="mt-0.5 text-[12px] text-[var(--color-text-muted)]">
+                              {item.body}
+                            </p>
+                          </Link>
+                        ))}
                         {notifications.map((n) => (
                           <Link
                             key={n.id}
@@ -411,6 +476,15 @@ function UnifiedShell({
                         ))}
                       </div>
                     )}
+                    <div className="mt-2 border-t border-[var(--color-border)] pt-2">
+                      <Link
+                        to="/notifications"
+                        onClick={() => setBellOpen(false)}
+                        className="block rounded-[8px] px-2 py-1.5 text-center text-[12px] font-medium text-[var(--color-primary)] hover:bg-[var(--color-sunken)]"
+                      >
+                        Open notification centre
+                      </Link>
+                    </div>
                   </div>
                 )}
               </div>
@@ -468,6 +542,14 @@ function UnifiedShell({
                         Company settings
                       </Link>
                     )}
+                    <Link
+                      to="/notifications"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex min-h-[36px] items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                    >
+                      <Bell className="h-4 w-4 text-[var(--color-text-muted)]" />
+                      Notifications & preferences
+                    </Link>
                     <Link
                       to="/change-password"
                       onClick={() => setUserMenuOpen(false)}

@@ -16,11 +16,15 @@ import {
   ACTIVE_PIPELINE_STATUSES,
   canTransitionStatus,
   getAllowedTransitions,
+  REJECTION_REASON_LABELS,
+  RejectionReasonCodeSchema,
   type ApplicationStatus,
   type PaginatedResponse,
+  type RejectionReasonCode,
 } from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
 import {
+  Badge,
   Button,
   Checkbox,
   Dialog,
@@ -58,6 +62,29 @@ interface StaffJobOption {
   title: string;
 }
 
+interface CompareCandidateItem {
+  applicationId: string;
+  candidateId: string;
+  fullName: string;
+  headline: string | null;
+  city: string | null;
+  yearsExperience: number | null;
+  skills: string[];
+  jobTitle: string;
+  department: string;
+  status: ApplicationStatus;
+  submittedAt: string;
+  interviewCount: number;
+  completedInterviewCount: number;
+  feedback: Array<{
+    interviewTitle: string;
+    rating: number;
+    recommendation: string;
+    notes: string;
+    authorName: string;
+  }>;
+}
+
 const COLUMN_LABELS: Record<ApplicationStatus, string> = {
   APPLIED: 'Applied',
   SCREENING: 'Screening',
@@ -77,11 +104,17 @@ function daysInStage(isoDate: string): number {
 function DraggableCard({
   app,
   allowedTargets,
+  selectedForCompare,
+  compareDisabled,
+  onToggleCompare,
   onOpenPanel,
   onMove,
 }: {
   app: PipelineAppRow;
   allowedTargets: ApplicationStatus[];
+  selectedForCompare: boolean;
+  compareDisabled: boolean;
+  onToggleCompare: (id: string) => void;
   onOpenPanel: (app: PipelineAppRow) => void;
   onMove: (app: PipelineAppRow, to: ApplicationStatus) => void;
 }) {
@@ -131,6 +164,17 @@ function DraggableCard({
           <span>Next: {new Date(app.nextInterviewAt).toLocaleDateString('en-IN')}</span>
         )}
       </div>
+      <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--color-text-muted)] cursor-pointer">
+        <input
+          type="checkbox"
+          aria-label={`Select ${app.candidateName} to compare`}
+          checked={selectedForCompare}
+          disabled={!selectedForCompare && compareDisabled}
+          onChange={() => onToggleCompare(app.id)}
+          className="h-3.5 w-3.5 rounded border-[var(--color-input-border)] accent-[#2457D6]"
+        />
+        Compare
+      </label>
       {allowedTargets.length > 0 && (
         <div className="pt-1">
           <select
@@ -205,8 +249,11 @@ export function HrPipelinePage() {
   const [activeApp, setActiveApp] = useState<PipelineAppRow | null>(null);
   const [panelApp, setPanelApp] = useState<PipelineAppRow | null>(null);
   const [rejectTarget, setRejectTarget] = useState<PipelineAppRow | null>(null);
+  const [rejectReasonCode, setRejectReasonCode] = useState<RejectionReasonCode>('ROLE_FILLED');
   const [rejectReason, setRejectReason] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedCompareIds, setSelectedCompareIds] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
@@ -239,14 +286,39 @@ export function HrPipelinePage() {
     queryFn: () => apiRequest<PaginatedResponse<PipelineAppRow>>(`/api/applications?${queryStr}`),
   });
 
+  const compareQuery = useQuery({
+    queryKey: ['hr', 'compare', selectedCompareIds.join(',')],
+    queryFn: () =>
+      apiRequest<{ data: CompareCandidateItem[] }>(
+        `/api/applications/compare?ids=${encodeURIComponent(selectedCompareIds.join(','))}`,
+      ),
+    enabled: compareOpen && selectedCompareIds.length >= 2,
+  });
+
+  const toggleCompareId = (appId: string) => {
+    setSelectedCompareIds((prev) => {
+      if (prev.includes(appId)) return prev.filter((id) => id !== appId);
+      if (prev.length >= 3) return prev;
+      return [...prev, appId];
+    });
+  };
+
   const transitionMutation = useMutation({
-    mutationFn: (vars: { app: PipelineAppRow; toStatus: ApplicationStatus; reason?: string }) =>
+    mutationFn: (vars: {
+      app: PipelineAppRow;
+      toStatus: ApplicationStatus;
+      reason?: string;
+      rejectionReasonCode?: RejectionReasonCode;
+    }) =>
       apiRequest(`/api/applications/${vars.app.id}/transitions`, {
         method: 'POST',
         body: JSON.stringify({
           toStatus: vars.toStatus,
           version: vars.app.version,
           reason: vars.reason,
+          ...(vars.rejectionReasonCode
+            ? { rejectionReasonCode: vars.rejectionReasonCode }
+            : {}),
         }),
       }),
     onSuccess: async (_res, vars) => {
@@ -270,6 +342,7 @@ export function HrPipelinePage() {
     setActionError(null);
     if (toStatus === 'REJECTED') {
       setRejectTarget(app);
+      setRejectReasonCode('ROLE_FILLED');
       setRejectReason('');
       return;
     }
@@ -364,6 +437,28 @@ export function HrPipelinePage() {
             checked={includeClosed}
             onCheckedChange={(c) => updateParam('closed', String(c))}
           />
+
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={selectedCompareIds.length < 2 || selectedCompareIds.length > 3}
+              onClick={() => setCompareOpen(true)}
+            >
+              Compare selected ({selectedCompareIds.length}/3)
+            </Button>
+            {selectedCompareIds.length > 0 && (
+              <Button
+                type="button"
+                variant="quiet"
+                size="sm"
+                onClick={() => setSelectedCompareIds([])}
+              >
+                Clear
+              </Button>
+            )}
+          </div>
         </div>
 
         {actionError && <ErrorState message={actionError} />}
@@ -397,6 +492,9 @@ export function HrPipelinePage() {
                         key={app.id}
                         app={app}
                         allowedTargets={user ? getAllowedTransitions(app.status, user.role) : []}
+                        selectedForCompare={selectedCompareIds.includes(app.id)}
+                        compareDisabled={selectedCompareIds.length >= 3}
+                        onToggleCompare={toggleCompareId}
                         onOpenPanel={setPanelApp}
                         onMove={requestMove}
                       />
@@ -428,6 +526,23 @@ export function HrPipelinePage() {
               rowKey={(r) => r.id}
               onRowClick={(r) => setPanelApp(r)}
               columns={[
+                {
+                  key: 'select',
+                  header: 'Compare',
+                  render: (r) => (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${r.candidateName} to compare`}
+                      checked={selectedCompareIds.includes(r.id)}
+                      disabled={
+                        !selectedCompareIds.includes(r.id) && selectedCompareIds.length >= 3
+                      }
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggleCompareId(r.id)}
+                      className="h-4 w-4 rounded border-[var(--color-input-border)] accent-[#2457D6]"
+                    />
+                  ),
+                },
                 {
                   key: 'candidateName',
                   header: 'Candidate',
@@ -477,7 +592,8 @@ export function HrPipelinePage() {
             <div className="flex flex-wrap gap-2 pt-2">
               <Link
                 to={`/hr/applications/${panelApp.id}`}
-                className="inline-flex min-h-[36px] items-center rounded-[6px] bg-[var(--color-accent)] px-4 text-[13px] font-medium text-white hover:bg-[var(--color-accent-hover)]"
+                className="inline-flex min-h-[36px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
+                style={{ backgroundImage: 'var(--gradient-brand)' }}
               >
                 Open full profile
               </Link>
@@ -492,15 +608,130 @@ export function HrPipelinePage() {
         )}
       </SidePanel>
 
+      {/* Compare selected applicants side by side (#15) */}
+      <Dialog
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        title="Compare applications"
+        description="Factual comparison ordered by selection. Candidate match scores are never shown to hiring teams."
+      >
+        <div className="max-h-[75vh] overflow-y-auto space-y-4 pr-1">
+          {compareQuery.isLoading && <TableSkeleton rows={4} />}
+          {compareQuery.isError && (
+            <ErrorState
+              message="Could not load comparison details."
+              onRetry={() => compareQuery.refetch()}
+            />
+          )}
+          {compareQuery.data && (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {compareQuery.data.data.map((item) => (
+                <div
+                  key={item.applicationId}
+                  className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 space-y-3 text-[13px]"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[15px] font-semibold text-[var(--color-text)]">
+                        {item.fullName}
+                      </p>
+                      <StageBadge status={item.status} />
+                    </div>
+                    <p className="text-[12px] text-[var(--color-text-muted)]">
+                      {item.jobTitle} ({item.department})
+                    </p>
+                  </div>
+
+                  <div className="space-y-1 border-t border-[var(--color-border)] pt-2">
+                    <p className="text-[12px] text-[var(--color-text-muted)]">
+                      Headline: <span className="text-[var(--color-text)]">{item.headline ?? 'Not provided'}</span>
+                    </p>
+                    <p className="text-[12px] text-[var(--color-text-muted)]">
+                      Location: <span className="text-[var(--color-text)]">{item.city ?? 'Not provided'}</span> ·{' '}
+                      <span className="tabular-nums text-[var(--color-text)]">
+                        {item.yearsExperience ?? 0} yrs
+                      </span>
+                    </p>
+                  </div>
+
+                  <div className="space-y-1 border-t border-[var(--color-border)] pt-2">
+                    <p className="text-[12px] font-medium text-[var(--color-text)]">Listed skills</p>
+                    {item.skills.length === 0 ? (
+                      <p className="text-[12px] text-[var(--color-text-muted)]">No skills listed</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {item.skills.map((s) => (
+                          <Badge key={s} tone="neutral">
+                            {s}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 border-t border-[var(--color-border)] pt-2">
+                    <p className="text-[12px] font-medium text-[var(--color-text)]">
+                      Interviews ({item.completedInterviewCount}/{item.interviewCount} completed)
+                    </p>
+                    {item.feedback.length === 0 ? (
+                      <p className="text-[12px] text-[var(--color-text-muted)]">
+                        No interview feedback submitted yet.
+                      </p>
+                    ) : (
+                      <ul className="space-y-1.5">
+                        {item.feedback.map((fb, idx) => (
+                          <li
+                            key={`${item.applicationId}-${idx}`}
+                            className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-[12px]"
+                          >
+                            <p className="font-medium text-[var(--color-text)]">
+                              {fb.authorName}: {fb.rating}/5 ({fb.recommendation})
+                            </p>
+                            <p className="text-[var(--color-text-muted)]">{fb.notes}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="pt-1">
+                    <Link
+                      to={`/hr/applications/${item.applicationId}`}
+                      className="text-[12px] font-medium text-[var(--color-primary)] hover:underline"
+                    >
+                      Open application
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex justify-end">
+            <Button variant="secondary" onClick={() => setCompareOpen(false)}>
+              Close
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
       <Dialog
         open={rejectTarget !== null}
         onOpenChange={(open) => !open && setRejectTarget(null)}
         title={`Reject ${rejectTarget?.candidateName ?? ''}`}
-        description="Provide a reason for rejecting this application. Internal reasons are never shared with the candidate."
+        description="Select a fixed reason category and optional internal note. Internal reasons are never shared with the candidate."
       >
         <div className="space-y-4">
+          <Select
+            label="Reason category"
+            value={rejectReasonCode}
+            onValueChange={(v) => setRejectReasonCode(v as RejectionReasonCode)}
+            options={RejectionReasonCodeSchema.options.map((code) => ({
+              value: code,
+              label: REJECTION_REASON_LABELS[code],
+            }))}
+          />
           <Textarea
-            label="Rejection reason"
+            label="Internal note (optional)"
             rows={3}
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
@@ -512,14 +743,14 @@ export function HrPipelinePage() {
             </Button>
             <Button
               variant="danger"
-              disabled={rejectReason.trim().length < 3}
               loading={transitionMutation.isPending}
               onClick={() =>
                 rejectTarget &&
                 transitionMutation.mutate({
                   app: rejectTarget,
                   toStatus: 'REJECTED',
-                  reason: rejectReason.trim(),
+                  rejectionReasonCode: rejectReasonCode,
+                  ...(rejectReason.trim() ? { reason: rejectReason.trim() } : {}),
                 })
               }
             >

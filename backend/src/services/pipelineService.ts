@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Prisma } from '@prisma/client';
 import {
+  REJECTION_REASON_LABELS,
   canTransitionStatus,
   type ApplicationStatus,
+  type RejectionReasonCode,
   type RoleCode,
   type TransitionApplicationInput,
 } from '@ats/shared';
@@ -85,17 +87,25 @@ export async function transitionApplicationStatus(params: {
       }
     }
 
-    if (toStatus === 'REJECTED' && (!input.reason || input.reason.trim().length < 3)) {
-      throw badRequest('Rejection reason is required', {
-        reason: 'Enter a reason for rejecting this application',
-      });
+    if (toStatus === 'REJECTED') {
+      const hasCode = Boolean(input.rejectionReasonCode);
+      const hasNote = Boolean(input.reason && input.reason.trim().length >= 3);
+      if (!hasCode && !hasNote) {
+        throw badRequest('Rejection reason is required', {
+          reason: 'Select a rejection reason or enter details',
+        });
+      }
     }
+
+    const effectiveReasonCode: RejectionReasonCode | null =
+      toStatus === 'REJECTED' ? (input.rejectionReasonCode ?? 'OTHER_INTERNAL') : null;
 
     const now = new Date();
     const updatedResult = await tx.application.updateMany({
       where: { id: app.id, version: input.version },
       data: {
         status: toStatus,
+        ...(effectiveReasonCode ? { rejectionReasonCode: effectiveReasonCode } : {}),
         version: { increment: 1 },
         statusChangedAt: now,
       },
@@ -108,7 +118,10 @@ export async function transitionApplicationStatus(params: {
     const reasonText =
       toStatus === 'WITHDRAWN'
         ? input.reason?.trim() || 'Candidate withdrew application'
-        : input.reason?.trim() || null;
+        : toStatus === 'REJECTED'
+          ? input.reason?.trim() ||
+            (effectiveReasonCode ? REJECTION_REASON_LABELS[effectiveReasonCode] : null)
+          : input.reason?.trim() || null;
 
     await tx.applicationStatusHistory.create({
       data: {
@@ -117,6 +130,7 @@ export async function transitionApplicationStatus(params: {
         toStatus,
         changedBy: actorId,
         reason: reasonText,
+        ...(effectiveReasonCode ? { rejectionReasonCode: effectiveReasonCode } : {}),
         createdAt: now,
       },
     });
@@ -147,6 +161,25 @@ export async function transitionApplicationStatus(params: {
           idempotencyKey: `app-rejected-${app.id}-${app.version + 1}`,
         },
       });
+      await tx.inAppNotification.create({
+        data: {
+          userId: app.candidate.id,
+          kind: 'APPLICATION',
+          title: `Application update: ${app.job.title}`,
+          detail: `${app.job.company.name}: This application has concluded. Thank you for your interest.`,
+          href: `/candidate/applications/${app.id}`,
+        },
+      });
+    } else if (actorRole === 'HR' || actorRole === 'ADMIN') {
+      await tx.inAppNotification.create({
+        data: {
+          userId: app.candidate.id,
+          kind: 'APPLICATION',
+          title: `Stage updated to ${toStatus}: ${app.job.title}`,
+          detail: `${app.job.company.name} moved your application to ${toStatus}.`,
+          href: `/candidate/applications/${app.id}`,
+        },
+      });
     }
 
     if (actorRole === 'HR' || actorRole === 'ADMIN') {
@@ -157,7 +190,11 @@ export async function transitionApplicationStatus(params: {
           action: 'APPLICATION_STATUS_CHANGED',
           entityType: 'application',
           entityId: app.id,
-          details: { fromStatus, toStatus },
+          details: {
+            fromStatus,
+            toStatus,
+            ...(effectiveReasonCode ? { rejectionReasonCode: effectiveReasonCode } : {}),
+          },
         },
       });
     }
@@ -555,4 +592,87 @@ export async function exportCompanyCandidatesCsv(
       u.applications[0]?.status ?? '',
     ]),
   );
+}
+
+export async function compareCompanyApplications(companyId: string | null, rawIds: string[]) {
+  if (!companyId) throw forbidden();
+  const uniqueIds = Array.from(new Set(rawIds.map((s) => s.trim()).filter(Boolean)));
+  if (uniqueIds.length < 2 || uniqueIds.length > 3) {
+    throw badRequest('Select 2 or 3 applications to compare');
+  }
+  if (uniqueIds.some((id) => !UUID_REGEX.test(id))) {
+    throw notFound('Application not found');
+  }
+
+  const rows = await prisma.application.findMany({
+    where: {
+      id: { in: uniqueIds },
+      job: { companyId },
+    },
+    include: {
+      job: { select: { id: true, title: true, department: true } },
+      candidate: {
+        select: {
+          id: true,
+          fullName: true,
+          candidateProfile: {
+            select: { city: true, headline: true, yearsExperience: true, skills: true },
+          },
+        },
+      },
+      interviews: {
+        orderBy: { startsAt: 'asc' },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          startsAt: true,
+          feedback: {
+            select: {
+              rating: true,
+              recommendation: true,
+              notes: true,
+              author: { select: { fullName: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (rows.length !== uniqueIds.length) {
+    throw notFound('One or more applications were not found');
+  }
+
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  // Preserve caller selection order rather than ranking or sorting by score
+  return uniqueIds.map((id) => {
+    const a = byId.get(id)!;
+    const cp = a.candidate.candidateProfile;
+    const feedbackList = a.interviews.flatMap((iv) =>
+      iv.feedback.map((f) => ({
+        interviewTitle: iv.title,
+        rating: f.rating,
+        recommendation: f.recommendation,
+        notes: f.notes,
+        authorName: f.author.fullName,
+      })),
+    );
+    return {
+      applicationId: a.id,
+      candidateId: a.candidate.id,
+      fullName: a.candidate.fullName,
+      headline: cp?.headline ?? null,
+      city: cp?.city ?? null,
+      yearsExperience: cp?.yearsExperience ?? null,
+      skills: cp?.skills ?? [],
+      jobTitle: a.job.title,
+      department: a.job.department,
+      status: a.status,
+      submittedAt: a.submittedAt.toISOString(),
+      interviewCount: a.interviews.length,
+      completedInterviewCount: a.interviews.filter((iv) => iv.status === 'COMPLETED').length,
+      feedback: feedbackList,
+    };
+  });
 }
