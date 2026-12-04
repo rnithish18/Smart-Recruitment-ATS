@@ -128,6 +128,23 @@ enum JobApprovalStatus {
   CHANGES_REQUESTED
 }
 
+enum OnboardingDocumentType {
+  ID_PROOF
+  EDUCATION_CERTIFICATE
+}
+
+enum OnboardingDocumentStatus {
+  PENDING_REVIEW
+  VERIFIED
+  REUPLOAD_REQUESTED
+}
+
+enum OnboardingFormStatus {
+  PENDING_REVIEW
+  APPROVED
+  CHANGES_REQUESTED
+}
+
 model Role {
   code  String @id @db.VarChar(32)
   label String @db.VarChar(64)
@@ -167,6 +184,7 @@ model User {
   mustChangePassword     Boolean                 @default(false) @map("must_change_password")
   emailVerifiedAt        DateTime?               @map("email_verified_at") @db.Timestamptz(6)
   themePreference        ThemePreference         @default(light) @map("theme_preference")
+  sidebarCollapsed       Boolean                 @default(false) @map("sidebar_collapsed")
   lastLoginAt            DateTime?               @map("last_login_at") @db.Timestamptz(6)
   createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -196,6 +214,15 @@ model User {
   approvedJobs           Job[]                   @relation("JobApprover")
   sentMessages           ApplicationMessage[]    @relation("MessageSender")
   reportedMessages       ApplicationMessage[]    @relation("MessageReporter")
+  interviewPreps         InterviewPreparationChecklist[]
+  onboardingDocs         OnboardingDocument[]    @relation("CandidateOnboardingDocs")
+  reviewedOnboardingDocs OnboardingDocument[]    @relation("HrOnboardingDocReviewer")
+  onboardingForms        OnboardingFormSubmission[] @relation("CandidateOnboardingForms")
+  reviewedOnboardingForms OnboardingFormSubmission[] @relation("HrOnboardingFormReviewer")
+  educations             CandidateEducation[]
+  experiences            CandidateExperience[]
+  projects               CandidateProject[]
+  certifications         CandidateCertification[]
 
   @@index([companyId])
   @@index([roleCode])
@@ -251,6 +278,8 @@ model Job {
 
   @@index([companyId])
   @@index([status])
+  @@index([status, approvalStatus, publishedAt])
+  @@index([status, closingAt])
   @@map("jobs")
 }
 
@@ -351,13 +380,17 @@ model Application {
   resume          Resume                     @relation(fields: [resumeId], references: [id])
   history         ApplicationStatusHistory[]
   interviews      Interview[]
-  offer           Offer?
-  onboardingTasks OnboardingTask[]
-  messages        ApplicationMessage[]
+  offer              Offer?
+  onboardingTasks    OnboardingTask[]
+  onboardingDocs     OnboardingDocument[]
+  onboardingForm     OnboardingFormSubmission?
+  messages           ApplicationMessage[]
 
   @@unique([jobId, candidateId])
   @@index([jobId])
   @@index([candidateId])
+  @@index([candidateId, statusChangedAt])
+  @@index([jobId, status, submittedAt])
   @@index([status])
   @@index([submittedAt])
   @@map("applications")
@@ -390,21 +423,43 @@ model Interview {
   timeZone        String                 @map("time_zone") @db.VarChar(64)
   locationOrLink  String                 @map("location_or_link") @db.VarChar(500)
   status          InterviewStatus        @default(SCHEDULED)
-  rescheduleCount Int                    @default(0) @map("reschedule_count")
-  cancelReason    String?                @map("cancel_reason") @db.Text
-  createdBy       String                 @map("created_by") @db.Uuid
-  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  rescheduleCount            Int                    @default(0) @map("reschedule_count")
+  cancelReason               String?                @map("cancel_reason") @db.Text
+  sharedSummary              String?                @map("shared_summary") @db.Text
+  shareSummaryWithCandidate  Boolean                @default(false) @map("share_summary_with_candidate")
+  createdBy                  String                 @map("created_by") @db.Uuid
+  createdAt                  DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  application  Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  creator      User                   @relation("InterviewCreator", fields: [createdBy], references: [id])
+  application  Application                     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  creator      User                            @relation("InterviewCreator", fields: [createdBy], references: [id])
   participants InterviewParticipant[]
   feedback     InterviewFeedback[]
+  prepChecklists InterviewPreparationChecklist[]
 
   @@index([applicationId])
   @@index([status])
   @@index([startsAt])
+  @@index([status, startsAt])
   @@map("interviews")
+}
+
+model InterviewPreparationChecklist {
+  id                     String   @id @default(uuid()) @db.Uuid
+  interviewId            String   @map("interview_id") @db.Uuid
+  candidateId            String   @map("candidate_id") @db.Uuid
+  reviewJobDescription   Boolean  @default(false) @map("review_job_description")
+  practisedQuestions     Boolean  @default(false) @map("practised_questions")
+  testedLinkCamera       Boolean  @default(false) @map("tested_link_camera")
+  preparedQuestionsToAsk Boolean  @default(false) @map("prepared_questions_to_ask")
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  candidate User      @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([interviewId, candidateId])
+  @@index([candidateId])
+  @@map("interview_preparation_checklists")
 }
 
 model InterviewParticipant {
@@ -454,6 +509,7 @@ model OfferTemplate {
 
   @@index([companyId])
   @@index([status])
+  @@index([companyId, status])
   @@map("offer_templates")
 }
 
@@ -543,6 +599,7 @@ model ActivityLog {
   actor   User?   @relation(fields: [actorId], references: [id])
 
   @@index([companyId])
+  @@index([companyId, createdAt])
   @@index([entityType, entityId])
   @@index([createdAt])
   @@map("activity_logs")
@@ -575,6 +632,7 @@ model InAppNotification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt, createdAt])
+  @@index([userId, createdAt])
   @@map("in_app_notifications")
 }
 
@@ -645,4 +703,125 @@ model ApplicationMessage {
 
   @@index([applicationId, createdAt])
   @@map("application_messages")
+}
+
+model OnboardingDocument {
+  id            String                   @id @default(uuid()) @db.Uuid
+  applicationId String                   @map("application_id") @db.Uuid
+  candidateId   String                   @map("candidate_id") @db.Uuid
+  docType       OnboardingDocumentType   @map("doc_type")
+  storageKey    String                   @unique @map("storage_key") @db.VarChar(255)
+  originalName  String                   @map("original_name") @db.VarChar(255)
+  mimeType      String                   @map("mime_type") @db.VarChar(128)
+  sizeBytes     Int                      @map("size_bytes")
+  sha256        String                   @db.VarChar(64)
+  status        OnboardingDocumentStatus @default(PENDING_REVIEW)
+  reviewNote    String?                  @map("review_note") @db.Text
+  reviewedBy    String?                  @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime?                @map("reviewed_at") @db.Timestamptz(6)
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  candidate   User        @relation("CandidateOnboardingDocs", fields: [candidateId], references: [id], onDelete: Cascade)
+  reviewer    User?       @relation("HrOnboardingDocReviewer", fields: [reviewedBy], references: [id])
+
+  @@unique([applicationId, docType])
+  @@index([applicationId])
+  @@index([candidateId])
+  @@map("onboarding_documents")
+}
+
+model OnboardingFormSubmission {
+  id                       String               @id @default(uuid()) @db.Uuid
+  applicationId            String               @unique @map("application_id") @db.Uuid
+  candidateId              String               @map("candidate_id") @db.Uuid
+  fullLegalName            String               @map("full_legal_name") @db.VarChar(140)
+  phone                    String               @db.VarChar(32)
+  address                  String               @db.VarChar(300)
+  city                     String               @db.VarChar(100)
+  emergencyContactName     String               @map("emergency_contact_name") @db.VarChar(120)
+  emergencyContactRelation String               @map("emergency_contact_relation") @db.VarChar(60)
+  emergencyContactPhone    String               @map("emergency_contact_phone") @db.VarChar(32)
+  status                   OnboardingFormStatus @default(PENDING_REVIEW)
+  reviewNote               String?              @map("review_note") @db.Text
+  reviewedBy               String?              @map("reviewed_by") @db.Uuid
+  reviewedAt               DateTime?            @map("reviewed_at") @db.Timestamptz(6)
+  createdAt                DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  candidate   User        @relation("CandidateOnboardingForms", fields: [candidateId], references: [id], onDelete: Cascade)
+  reviewer    User?       @relation("HrOnboardingFormReviewer", fields: [reviewedBy], references: [id])
+
+  @@index([candidateId])
+  @@map("onboarding_form_submissions")
+}
+
+model CandidateEducation {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  institution  String   @db.VarChar(160)
+  degree       String   @db.VarChar(120)
+  fieldOfStudy String?  @map("field_of_study") @db.VarChar(120)
+  startYear    Int      @map("start_year")
+  endYear      Int?     @map("end_year")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startYear])
+  @@map("candidate_educations")
+}
+
+model CandidateExperience {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  company     String   @db.VarChar(140)
+  roleTitle   String   @map("role_title") @db.VarChar(140)
+  location    String?  @db.VarChar(120)
+  startDate   String   @map("start_date") @db.VarChar(10)
+  endDate     String?  @map("end_date") @db.VarChar(10)
+  isCurrent   Boolean  @default(false) @map("is_current")
+  description String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("candidate_experiences")
+}
+
+model CandidateProject {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  title      String   @db.VarChar(140)
+  url        String?  @db.VarChar(255)
+  highlights String   @db.Text
+  skills     String[] @default([])
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("candidate_projects")
+}
+
+model CandidateCertification {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  name         String   @db.VarChar(160)
+  issuer       String   @db.VarChar(140)
+  issuedYear   Int      @map("issued_year")
+  credentialId String?  @map("credential_id") @db.VarChar(100)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, issuedYear])
+  @@map("candidate_certifications")
 }
