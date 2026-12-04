@@ -307,6 +307,50 @@ export async function updateStaffJob(
   });
 }
 
+function jobMatchesAlert(
+  job: {
+    title: string;
+    description: string;
+    department: string;
+    location: string;
+    workMode: string;
+    employmentType: string;
+    skills: string[];
+  },
+  alert: {
+    q: string | null;
+    department: string | null;
+    location: string | null;
+    workMode: string | null;
+    employmentType: string | null;
+    skills: string[];
+  },
+): boolean {
+  if (alert.department && job.department.toLowerCase() !== alert.department.toLowerCase()) {
+    return false;
+  }
+  if (alert.workMode && job.workMode !== alert.workMode) {
+    return false;
+  }
+  if (alert.employmentType && job.employmentType !== alert.employmentType) {
+    return false;
+  }
+  if (alert.location && !job.location.toLowerCase().includes(alert.location.toLowerCase())) {
+    return false;
+  }
+  if (alert.q) {
+    const qLower = alert.q.toLowerCase();
+    const haystack = `${job.title} ${job.department} ${job.location} ${job.description} ${job.skills.join(' ')}`.toLowerCase();
+    if (!haystack.includes(qLower)) return false;
+  }
+  if (alert.skills.length > 0) {
+    const jobSkills = new Set(job.skills.map((s) => s.toLowerCase()));
+    const hasOverlap = alert.skills.some((s) => jobSkills.has(s.toLowerCase()));
+    if (!hasOverlap) return false;
+  }
+  return true;
+}
+
 export async function publishStaffJob(companyId: string | null, actorId: string, jobId: string) {
   if (!companyId) throw forbidden();
   const existing = await prisma.job.findFirst({ where: { id: jobId, companyId } });
@@ -320,6 +364,7 @@ export async function publishStaffJob(companyId: string | null, actorId: string,
     const updated = await tx.job.update({
       where: { id: existing.id },
       data: { status: 'PUBLISHED', publishedAt: new Date() },
+      include: { company: { select: { name: true } } },
     });
 
     await tx.activityLog.create({
@@ -332,6 +377,48 @@ export async function publishStaffJob(companyId: string | null, actorId: string,
         details: { title: updated.title },
       },
     });
+
+    const activeAlerts = await tx.jobAlert.findMany({
+      where: { isActive: true, user: { isActive: true, roleCode: 'CANDIDATE' } },
+      select: {
+        userId: true,
+        label: true,
+        q: true,
+        department: true,
+        location: true,
+        workMode: true,
+        employmentType: true,
+        skills: true,
+      },
+    });
+
+    const notifiedUsers = new Set<string>();
+    const alertNotifications: Array<{
+      userId: string;
+      kind: 'JOB_ALERT';
+      title: string;
+      detail: string;
+      href: string;
+    }> = [];
+
+    for (const alert of activeAlerts) {
+      if (notifiedUsers.has(alert.userId)) continue;
+      if (jobMatchesAlert(updated, alert)) {
+        notifiedUsers.add(alert.userId);
+        alertNotifications.push({
+          userId: alert.userId,
+          kind: 'JOB_ALERT',
+          title: `New role matching "${alert.label}": ${updated.title}`,
+          detail: `${updated.company.name} · ${updated.location} · ${updated.workMode}`,
+          href: `/jobs/${updated.slug}`,
+        });
+      }
+    }
+
+    if (alertNotifications.length > 0) {
+      await tx.inAppNotification.createMany({ data: alertNotifications });
+    }
+
     return updated;
   });
 }

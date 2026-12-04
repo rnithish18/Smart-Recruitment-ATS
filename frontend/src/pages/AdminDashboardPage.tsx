@@ -214,10 +214,10 @@ export function AdminDashboardPage() {
                 <div className="mt-5 space-y-2.5">
                   <Link
                     to="/hr/jobs/new"
-                    className="flex min-h-[42px] items-center justify-between rounded-[10px] bg-white px-4 text-[13px] font-semibold text-[var(--color-text)] hover:bg-white/95"
+                    className="flex min-h-[42px] items-center justify-between rounded-[10px] bg-white px-4 text-[13px] font-semibold text-[#111A33] hover:bg-white/95"
                   >
                     <span>Post a job</span>
-                    <Briefcase className="h-4 w-4 text-[var(--color-primary)]" />
+                    <Briefcase className="h-4 w-4 text-[#2457D6]" />
                   </Link>
                   <Link
                     to="/hr/candidates"

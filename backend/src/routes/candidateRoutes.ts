@@ -4,8 +4,11 @@ import rateLimit from 'express-rate-limit';
 import {
   analyzeResumeSchema,
   candidateProfileSchema,
+  deleteCandidateAccountSchema,
+  jobAlertSchema,
   photoVisibilitySchema,
   submitApplicationSchema,
+  updateResumeSchema,
   withdrawApplicationSchema,
 } from '@ats/shared';
 import { env } from '../config/env.js';
@@ -109,11 +112,34 @@ candidateRouter.post(
   validateBody(analyzeResumeSchema),
   candidateController.analyzeResume,
 );
+candidateRouter.patch(
+  '/me/resumes/:id',
+  requireRole('CANDIDATE'),
+  validateBody(updateResumeSchema),
+  candidateController.updateResume,
+);
 candidateRouter.delete(
   '/me/resumes/:id',
   requireRole('CANDIDATE'),
   candidateController.deleteResume,
 );
+
+candidateRouter.get('/me/data-export', requireRole('CANDIDATE'), candidateController.exportMyDataJson);
+candidateRouter.post(
+  '/me/delete-account',
+  requireRole('CANDIDATE'),
+  validateBody(deleteCandidateAccountSchema),
+  candidateController.deleteMyAccount,
+);
+
+candidateRouter.get('/me/job-alerts', requireRole('CANDIDATE'), candidateController.listJobAlerts);
+candidateRouter.post(
+  '/me/job-alerts',
+  requireRole('CANDIDATE'),
+  validateBody(jobAlertSchema),
+  candidateController.createJobAlert,
+);
+candidateRouter.delete('/me/job-alerts/:id', requireRole('CANDIDATE'), candidateController.deleteJobAlert);
 
 candidateRouter.get(
   '/me/recommended-jobs',

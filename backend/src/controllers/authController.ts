@@ -1,10 +1,21 @@
 import type { RequestHandler } from 'express';
-import { changePasswordSchema, loginSchema, registerSchema } from '@ats/shared';
+import {
+  changePasswordSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+  verifyEmailSchema,
+} from '@ats/shared';
 import { generateToken } from '../middleware/csrf.js';
 import {
   authenticateUser,
   changeUserPassword,
   registerCandidate,
+  requestEmailVerification,
+  requestPasswordReset,
+  resetPasswordWithToken,
+  verifyEmailToken,
 } from '../services/authService.js';
 
 export const getCsrf: RequestHandler = (req, res, next) => {
@@ -76,6 +87,45 @@ export const changePassword: RequestHandler = async (req, res, next) => {
     const input = changePasswordSchema.parse(req.body);
     const user = await changeUserPassword(req.currentUser!.id, input);
     res.json({ user });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const requestVerification: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await requestEmailVerification(req.currentUser!.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const verifyEmail: RequestHandler = async (req, res, next) => {
+  try {
+    const input = verifyEmailSchema.parse(req.body);
+    const user = await verifyEmailToken(input.token);
+    res.json({ user });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const forgotPassword: RequestHandler = async (req, res, next) => {
+  try {
+    const input = forgotPasswordSchema.parse(req.body);
+    const result = await requestPasswordReset(input.email);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const resetPassword: RequestHandler = async (req, res, next) => {
+  try {
+    const input = resetPasswordSchema.parse(req.body);
+    await resetPasswordWithToken(input.token, input.newPassword);
+    res.json({ reset: true });
   } catch (err) {
     next(err);
   }

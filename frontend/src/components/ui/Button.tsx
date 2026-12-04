@@ -18,7 +18,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   quiet:
     'bg-transparent text-[var(--color-text-muted)] border border-transparent hover:bg-[var(--color-sunken)] hover:text-[var(--color-text)]',
   danger:
-    'bg-[var(--color-danger)] text-white border border-transparent hover:opacity-90',
+    'bg-[var(--color-danger-solid)] text-white border border-transparent hover:opacity-90',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {

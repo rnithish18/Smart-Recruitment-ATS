@@ -1,6 +1,7 @@
 import { TZDate } from '@date-fns/tz';
 import { format, startOfWeek } from 'date-fns';
 import type { ApplicationStatus, Prisma } from '@prisma/client';
+import { REJECTION_REASON_LABELS, RejectionReasonCodeSchema } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
 import { forbidden } from '../utils/errors.js';
 
@@ -105,6 +106,7 @@ export function calculateAnalyticsFromRecords(params: {
     id: string;
     submittedAt: Date;
     currentStatus?: ApplicationStatus;
+    rejectionReasonCode?: string | null;
     candidateSkills?: string[];
     historyStatuses: ApplicationStatus[];
     acceptedOfferRespondedAt: Date | null;
@@ -161,6 +163,8 @@ export function calculateAnalyticsFromRecords(params: {
   };
   const hireDays: number[] = [];
   const currentStageCounts: Record<string, number> = {};
+  const rejectionCounts = new Map<string, number>();
+  let rejectedTotal = 0;
   const skillCounts = new Map<string, { label: string; count: number }>();
 
   for (const app of params.cohortApps) {
@@ -169,6 +173,11 @@ export function calculateAnalyticsFromRecords(params: {
       app.historyStatuses[app.historyStatuses.length - 1] ??
       'APPLIED';
     currentStageCounts[curStatus] = (currentStageCounts[curStatus] ?? 0) + 1;
+    if (curStatus === 'REJECTED') {
+      rejectedTotal += 1;
+      const reasonKey = app.rejectionReasonCode ?? 'OTHER_INTERNAL';
+      rejectionCounts.set(reasonKey, (rejectionCounts.get(reasonKey) ?? 0) + 1);
+    }
 
     const seenAppSkills = new Set<string>();
     for (const rawSkill of app.candidateSkills ?? []) {
@@ -284,6 +293,16 @@ export function calculateAnalyticsFromRecords(params: {
       percentage: cohortTotal > 0 ? Math.round((entry.count / cohortTotal) * 1000) / 10 : null,
     }));
 
+  const rejectionBreakdown = RejectionReasonCodeSchema.options.map((code) => {
+    const count = rejectionCounts.get(code) ?? 0;
+    return {
+      code,
+      label: REJECTION_REASON_LABELS[code],
+      count,
+      percentage: rejectedTotal > 0 ? Math.round((count / rejectedTotal) * 1000) / 10 : null,
+    };
+  });
+
   return {
     timeZone: params.timeZone,
     excludedCount,
@@ -293,10 +312,12 @@ export function calculateAnalyticsFromRecords(params: {
     },
     applicationsTotal: params.volumeApps.length,
     cohortTotal,
+    rejectedTotal,
     completionRate: makeRate(completedStarts, validStarts),
     volumeByWeek,
     funnel: funnelSteps,
     stageBreakdown,
+    rejectionBreakdown,
     topSkills,
     timeToHire: {
       sampleSize: hireDays.length,
@@ -382,6 +403,7 @@ export async function getCompanyAnalytics(companyId: string | null, filters: Ana
       select: {
         id: true,
         status: true,
+        rejectionReasonCode: true,
         submittedAt: true,
         candidate: {
           select: {
@@ -438,6 +460,7 @@ export async function getCompanyAnalytics(companyId: string | null, filters: Ana
         id: a.id,
         submittedAt: a.submittedAt,
         currentStatus: a.status,
+        rejectionReasonCode: a.rejectionReasonCode,
         candidateSkills: a.candidate.candidateProfile?.skills ?? [],
         historyStatuses: a.history.map((h) => h.toStatus),
         acceptedOfferRespondedAt:

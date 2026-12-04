@@ -52,3 +52,74 @@ export type OnboardingTaskStatus = z.infer<typeof OnboardingTaskStatusSchema>;
 
 export const OnboardingOwnerTypeSchema = z.enum(['CANDIDATE', 'HR']);
 export type OnboardingOwnerType = z.infer<typeof OnboardingOwnerTypeSchema>;
+
+export const ThemePreferenceSchema = z.enum(['light', 'dark']);
+export type ThemePreference = z.infer<typeof ThemePreferenceSchema>;
+
+export const NotificationEventTypeSchema = z.enum([
+  'APPLICATION_RECEIVED',
+  'APPLICATION_REJECTED',
+  'INTERVIEW_SCHEDULED',
+  'INTERVIEW_RESCHEDULED',
+  'INTERVIEW_CANCELLED',
+  'OFFER_ISSUED',
+]);
+export type NotificationEventType = z.infer<typeof NotificationEventTypeSchema>;
+
+export const NOTIFICATION_EVENT_LABELS: Record<NotificationEventType, { label: string; description: string }> = {
+  APPLICATION_RECEIVED: {
+    label: 'Application confirmation',
+    description: 'Email confirmation when you submit an application.',
+  },
+  APPLICATION_REJECTED: {
+    label: 'Application outcome updates',
+    description: 'Neutral update when a hiring team closes your application.',
+  },
+  INTERVIEW_SCHEDULED: {
+    label: 'Interview scheduled',
+    description: 'Calendar time and location when a new interview is booked.',
+  },
+  INTERVIEW_RESCHEDULED: {
+    label: 'Interview rescheduled',
+    description: 'Updates whenever an interview time or link changes.',
+  },
+  INTERVIEW_CANCELLED: {
+    label: 'Interview cancelled',
+    description: 'Notice when an upcoming interview is cancelled.',
+  },
+  OFFER_ISSUED: {
+    label: 'Offer letter issued',
+    description: 'Notification when an offer is ready for review.',
+  },
+};
+
+export const InAppNotificationKindSchema = z.enum([
+  'APPLICATION',
+  'INTERVIEW',
+  'OFFER',
+  'JOB_ALERT',
+  'CLOSING_SOON',
+  'SYSTEM',
+]);
+export type InAppNotificationKind = z.infer<typeof InAppNotificationKindSchema>;
+
+export const RejectionReasonCodeSchema = z.enum([
+  'SKILLS_MISMATCH',
+  'EXPERIENCE_GAP',
+  'ROLE_FILLED',
+  'COMPENSATION_ALIGNMENT',
+  'WITHDREW_IN_PROCESS',
+  'ASSESSMENT_NOT_CLEARED',
+  'OTHER_INTERNAL',
+]);
+export type RejectionReasonCode = z.infer<typeof RejectionReasonCodeSchema>;
+
+export const REJECTION_REASON_LABELS: Record<RejectionReasonCode, string> = {
+  SKILLS_MISMATCH: 'Core technical or role skills did not align',
+  EXPERIENCE_GAP: 'Experience level did not meet role criteria',
+  ROLE_FILLED: 'Position filled or headcount closed',
+  COMPENSATION_ALIGNMENT: 'Compensation expectations out of band',
+  WITHDREW_IN_PROCESS: 'Candidate unavailable or unresponsive in process',
+  ASSESSMENT_NOT_CLEARED: 'Interview or practical evaluation benchmark not met',
+  OTHER_INTERNAL: 'Other internal hiring decision',
+};

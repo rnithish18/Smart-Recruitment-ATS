@@ -29,6 +29,8 @@ interface PublicJobDetail extends PublicJobSummary {
 interface ResumeSummary {
   id: string;
   originalName: string;
+  label?: string | null;
+  isDefault?: boolean;
 }
 
 export function PublicJobDetailPage() {
@@ -84,7 +86,8 @@ export function PublicJobDetailPage() {
     enabled: isCandidate,
   });
 
-  const latestResume = resumesQuery.data?.data[0] ?? null;
+  const resumes = resumesQuery.data?.data ?? [];
+  const latestResume = resumes.find((r) => r.isDefault) ?? resumes[0] ?? null;
   const existingApp = overviewQuery.data?.applications.find((a) => a.jobSlug === job?.slug);
   const isSaved = Boolean(job && savedQuery.data?.data.some((s) => s.job.id === job.id));
 
@@ -449,7 +452,9 @@ export function PublicJobDetailPage() {
                   </p>
                   <p className="text-[var(--color-text-muted)]">
                     Resume attached:{' '}
-                    <span className="font-medium">{latestResume.originalName}</span>
+                    <span className="font-medium">
+                      {latestResume.label || latestResume.originalName}
+                    </span>
                   </p>
                 </div>
                 <div className="flex justify-end gap-2">

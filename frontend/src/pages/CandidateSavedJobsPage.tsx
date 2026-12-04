@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, Clock } from 'lucide-react';
+import { BellPlus, Bookmark, Clock, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { formatClosingCountdown, type SmartMatchResult } from '@ats/shared';
+import { formatClosingCountdown, type SmartMatchResult, type WorkMode } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -9,10 +10,12 @@ import {
   CompanyTile,
   EmptyState,
   ErrorState,
+  Input,
+  Select,
   TableSkeleton,
   useToast,
 } from '../components/ui';
-import { apiRequest } from '../lib/api';
+import { ApiClientError, apiRequest } from '../lib/api';
 import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
 
 interface SavedJobRow {
@@ -22,13 +25,36 @@ interface SavedJobRow {
   job: PublicJobSummary & { closingAt?: string | null };
 }
 
+interface JobAlertItem {
+  id: string;
+  label: string;
+  q: string | null;
+  department: string | null;
+  location: string | null;
+  workMode: WorkMode | null;
+  employmentType: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
 export function CandidateSavedJobsPage() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const [alertLabel, setAlertLabel] = useState('');
+  const [alertQueryText, setAlertQueryText] = useState('');
+  const [alertDept, setAlertDept] = useState('');
+  const [alertLocation, setAlertLocation] = useState('');
+  const [alertWorkMode, setAlertWorkMode] = useState<'ANY' | WorkMode>('ANY');
+  const [alertError, setAlertError] = useState<string | null>(null);
 
   const savedQuery = useQuery({
     queryKey: ['candidate', 'saved-jobs'],
     queryFn: () => apiRequest<{ data: SavedJobRow[] }>('/api/me/saved-jobs'),
+  });
+
+  const alertsQuery = useQuery({
+    queryKey: ['candidate', 'job-alerts'],
+    queryFn: () => apiRequest<{ data: JobAlertItem[] }>('/api/me/job-alerts'),
   });
 
   const overviewQuery = useQuery({
@@ -54,7 +80,45 @@ export function CandidateSavedJobsPage() {
     },
   });
 
+  const createAlertMutation = useMutation({
+    mutationFn: () =>
+      apiRequest<{ alert: JobAlertItem }>('/api/me/job-alerts', {
+        method: 'POST',
+        body: JSON.stringify({
+          label: alertLabel.trim(),
+          ...(alertQueryText.trim() ? { q: alertQueryText.trim() } : {}),
+          ...(alertDept.trim() ? { department: alertDept.trim() } : {}),
+          ...(alertLocation.trim() ? { location: alertLocation.trim() } : {}),
+          ...(alertWorkMode !== 'ANY' ? { workMode: alertWorkMode } : {}),
+        }),
+      }),
+    onSuccess: async () => {
+      setAlertError(null);
+      setAlertLabel('');
+      setAlertQueryText('');
+      setAlertDept('');
+      setAlertLocation('');
+      setAlertWorkMode('ANY');
+      await queryClient.invalidateQueries({ queryKey: ['candidate', 'job-alerts'] });
+      showToast('Job alert created');
+    },
+    onError: (err) => {
+      setAlertError(
+        err instanceof ApiClientError ? err.message : 'Enter at least one alert filter.',
+      );
+    },
+  });
+
+  const deleteAlertMutation = useMutation({
+    mutationFn: (id: string) => apiRequest<void>(`/api/me/job-alerts/${id}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['candidate', 'job-alerts'] });
+      showToast('Job alert removed');
+    },
+  });
+
   const rows = savedQuery.data?.data ?? [];
+  const alerts = alertsQuery.data?.data ?? [];
 
   return (
     <CandidateShell
@@ -158,6 +222,128 @@ export function CandidateSavedJobsPage() {
           })}
         </div>
       )}
+
+      {/* Saved job alerts (#14) */}
+      <section className="mt-8 max-w-[920px] saas-card p-6 space-y-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <BellPlus className="h-4 w-4 text-[var(--color-primary)]" />
+              <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                Saved job alerts
+              </h2>
+            </div>
+            <p className="text-[13px] text-[var(--color-text-muted)]">
+              Receive an in-app notification in your Notification centre when a published role matches these filters.
+            </p>
+          </div>
+          <Badge tone="neutral">{alerts.length} active</Badge>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createAlertMutation.mutate();
+          }}
+          className="grid gap-3 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 sm:grid-cols-2 lg:grid-cols-5"
+        >
+          <Input
+            label="Alert name"
+            placeholder="e.g. Bengaluru Engineering"
+            value={alertLabel}
+            onChange={(e) => setAlertLabel(e.target.value)}
+          />
+          <Input
+            label="Keywords"
+            placeholder="e.g. TypeScript"
+            value={alertQueryText}
+            onChange={(e) => setAlertQueryText(e.target.value)}
+          />
+          <Input
+            label="Department"
+            placeholder="e.g. Engineering"
+            value={alertDept}
+            onChange={(e) => setAlertDept(e.target.value)}
+          />
+          <Input
+            label="Location"
+            placeholder="e.g. Bengaluru"
+            value={alertLocation}
+            onChange={(e) => setAlertLocation(e.target.value)}
+          />
+          <Select
+            label="Work mode"
+            value={alertWorkMode}
+            onValueChange={(val) => setAlertWorkMode(val as 'ANY' | WorkMode)}
+            options={[
+              { value: 'ANY', label: 'Any mode' },
+              { value: 'REMOTE', label: 'Remote' },
+              { value: 'HYBRID', label: 'Hybrid' },
+              { value: 'ONSITE', label: 'On-site' },
+            ]}
+          />
+          <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center justify-between gap-2 pt-1">
+            {alertError ? <ErrorState message={alertError} /> : <span />}
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={createAlertMutation.isPending}
+              disabled={
+                alertLabel.trim().length < 2 ||
+                (!alertQueryText.trim() &&
+                  !alertDept.trim() &&
+                  !alertLocation.trim() &&
+                  alertWorkMode === 'ANY')
+              }
+            >
+              Create job alert
+            </Button>
+          </div>
+        </form>
+
+        {alerts.length === 0 ? (
+          <p className="text-[13px] text-[var(--color-text-muted)]">
+            No job alerts created yet.
+          </p>
+        ) : (
+          <div className="divide-y divide-[var(--color-border)] rounded-[12px] border border-[var(--color-border)]">
+            {alerts.map((alert) => {
+              const parts = [
+                alert.q ? `Keyword: ${alert.q}` : null,
+                alert.department ? `Dept: ${alert.department}` : null,
+                alert.location ? `Location: ${alert.location}` : null,
+                alert.workMode ? `Mode: ${alert.workMode}` : null,
+              ].filter(Boolean);
+              return (
+                <div
+                  key={alert.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]"
+                >
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-[var(--color-text)]">{alert.label}</p>
+                    <p className="text-[12px] text-[var(--color-text-muted)]">
+                      {parts.join(' · ') || 'All published jobs'}
+                    </p>
+                    <p className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                      Created {new Date(alert.createdAt).toLocaleDateString('en-IN')}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    size="sm"
+                    onClick={() => deleteAlertMutation.mutate(alert.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete alert
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </CandidateShell>
   );
 }

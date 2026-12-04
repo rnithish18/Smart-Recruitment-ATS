@@ -7,11 +7,14 @@ import {
   Camera,
   CheckCircle2,
   ClipboardCheck,
+  Download,
   Eye,
   Mail,
   MapPin,
   Pencil,
   Phone,
+  ShieldAlert,
+  Star,
   Trash2,
   XCircle,
 } from 'lucide-react';
@@ -39,7 +42,8 @@ import {
   Skeleton,
   useToast,
 } from '../components/ui';
-import { ApiClientError, apiRequest, getCsrfToken } from '../lib/api';
+import { useAuth } from '../context/AuthContext';
+import { ApiClientError, apiRequest, clearCsrfToken, getCsrfToken } from '../lib/api';
 
 interface ProfileData {
   fullName: string;
@@ -66,6 +70,8 @@ interface ProfileData {
 interface ResumeItem {
   id: string;
   originalName: string;
+  label?: string | null;
+  isDefault?: boolean;
   mimeType: string;
   sizeBytes: number;
   createdAt: string;
@@ -125,6 +131,7 @@ const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'im
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 export function CandidateProfilePage() {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const fullNameInputRef = useRef<HTMLInputElement | null>(null);
@@ -132,6 +139,9 @@ export function CandidateProfilePage() {
 
   const [formError, setFormError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [resumeLabelInput, setResumeLabelInput] = useState('');
+  const [editingResumeId, setEditingResumeId] = useState<string | null>(null);
+  const [editingLabel, setEditingLabel] = useState('');
   const [duplicateWarning, setDuplicateWarning] = useState<DuplicateResumeWarning | null>(null);
   const [uploading, setUploading] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -139,6 +149,11 @@ export function CandidateProfilePage() {
   const [photoDragging, setPhotoDragging] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ResumeItem | null>(null);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
 
   const [checkResumeTarget, setCheckResumeTarget] = useState<ResumeItem | null>(null);
   const [checkJobId, setCheckJobId] = useState('NONE');
@@ -313,6 +328,9 @@ export function CandidateProfilePage() {
       const token = await getCsrfToken();
       const formData = new FormData();
       formData.append('file', file);
+      if (resumeLabelInput.trim()) {
+        formData.append('label', resumeLabelInput.trim());
+      }
       const res = await fetch('/api/me/resumes', {
         method: 'POST',
         credentials: 'include',
@@ -326,6 +344,7 @@ export function CandidateProfilePage() {
       const data = (await res.json().catch(() => null)) as {
         duplicateWarning?: DuplicateResumeWarning | null;
       } | null;
+      setResumeLabelInput('');
       await queryClient.invalidateQueries({ queryKey: ['candidate'] });
       if (data?.duplicateWarning) {
         setDuplicateWarning(data.duplicateWarning);
@@ -350,6 +369,60 @@ export function CandidateProfilePage() {
     onError: (err) => {
       setDeleteTarget(null);
       setUploadError(err instanceof ApiClientError ? err.message : 'Could not delete resume.');
+    },
+  });
+
+  const updateResumeMutation = useMutation({
+    mutationFn: (params: { id: string; label?: string; isDefault?: boolean }) =>
+      apiRequest<{ resume: ResumeItem }>(`/api/me/resumes/${params.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...(params.label !== undefined ? { label: params.label } : {}),
+          ...(params.isDefault !== undefined ? { isDefault: params.isDefault } : {}),
+        }),
+      }),
+    onSuccess: async (_res, vars) => {
+      setEditingResumeId(null);
+      await queryClient.invalidateQueries({ queryKey: ['candidate'] });
+      showToast(vars.isDefault ? 'Default resume updated' : 'Resume label saved');
+    },
+    onError: (err) => {
+      setUploadError(err instanceof ApiClientError ? err.message : 'Could not update resume.');
+    },
+  });
+
+  const requestVerifyMutation = useMutation({
+    mutationFn: () =>
+      apiRequest<{ message: string; statusLabel: string }>('/api/auth/verify-email/request', {
+        method: 'POST',
+      }),
+    onSuccess: (res) => {
+      setVerifyNotice(`${res.message} (${res.statusLabel})`);
+      showToast('Verification request recorded');
+    },
+    onError: (err) => {
+      showToast(err instanceof ApiClientError ? err.message : 'Could not request verification.', 'error');
+    },
+  });
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: () =>
+      apiRequest<{ deleted: boolean }>('/api/me/delete-account', {
+        method: 'POST',
+        body: JSON.stringify({
+          password: deletePassword,
+          confirmation: deleteConfirmText.trim(),
+        }),
+      }),
+    onSuccess: () => {
+      clearCsrfToken();
+      queryClient.clear();
+      window.location.assign('/login');
+    },
+    onError: (err) => {
+      setDeleteAccountError(
+        err instanceof ApiClientError ? err.message : 'Could not delete account.',
+      );
     },
   });
 
@@ -767,82 +840,231 @@ export function CandidateProfilePage() {
             </section>
           </div>
 
-          {/* Right column: Resumes */}
-          <section id="profile-resumes" className="space-y-4">
-            <h2 className="text-[16px] font-semibold text-[var(--color-text)]">Resumes</h2>
-            <div className="saas-card p-6 space-y-4">
-              <FileUpload
-                label="Upload resume"
-                disabled={uploading}
-                error={uploadError ?? undefined}
-                onFileSelect={handleFileUpload}
-              />
-
-              {duplicateWarning && (
-                <div
-                  role="status"
-                  className="rounded-[12px] border border-[var(--color-warning)]/30 bg-[var(--color-warning-soft)] px-4 py-3 text-[13px] text-[var(--color-warning)]"
-                >
-                  <p className="font-semibold">Duplicate file warning</p>
-                  <p className="mt-0.5">{duplicateWarning.message}</p>
-                </div>
-              )}
-
-              {resumesQuery.isLoading && <Skeleton className="h-24 w-full" />}
-              {resumesQuery.data && resumesQuery.data.data.length === 0 && (
-                <EmptyState
-                  illustration="clipboard"
-                  message="Upload a PDF or DOCX resume to apply for roles."
+          {/* Right column: Resumes & Data Privacy */}
+          <section id="profile-resumes" className="space-y-6">
+            <div className="space-y-4">
+              <h2 className="text-[16px] font-semibold text-[var(--color-text)]">Resumes</h2>
+              <div className="saas-card p-6 space-y-4">
+                <Input
+                  label="Version label (optional)"
+                  placeholder="e.g. Backend systems CV"
+                  value={resumeLabelInput}
+                  onChange={(e) => setResumeLabelInput(e.target.value)}
                 />
-              )}
-              {resumesQuery.data && resumesQuery.data.data.length > 0 && (
-                <div className="divide-y divide-[var(--color-border)] rounded-[12px] border border-[var(--color-border)]">
-                  {resumesQuery.data.data.map((r) => (
-                    <div
-                      key={r.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-[14px] font-medium text-[var(--color-text)]">
-                          {r.originalName}
-                        </p>
-                        <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
-                          {Math.round(r.sizeBytes / 1024)} KB ·{' '}
-                          {new Date(r.createdAt).toLocaleDateString('en-IN')}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {r.inUse && <Badge tone="info">In use</Badge>}
-                        {r.isDuplicateContent && <Badge tone="warning">Duplicate hash</Badge>}
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => openResumeCheck(r)}
-                        >
-                          <ClipboardCheck className="h-3.5 w-3.5" />
-                          Resume check
-                        </Button>
-                        <a
-                          href={`/api/me/resumes/${r.id}/file`}
-                          className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
-                        >
-                          Download
-                        </a>
-                        {!r.inUse && (
+                <FileUpload
+                  label="Upload resume"
+                  disabled={uploading}
+                  error={uploadError ?? undefined}
+                  onFileSelect={handleFileUpload}
+                />
+
+                {duplicateWarning && (
+                  <div
+                    role="status"
+                    className="rounded-[12px] border border-[var(--color-warning)]/30 bg-[var(--color-warning-soft)] px-4 py-3 text-[13px] text-[var(--color-warning)]"
+                  >
+                    <p className="font-semibold">Duplicate file warning</p>
+                    <p className="mt-0.5">{duplicateWarning.message}</p>
+                  </div>
+                )}
+
+                {resumesQuery.isLoading && <Skeleton className="h-24 w-full" />}
+                {resumesQuery.data && resumesQuery.data.data.length === 0 && (
+                  <EmptyState
+                    illustration="clipboard"
+                    message="Upload a PDF or DOCX resume to apply for roles."
+                  />
+                )}
+                {resumesQuery.data && resumesQuery.data.data.length > 0 && (
+                  <div className="divide-y divide-[var(--color-border)] rounded-[12px] border border-[var(--color-border)]">
+                    {resumesQuery.data.data.map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          {editingResumeId === r.id ? (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="text"
+                                aria-label="Resume label"
+                                value={editingLabel}
+                                onChange={(e) => setEditingLabel(e.target.value)}
+                                className="min-h-[34px] rounded-[8px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-2.5 text-[13px] text-[var(--color-text)]"
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="primary"
+                                loading={updateResumeMutation.isPending}
+                                onClick={() =>
+                                  updateResumeMutation.mutate({
+                                    id: r.id,
+                                    label: editingLabel.trim() || r.originalName,
+                                  })
+                                }
+                              >
+                                Save label
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="quiet"
+                                onClick={() => setEditingResumeId(null)}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          ) : (
+                            <>
+                              <p className="truncate text-[14px] font-medium text-[var(--color-text)]">
+                                {r.label || r.originalName}
+                              </p>
+                              <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                                {r.label && r.label !== r.originalName ? `${r.originalName} · ` : ''}
+                                {Math.round(r.sizeBytes / 1024)} KB ·{' '}
+                                {new Date(r.createdAt).toLocaleDateString('en-IN')}
+                              </p>
+                            </>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {r.isDefault && <Badge tone="success">Default</Badge>}
+                          {r.inUse && <Badge tone="info">In use</Badge>}
+                          {r.isDuplicateContent && <Badge tone="warning">Duplicate hash</Badge>}
+                          {!r.isDefault && (
+                            <Button
+                              type="button"
+                              variant="quiet"
+                              size="sm"
+                              onClick={() => updateResumeMutation.mutate({ id: r.id, isDefault: true })}
+                            >
+                              <Star className="h-3.5 w-3.5" />
+                              Set default
+                            </Button>
+                          )}
+                          {editingResumeId !== r.id && (
+                            <Button
+                              type="button"
+                              variant="quiet"
+                              size="sm"
+                              onClick={() => {
+                                setEditingResumeId(r.id);
+                                setEditingLabel(r.label || r.originalName);
+                              }}
+                            >
+                              Rename
+                            </Button>
+                          )}
                           <Button
-                            variant="quiet"
+                            type="button"
+                            variant="secondary"
                             size="sm"
-                            onClick={() => setDeleteTarget(r)}
+                            onClick={() => openResumeCheck(r)}
                           >
-                            Delete
+                            <ClipboardCheck className="h-3.5 w-3.5" />
+                            Resume check
                           </Button>
-                        )}
+                          <a
+                            href={`/api/me/resumes/${r.id}/file`}
+                            className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
+                          >
+                            Download
+                          </a>
+                          {!r.inUse && (
+                            <Button
+                              variant="quiet"
+                              size="sm"
+                              onClick={() => setDeleteTarget(r)}
+                            >
+                              Delete
+                            </Button>
+                          )}
+                        </div>
                       </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Email status, Data export & Account deletion */}
+            <div id="data-privacy" className="space-y-4">
+              <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                Account security & data privacy
+              </h2>
+              <div className="saas-card p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-4 py-3">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[13px] font-medium text-[var(--color-text)]">
+                        Email status
+                      </span>
+                      <Badge tone={user?.emailVerified ? 'success' : 'warning'}>
+                        {user?.emailVerified ? 'Verified' : 'Pending verification'}
+                      </Badge>
                     </div>
-                  ))}
+                    {verifyNotice && (
+                      <p className="text-[12px] text-[var(--color-info)]">{verifyNotice}</p>
+                    )}
+                  </div>
+                  {user && !user.emailVerified && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={requestVerifyMutation.isPending}
+                      onClick={() => requestVerifyMutation.mutate()}
+                    >
+                      Send verification email
+                    </Button>
+                  )}
                 </div>
-              )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] pt-4">
+                  <div className="space-y-0.5">
+                    <p className="text-[14px] font-medium text-[var(--color-text)]">
+                      Export my data
+                    </p>
+                    <p className="text-[12px] text-[var(--color-text-muted)]">
+                      Download your profile, resumes metadata, applications, saved jobs, and job alerts as JSON.
+                    </p>
+                  </div>
+                  <a
+                    href="/api/me/data-export"
+                    download
+                    className="inline-flex min-h-[36px] items-center gap-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                  >
+                    <Download className="h-4 w-4" />
+                    Download JSON export
+                  </a>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] pt-4">
+                  <div className="space-y-0.5">
+                    <p className="text-[14px] font-medium text-[var(--color-danger)]">
+                      Delete candidate account
+                    </p>
+                    <p className="text-[12px] text-[var(--color-text-muted)]">
+                      Erases profile details, resumes, photo, saved jobs, and alerts. Application audit history stays anonymized.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      setDeleteAccountError(null);
+                      setDeletePassword('');
+                      setDeleteConfirmText('');
+                      setDeleteAccountOpen(true);
+                    }}
+                  >
+                    <ShieldAlert className="h-4 w-4" />
+                    Delete account
+                  </Button>
+                </div>
+              </div>
             </div>
           </section>
         </div>
@@ -921,6 +1143,53 @@ export function CandidateProfilePage() {
           >
             Delete resume
           </Button>
+        </div>
+      </Dialog>
+
+      {/* Delete candidate account confirmation */}
+      <Dialog
+        open={deleteAccountOpen}
+        onOpenChange={setDeleteAccountOpen}
+        title="Delete your candidate account"
+        description="This action cannot be undone. Review what is removed and what remains for hiring compliance."
+      >
+        <div className="space-y-4">
+          <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 text-[12px] space-y-1.5">
+            <p className="font-semibold text-[var(--color-text)]">Erased immediately:</p>
+            <p className="text-[var(--color-text-muted)]">
+              Name, contact phone, headline, skills, profile links, profile photo, resume files, saved jobs, job alerts, and email preferences.
+            </p>
+            <p className="font-semibold text-[var(--color-text)] pt-1">Retained (anonymized):</p>
+            <p className="text-[var(--color-text-muted)]">
+              Existing application stage logs and hiring audit records remain unlinked from your personal identity.
+            </p>
+          </div>
+          {deleteAccountError && <ErrorState message={deleteAccountError} />}
+          <Input
+            label="Current password"
+            type="password"
+            value={deletePassword}
+            onChange={(e) => setDeletePassword(e.target.value)}
+          />
+          <Input
+            label="Type DELETE MY ACCOUNT to confirm"
+            placeholder="DELETE MY ACCOUNT"
+            value={deleteConfirmText}
+            onChange={(e) => setDeleteConfirmText(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="quiet" onClick={() => setDeleteAccountOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={!deletePassword || deleteConfirmText.trim() !== 'DELETE MY ACCOUNT'}
+              loading={deleteAccountMutation.isPending}
+              onClick={() => deleteAccountMutation.mutate()}
+            >
+              Delete my account permanently
+            </Button>
+          </div>
         </div>
       </Dialog>
 

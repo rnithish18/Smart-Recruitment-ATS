@@ -57,7 +57,32 @@ describe('WCAG AA color contrast tokens', () => {
     { label: 'Focus ring (#FFFFFF or #E6EAF7) on dark sidebar', fg: '#E6EAF7', bg: '#1B2A63', min: 3.0 },
   ];
 
-  for (const pair of [...textPairs, ...uiPairs]) {
+  const darkTextPairs: Array<{ label: string; fg: string; bg: string; min: number }> = [
+    { label: 'Dark mode primary text on surface', fg: '#EDF1FA', bg: '#131C31', min: 4.5 },
+    { label: 'Dark mode primary text on canvas', fg: '#EDF1FA', bg: '#0B1120', min: 4.5 },
+    { label: 'Dark mode muted text on surface', fg: '#A9B6D6', bg: '#131C31', min: 4.5 },
+    { label: 'Dark mode muted text on canvas', fg: '#A9B6D6', bg: '#0B1120', min: 4.5 },
+    { label: 'Dark mode link text on surface', fg: '#7CA5FF', bg: '#131C31', min: 4.5 },
+    { label: 'Dark mode success badge text', fg: '#6EE7A8', bg: '#103224', min: 4.5 },
+    { label: 'Dark mode warning badge text', fg: '#FCD36A', bg: '#3B2908', min: 4.5 },
+    { label: 'Dark mode danger badge text', fg: '#FCA5A5', bg: '#3D1419', min: 4.5 },
+    { label: 'Dark mode info badge text', fg: '#7CC2FF', bg: '#132A4A', min: 4.5 },
+    { label: 'Dark mode violet badge text', fg: '#B69EFF', bg: '#261C47', min: 4.5 },
+    { label: 'Dark mode danger solid button text', fg: '#FFFFFF', bg: '#B42318', min: 4.5 },
+    { label: 'Dark mode blue stat tile text', fg: '#EDF1FA', bg: '#12203B', min: 4.5 },
+    { label: 'Dark mode green stat tile text', fg: '#EDF1FA', bg: '#0E2920', min: 4.5 },
+    { label: 'Dark mode violet stat tile text', fg: '#EDF1FA', bg: '#1D1838', min: 4.5 },
+    { label: 'Dark mode amber stat tile text', fg: '#EDF1FA', bg: '#2E210A', min: 4.5 },
+  ];
+
+  const darkUiPairs: Array<{ label: string; fg: string; bg: string; min: number }> = [
+    { label: 'Dark mode input border on surface', fg: '#7889B4', bg: '#131C31', min: 3.0 },
+    { label: 'Dark mode input border on canvas', fg: '#7889B4', bg: '#0B1120', min: 3.0 },
+    { label: 'Dark mode focus ring on surface', fg: '#7CA5FF', bg: '#131C31', min: 3.0 },
+    { label: 'Dark mode focus ring on canvas', fg: '#7CA5FF', bg: '#0B1120', min: 3.0 },
+  ];
+
+  for (const pair of [...textPairs, ...uiPairs, ...darkTextPairs, ...darkUiPairs]) {
     it(`${pair.label} meets >= ${pair.min}:1`, () => {
       const ratio = contrastRatio(pair.fg, pair.bg);
       expect(ratio, `${pair.label} ratio=${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(pair.min);

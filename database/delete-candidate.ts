@@ -37,9 +37,14 @@ async function deleteCandidateData(emailArg: string | undefined) {
   await prisma.$transaction(async (tx) => {
     await tx.resume.updateMany({
       where: { candidateId: user.id },
-      data: { originalName: 'deleted-resume.pdf', deletedAt: new Date() },
+      data: { originalName: 'deleted-resume.pdf', label: null, isDefault: false, deletedAt: new Date() },
     });
     await tx.candidateProfile.deleteMany({ where: { userId: user.id } });
+    await tx.savedJob.deleteMany({ where: { candidateId: user.id } });
+    await tx.jobAlert.deleteMany({ where: { userId: user.id } });
+    await tx.inAppNotification.deleteMany({ where: { userId: user.id } });
+    await tx.userNotificationPreference.deleteMany({ where: { userId: user.id } });
+    await tx.authToken.deleteMany({ where: { userId: user.id } });
     await tx.application.updateMany({
       where: { candidateId: user.id },
       data: { coverNote: null },
@@ -51,6 +56,7 @@ async function deleteCandidateData(emailArg: string | undefined) {
         fullName: 'Deleted Candidate',
         passwordHash: 'ANONYMIZED',
         isActive: false,
+        emailVerifiedAt: null,
       },
     });
     await tx.$executeRaw`DELETE FROM sessions WHERE sess::jsonb ->> 'userId' = ${user.id}`;

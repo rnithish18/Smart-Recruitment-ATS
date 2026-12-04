@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { ApplicationStatusSchema } from '../enums.js';
+import {
+  ApplicationStatusSchema,
+  EmploymentTypeSchema,
+  NotificationEventTypeSchema,
+  RejectionReasonCodeSchema,
+  WorkModeSchema,
+} from '../enums.js';
 
 export function validateProfileUrl(
   raw: string,
@@ -114,20 +120,66 @@ export const transitionApplicationSchema = z
     toStatus: ApplicationStatusSchema,
     version: z.number().int().positive(),
     reason: z.string().trim().max(1000).optional(),
+    rejectionReasonCode: RejectionReasonCodeSchema.optional(),
   })
   .strict()
   .refine(
     (data) => {
       if (data.toStatus === 'REJECTED') {
-        return Boolean(data.reason && data.reason.trim().length >= 3);
+        return Boolean(data.rejectionReasonCode || (data.reason && data.reason.trim().length >= 3));
       }
       return true;
     },
     {
-      message: 'A reason is required when rejecting an application',
+      message: 'A rejection reason is required when rejecting an application',
       path: ['reason'],
     },
   );
+
+export const updateResumeSchema = z
+  .object({
+    label: z
+      .preprocess(
+        (val) => (typeof val === 'string' && val.trim() === '' ? null : val),
+        z.string().trim().min(1).max(80).nullable().optional(),
+      ),
+    isDefault: z.boolean().optional(),
+  })
+  .strict();
+
+export const updateNotificationPreferencesSchema = z
+  .object({
+    preferences: z
+      .array(
+        z
+          .object({
+            eventType: NotificationEventTypeSchema,
+            enabled: z.boolean(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(20),
+  })
+  .strict();
+
+const optionalShortText = (maxLen: number) =>
+  z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? null : val),
+    z.string().trim().max(maxLen).nullable().optional(),
+  );
+
+export const jobAlertSchema = z
+  .object({
+    label: z.string().trim().min(2, 'Enter an alert name').max(100),
+    q: optionalShortText(120),
+    department: optionalShortText(100),
+    location: optionalShortText(120),
+    workMode: WorkModeSchema.nullable().optional(),
+    employmentType: EmploymentTypeSchema.nullable().optional(),
+    skills: z.array(z.string().trim().min(1).max(50)).max(20).default([]),
+  })
+  .strict();
 
 export const analyzeResumeSchema = z
   .object({
@@ -141,3 +193,6 @@ export type SubmitApplicationInput = z.infer<typeof submitApplicationSchema>;
 export type WithdrawApplicationInput = z.infer<typeof withdrawApplicationSchema>;
 export type TransitionApplicationInput = z.infer<typeof transitionApplicationSchema>;
 export type AnalyzeResumeInput = z.infer<typeof analyzeResumeSchema>;
+export type UpdateResumeInput = z.infer<typeof updateResumeSchema>;
+export type UpdateNotificationPreferencesInput = z.infer<typeof updateNotificationPreferencesSchema>;
+export type JobAlertInput = z.infer<typeof jobAlertSchema>;

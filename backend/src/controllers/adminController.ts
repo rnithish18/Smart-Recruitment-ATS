@@ -71,7 +71,11 @@ export const updateCompany: RequestHandler = async (req, res, next) => {
 export const listActivity: RequestHandler = async (req, res, next) => {
   try {
     const result = await adminService.listActivityLogs(req.currentUser!.companyId, {
+      actorId: typeof req.query.actorId === 'string' ? req.query.actorId : undefined,
+      action: typeof req.query.action === 'string' ? req.query.action : undefined,
       entityType: typeof req.query.entityType === 'string' ? req.query.entityType : undefined,
+      dateFrom: typeof req.query.dateFrom === 'string' ? req.query.dateFrom : undefined,
+      dateTo: typeof req.query.dateTo === 'string' ? req.query.dateTo : undefined,
       page: Number(req.query.page ?? 1) || 1,
       pageSize: Number(req.query.pageSize ?? 20) || 20,
     });

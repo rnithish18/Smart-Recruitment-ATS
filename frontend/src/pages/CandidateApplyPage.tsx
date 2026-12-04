@@ -16,6 +16,8 @@ import { ApiClientError, apiRequest } from '../lib/api';
 interface ResumeItem {
   id: string;
   originalName: string;
+  label?: string | null;
+  isDefault?: boolean;
 }
 
 export function CandidateApplyPage() {
@@ -52,9 +54,10 @@ export function CandidateApplyPage() {
   });
 
   useEffect(() => {
-    const first = resumesQuery.data?.data[0];
-    if (first && !resumeId) {
-      setResumeId(first.id);
+    const list = resumesQuery.data?.data ?? [];
+    const preferred = list.find((r) => r.isDefault) ?? list[0];
+    if (preferred && !resumeId) {
+      setResumeId(preferred.id);
     }
   }, [resumesQuery.data, resumeId]);
 

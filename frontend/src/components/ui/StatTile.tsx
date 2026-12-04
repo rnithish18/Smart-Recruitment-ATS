@@ -10,20 +10,20 @@ const tileStyles: Record<
   { card: string; chip: string }
 > = {
   blue: {
-    card: 'bg-[#F4F8FF] border-[#DCE7FB]',
-    chip: 'bg-[#E7EFF9] text-[#2457D6]',
+    card: 'bg-[var(--tile-blue-bg)] border-[var(--tile-blue-border)]',
+    chip: 'bg-[var(--tile-blue-chip)] text-[var(--tile-blue-fg)]',
   },
   green: {
-    card: 'bg-[#F2FBF6] border-[#D5EFE0]',
-    chip: 'bg-[#E5F5EC] text-[#1F7A4D]',
+    card: 'bg-[var(--tile-green-bg)] border-[var(--tile-green-border)]',
+    chip: 'bg-[var(--tile-green-chip)] text-[var(--tile-green-fg)]',
   },
   violet: {
-    card: 'bg-[#F7F4FF] border-[#E3DBFB]',
-    chip: 'bg-[#EEE9FD] text-[#5B3FD0]',
+    card: 'bg-[var(--tile-violet-bg)] border-[var(--tile-violet-border)]',
+    chip: 'bg-[var(--tile-violet-chip)] text-[var(--tile-violet-fg)]',
   },
   amber: {
-    card: 'bg-[#FFF9ED] border-[#F8E7BE]',
-    chip: 'bg-[#FFF3D6] text-[#8A5A00]',
+    card: 'bg-[var(--tile-amber-bg)] border-[var(--tile-amber-border)]',
+    chip: 'bg-[var(--tile-amber-chip)] text-[var(--tile-amber-fg)]',
   },
 };
 

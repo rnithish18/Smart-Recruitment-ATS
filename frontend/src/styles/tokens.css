@@ -11,6 +11,7 @@
 
   --color-primary: #2457D6;
   --color-primary-hover: #1D46B0;
+  --color-primary-solid: #2457D6;
   --color-violet: #5B3FD0;
   --color-accent: #2457D6;
   --color-accent-hover: #1D46B0;
@@ -21,10 +22,29 @@
   --color-warning: #8A5A00;
   --color-warning-soft: #FFF3D6;
   --color-danger: #B42318;
+  --color-danger-solid: #B42318;
   --color-danger-soft: #FDECEA;
   --color-info: #1D5FA8;
   --color-info-soft: #E7EFF9;
   --color-violet-soft: #EEE9FD;
+
+  /* Stat tile accents */
+  --tile-blue-bg: #F4F8FF;
+  --tile-blue-border: #DCE7FB;
+  --tile-blue-chip: #E7EFF9;
+  --tile-blue-fg: #2457D6;
+  --tile-green-bg: #F2FBF6;
+  --tile-green-border: #D5EFE0;
+  --tile-green-chip: #E5F5EC;
+  --tile-green-fg: #1F7A4D;
+  --tile-violet-bg: #F7F4FF;
+  --tile-violet-border: #E3DBFB;
+  --tile-violet-chip: #EEE9FD;
+  --tile-violet-fg: #5B3FD0;
+  --tile-amber-bg: #FFF9ED;
+  --tile-amber-border: #F8E7BE;
+  --tile-amber-chip: #FFF3D6;
+  --tile-amber-fg: #8A5A00;
 
   /* Sidebar */
   --sidebar-bg-start: #0F1B3D;
@@ -54,4 +74,52 @@
   /* Motion */
   --duration-fast: 120ms;
   --duration-normal: 160ms;
+}
+
+[data-theme='dark'] {
+  --color-canvas: #0B1120;
+  --color-surface: #131C31;
+  --color-sunken: #1B2642;
+  --color-border: #2C3958;
+  --color-input-border: #7889B4;
+  --color-text: #EDF1FA;
+  --color-text-muted: #A9B6D6;
+  --color-primary: #7CA5FF;
+  --color-primary-hover: #9BBBFF;
+  --color-primary-solid: #2457D6;
+  --color-violet: #B69EFF;
+  --color-accent: #7CA5FF;
+  --color-accent-hover: #9BBBFF;
+  --color-accent-soft: #1B2C52;
+  --color-success: #6EE7A8;
+  --color-success-soft: #103224;
+  --color-warning: #FCD36A;
+  --color-warning-soft: #3B2908;
+  --color-danger: #FCA5A5;
+  --color-danger-solid: #B42318;
+  --color-danger-soft: #3D1419;
+  --color-info: #7CC2FF;
+  --color-info-soft: #132A4A;
+  --color-violet-soft: #261C47;
+
+  --tile-blue-bg: #12203B;
+  --tile-blue-border: #253B68;
+  --tile-blue-chip: #1B2F57;
+  --tile-blue-fg: #7CA5FF;
+  --tile-green-bg: #0E2920;
+  --tile-green-border: #1C4A3A;
+  --tile-green-chip: #14382A;
+  --tile-green-fg: #6EE7A8;
+  --tile-violet-bg: #1D1838;
+  --tile-violet-border: #372D69;
+  --tile-violet-chip: #292152;
+  --tile-violet-fg: #B69EFF;
+  --tile-amber-bg: #2E210A;
+  --tile-amber-border: #593E12;
+  --tile-amber-chip: #402D0C;
+  --tile-amber-fg: #FCD36A;
+
+  --gradient-header-wash: linear-gradient(135deg, rgba(124, 165, 255, 0.12), rgba(182, 158, 255, 0.12));
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-overlay: 0 8px 28px rgba(0, 0, 0, 0.55);
 }
