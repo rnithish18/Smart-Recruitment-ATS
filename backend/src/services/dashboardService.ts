@@ -297,6 +297,23 @@ export async function getCandidateOverview(candidateId: string) {
       kind: 'attention' as const,
     }));
 
+  const staleThresholdMs = now.getTime() - 14 * DAY_MS;
+  const staleApplicationReminders: BellNotificationItem[] = applications
+    .filter(
+      (a) =>
+        ['APPLIED', 'SCREENING', 'INTERVIEW', 'SELECTED'].includes(a.status) &&
+        a.statusChangedAt.getTime() < staleThresholdMs,
+    )
+    .slice(0, 5)
+    .map((a) => ({
+      id: `stale-app-${a.id}`,
+      title: `No update in 14 days: ${a.job.title}`,
+      detail: `${a.job.company.name} · Last updated ${a.statusChangedAt.toLocaleDateString('en-IN')}`,
+      href: `/candidate/applications/${a.id}`,
+      createdAt: a.statusChangedAt.toISOString(),
+      kind: 'attention' as const,
+    }));
+
   const notifications: BellNotificationItem[] = [
     ...pendingOffers.map((o) => ({
       id: `offer-${o.id}`,
@@ -315,9 +332,10 @@ export async function getCandidateOverview(candidateId: string) {
       kind: 'interview' as const,
     })),
     ...closingSoonNotifications,
+    ...staleApplicationReminders,
   ];
 
-  // Ensure closing-soon reminders are also persisted cleanly in in-app Notification Centre
+  // Persist closing-soon & 14-day no-update reminders cleanly in InAppNotification
   for (const item of closingSoonNotifications) {
     const existing = await prisma.inAppNotification.findFirst({
       where: { userId: candidateId, kind: 'CLOSING_SOON', href: item.href },
@@ -328,6 +346,23 @@ export async function getCandidateOverview(candidateId: string) {
         data: {
           userId: candidateId,
           kind: 'CLOSING_SOON',
+          title: item.title,
+          detail: item.detail,
+          href: item.href,
+        },
+      });
+    }
+  }
+  for (const item of staleApplicationReminders) {
+    const existing = await prisma.inAppNotification.findFirst({
+      where: { userId: candidateId, kind: 'APPLICATION', href: item.href, title: item.title },
+      select: { id: true },
+    });
+    if (!existing) {
+      await prisma.inAppNotification.create({
+        data: {
+          userId: candidateId,
+          kind: 'APPLICATION',
           title: item.title,
           detail: item.detail,
           href: item.href,

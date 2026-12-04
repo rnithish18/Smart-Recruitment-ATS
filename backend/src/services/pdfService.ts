@@ -282,3 +282,97 @@ export function generateAnalyticsReportPdfBuffer(report: AnalyticsExportData): P
     doc.end();
   });
 }
+
+export interface ApplicationDetailsPdfPayload {
+  applicationId: string;
+  candidateName: string;
+  candidateEmail: string;
+  companyName: string;
+  jobTitle: string;
+  department: string;
+  location: string;
+  workMode: string;
+  employmentType: string;
+  salaryText: string | null;
+  currentStageLabel: string;
+  submittedAt: string;
+  resumeName: string;
+  coverNote: string | null;
+  history: Array<{ stageLabel: string; changedAt: string }>;
+}
+
+export function generateApplicationDetailsPdfBuffer(
+  payload: ApplicationDetailsPdfPayload,
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 52,
+      info: {
+        Title: `Application Summary - ${payload.jobTitle}`,
+        Author: payload.companyName,
+      },
+    });
+
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    doc.registerFont('PlexRegular', REGULAR_FONT);
+    doc.registerFont('PlexSemiBold', SEMIBOLD_FONT);
+
+    doc.font('PlexSemiBold').fontSize(18).fillColor('#111A33').text(payload.companyName);
+    doc
+      .font('PlexRegular')
+      .fontSize(10)
+      .fillColor('#54607F')
+      .text(`Application summary · Ref ${payload.applicationId.slice(0, 8).toUpperCase()}`);
+
+    doc.moveDown(0.9);
+    doc
+      .font('PlexSemiBold')
+      .fontSize(15)
+      .fillColor('#111A33')
+      .text(payload.jobTitle);
+    doc
+      .font('PlexRegular')
+      .fontSize(10.5)
+      .fillColor('#54607F')
+      .text(
+        `${payload.department} · ${payload.location} · ${payload.workMode} · ${payload.employmentType.replace('_', ' ')}`,
+      );
+    if (payload.salaryText) {
+      doc
+        .font('PlexRegular')
+        .fontSize(10.5)
+        .fillColor('#2457D6')
+        .text(`Compensation listed: ${payload.salaryText}`);
+    }
+
+    drawSectionHeading(doc, 'Candidate & Submission', true);
+    doc.font('PlexRegular').fontSize(10.5).fillColor('#111A33');
+    doc.text(`Applicant: ${payload.candidateName} (${payload.candidateEmail})`);
+    doc.text(`Submitted: ${payload.submittedAt}`);
+    doc.text(`Current status: ${payload.currentStageLabel}`);
+    doc.text(`Resume attached: ${payload.resumeName}`);
+
+    if (payload.coverNote) {
+      drawSectionHeading(doc, 'Cover Note', true);
+      doc.font('PlexRegular').fontSize(10).fillColor('#111A33').text(payload.coverNote, {
+        lineGap: 3,
+      });
+    }
+
+    drawSectionHeading(doc, 'Public Stage History', true);
+    for (const h of payload.history) {
+      doc
+        .font('PlexRegular')
+        .fontSize(10)
+        .fillColor('#111A33')
+        .text(`• ${h.stageLabel} — ${h.changedAt}`);
+    }
+
+    doc.end();
+  });
+}

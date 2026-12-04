@@ -154,8 +154,8 @@ export const submitApplication: RequestHandler = async (req, res, next) => {
 
 export const listMyApplications: RequestHandler = async (req, res, next) => {
   try {
-    const data = await candidateService.listCandidateApplications(req.currentUser!.id);
-    res.json({ data });
+    const result = await candidateService.listCandidateApplications(req.currentUser!.id);
+    res.json(result);
   } catch (err) {
     next(err);
   }
@@ -168,6 +168,22 @@ export const getMyApplication: RequestHandler = async (req, res, next) => {
       String(req.params.id),
     );
     res.json({ application });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadMyApplicationPdf: RequestHandler = async (req, res, next) => {
+  try {
+    const { filename, pdf } = await candidateService.generateCandidateApplicationPdf(
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(pdf);
   } catch (err) {
     next(err);
   }

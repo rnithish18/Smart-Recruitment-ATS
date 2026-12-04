@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { BarChart3, Download, Search } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { ApplicationStatus } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
+  Badge,
   CompanyTile,
   EmptyState,
   ErrorState,
@@ -13,36 +14,51 @@ import {
   TableSkeleton,
 } from '../components/ui';
 import { apiRequest } from '../lib/api';
+import { formatSalaryRange } from './PublicHomePage';
 
 interface CandidateApplicationRow {
   id: string;
   jobTitle: string;
   companyName: string;
+  department?: string;
   location: string;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  salaryCurrency?: string | null;
   status: ApplicationStatus;
   submittedAt: string;
   statusChangedAt: string;
+}
+
+interface ApplicationInsights {
+  total: number;
+  activeCount: number;
+  offeredOrHiredCount: number;
+  reachedInterviewCount: number;
+  interviewSharePercent: number | null;
 }
 
 type FilterTabKey =
   | 'ALL'
   | 'APPLIED'
   | 'SCREENING'
-  | 'INTERVIEW'
   | 'SELECTED'
+  | 'INTERVIEW'
   | 'OFFERED'
-  | 'CLOSED';
-
-const CLOSED_STATUSES: ApplicationStatus[] = ['HIRED', 'REJECTED', 'WITHDRAWN'];
+  | 'HIRED'
+  | 'REJECTED'
+  | 'WITHDRAWN';
 
 const TABS: Array<{ key: FilterTabKey; label: string }> = [
   { key: 'ALL', label: 'All' },
   { key: 'APPLIED', label: 'Applied' },
-  { key: 'SCREENING', label: 'Screening' },
+  { key: 'SCREENING', label: 'Under review' },
+  { key: 'SELECTED', label: 'Shortlisted' },
   { key: 'INTERVIEW', label: 'Interview' },
-  { key: 'SELECTED', label: 'Selected' },
   { key: 'OFFERED', label: 'Offered' },
-  { key: 'CLOSED', label: 'Closed' },
+  { key: 'HIRED', label: 'Hired' },
+  { key: 'REJECTED', label: 'Rejected' },
+  { key: 'WITHDRAWN', label: 'Withdrawn' },
 ];
 
 export function CandidateApplicationsPage() {
@@ -52,25 +68,29 @@ export function CandidateApplicationsPage() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['candidate', 'applications'],
-    queryFn: () => apiRequest<{ data: CandidateApplicationRow[] }>('/api/me/applications'),
+    queryFn: () =>
+      apiRequest<{ data: CandidateApplicationRow[]; insights?: ApplicationInsights }>(
+        '/api/me/applications',
+      ),
   });
 
   const rows = useMemo(() => data?.data ?? [], [data]);
+  const insights = data?.insights;
 
   const counts = useMemo(() => {
     const map: Record<FilterTabKey, number> = {
       ALL: rows.length,
       APPLIED: 0,
       SCREENING: 0,
-      INTERVIEW: 0,
       SELECTED: 0,
+      INTERVIEW: 0,
       OFFERED: 0,
-      CLOSED: 0,
+      HIRED: 0,
+      REJECTED: 0,
+      WITHDRAWN: 0,
     };
     for (const r of rows) {
-      if (CLOSED_STATUSES.includes(r.status)) {
-        map.CLOSED += 1;
-      } else if (r.status in map) {
+      if (r.status in map) {
         map[r.status as FilterTabKey] += 1;
       }
     }
@@ -80,11 +100,7 @@ export function CandidateApplicationsPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
-      if (tab === 'CLOSED') {
-        if (!CLOSED_STATUSES.includes(r.status)) return false;
-      } else if (tab !== 'ALL') {
-        if (r.status !== tab) return false;
-      }
+      if (tab !== 'ALL' && r.status !== tab) return false;
       if (!q) return true;
       return (
         r.jobTitle.toLowerCase().includes(q) ||
@@ -109,6 +125,23 @@ export function CandidateApplicationsPage() {
       }
     >
       <div className="space-y-5">
+        <section
+          className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border border-[var(--color-border)] px-6 py-5"
+          style={{ background: 'var(--gradient-header-wash)' }}
+        >
+          <div>
+            <h2 className="text-[18px] font-semibold text-[var(--color-text)]">
+              Application tracker
+            </h2>
+            <p className="mt-1 text-[13px] text-[var(--color-text-muted)]">
+              Follow every stage update from submission to offer and download official summaries anytime.
+            </p>
+          </div>
+          <Badge tone="info" className="tabular-nums">
+            {rows.length} {rows.length === 1 ? 'application' : 'applications'}
+          </Badge>
+        </section>
+
         {isLoading && <TableSkeleton rows={4} />}
         {isError && (
           <ErrorState message="Could not load your applications." onRetry={() => refetch()} />
@@ -131,6 +164,50 @@ export function CandidateApplicationsPage() {
 
         {data && rows.length > 0 && (
           <>
+            {insights && (
+              <section className="saas-card p-5 space-y-3">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4 text-[var(--color-primary)]" />
+                  <h2 className="text-[15px] font-semibold text-[var(--color-text)]">
+                    Application insights
+                  </h2>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-4 py-3">
+                    <p className="text-[12px] text-[var(--color-text-muted)]">Total submitted</p>
+                    <p className="text-[20px] font-semibold text-[var(--color-text)] tabular-nums">
+                      {insights.total}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-4 py-3">
+                    <p className="text-[12px] text-[var(--color-text-muted)]">In progress</p>
+                    <p className="text-[20px] font-semibold text-[var(--color-text)] tabular-nums">
+                      {insights.activeCount}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-4 py-3">
+                    <p className="text-[12px] text-[var(--color-text-muted)]">Offers & hires</p>
+                    <p className="text-[20px] font-semibold text-[var(--color-text)] tabular-nums">
+                      {insights.offeredOrHiredCount}
+                    </p>
+                  </div>
+                  <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-4 py-3">
+                    <p className="text-[12px] text-[var(--color-text-muted)]">Reached interview</p>
+                    <p className="text-[20px] font-semibold text-[var(--color-text)] tabular-nums">
+                      {insights.interviewSharePercent !== null
+                        ? `${insights.interviewSharePercent}%`
+                        : 'Not enough data'}
+                    </p>
+                    <p className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                      {insights.interviewSharePercent !== null
+                        ? `${insights.reachedInterviewCount} of ${insights.total} applications`
+                        : `Requires 5+ applications (${insights.reachedInterviewCount} so far)`}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
             <div className="saas-card p-4 space-y-4">
               <div className="relative max-w-[420px]">
                 <Search
@@ -186,7 +263,23 @@ export function CandidateApplicationsPage() {
                   {
                     key: 'jobTitle',
                     header: 'Role',
-                    render: (r) => <span className="font-semibold">{r.jobTitle}</span>,
+                    render: (r) => {
+                      const salary = formatSalaryRange(
+                        r.salaryMin ?? null,
+                        r.salaryMax ?? null,
+                        r.salaryCurrency ?? null,
+                      );
+                      return (
+                        <div className="space-y-1">
+                          <span className="font-semibold text-[var(--color-text)]">{r.jobTitle}</span>
+                          {salary && (
+                            <div>
+                              <Badge tone="violet">{salary}</Badge>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    },
                   },
                   {
                     key: 'companyName',
@@ -204,7 +297,23 @@ export function CandidateApplicationsPage() {
                     key: 'submittedAt',
                     header: 'Submitted',
                     align: 'right',
-                    render: (r) => new Date(r.submittedAt).toLocaleDateString('en-IN'),
+                    render: (r) => (
+                      <div className="flex items-center justify-end gap-2">
+                        <span className="tabular-nums">
+                          {new Date(r.submittedAt).toLocaleDateString('en-IN')}
+                        </span>
+                        <a
+                          href={`/api/me/applications/${r.id}/pdf`}
+                          download
+                          onClick={(e) => e.stopPropagation()}
+                          title="Download application details PDF"
+                          aria-label={`Download details for ${r.jobTitle}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+                    ),
                   },
                 ]}
               />

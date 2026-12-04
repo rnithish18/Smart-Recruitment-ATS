@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, Circle, Download } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { canTransitionStatus, type ApplicationStatus } from '@ats/shared';
 import { ApplicationMessagesCard } from '../components/ApplicationMessagesCard';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
+  Badge,
   Button,
   CompanyTile,
   Dialog,
@@ -14,6 +16,7 @@ import {
   useToast,
 } from '../components/ui';
 import { ApiClientError, apiRequest } from '../lib/api';
+import { formatSalaryRange } from './PublicHomePage';
 
 interface CandidateAppDetail {
   id: string;
@@ -27,6 +30,11 @@ interface CandidateAppDetail {
     title: string;
     location: string;
     department: string;
+    workMode?: string;
+    employmentType?: string;
+    salaryMin?: number | null;
+    salaryMax?: number | null;
+    salaryCurrency?: string | null;
     companyName: string;
   };
   resume: { id: string; originalName: string };
@@ -39,6 +47,15 @@ interface CandidateAppDetail {
     createdAt: string;
   }>;
 }
+
+const STAGE_STEPS: Array<{ key: ApplicationStatus; label: string }> = [
+  { key: 'APPLIED', label: 'Applied' },
+  { key: 'SCREENING', label: 'Under review' },
+  { key: 'INTERVIEW', label: 'Interview' },
+  { key: 'SELECTED', label: 'Shortlisted' },
+  { key: 'OFFERED', label: 'Offered' },
+  { key: 'HIRED', label: 'Hired' },
+];
 
 const nextStepSummary: Record<ApplicationStatus, string> = {
   APPLIED: 'Your application is queued for initial review by the hiring team.',
@@ -111,8 +128,21 @@ export function CandidateApplicationDetailPage() {
                   <p className="text-[13px] text-[var(--color-text-muted)]">
                     {app.job.companyName} · {app.job.department} · {app.job.location}
                   </p>
-                  <div className="mt-1.5 flex items-center gap-2">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <StageBadge status={app.status} />
+                    {formatSalaryRange(
+                      app.job.salaryMin ?? null,
+                      app.job.salaryMax ?? null,
+                      app.job.salaryCurrency ?? null,
+                    ) && (
+                      <Badge tone="violet">
+                        {formatSalaryRange(
+                          app.job.salaryMin ?? null,
+                          app.job.salaryMax ?? null,
+                          app.job.salaryCurrency ?? null,
+                        )}
+                      </Badge>
+                    )}
                     <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
                       Submitted {new Date(app.submittedAt).toLocaleDateString('en-IN')}
                     </span>
@@ -120,7 +150,15 @@ export function CandidateApplicationDetailPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`/api/me/applications/${app.id}/pdf`}
+                  download
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                >
+                  <Download className="h-4 w-4 text-[var(--color-primary)]" />
+                  Download details
+                </a>
                 {app.offerId && app.offerStatus === 'ISSUED' && (
                   <Link
                     to={`/candidate/offers/${app.offerId}`}
@@ -142,6 +180,41 @@ export function CandidateApplicationDetailPage() {
               </div>
             </div>
             <p className="text-[14px] text-[var(--color-text)]">{nextStepSummary[app.status]}</p>
+
+            {/* Visual stage stepper */}
+            <nav aria-label="Application stage progression" className="border-t border-[var(--color-border)] pt-4">
+              {(() => {
+                const currentIdx = STAGE_STEPS.findIndex((s) => s.key === app.status);
+                const isStopped = app.status === 'REJECTED' || app.status === 'WITHDRAWN';
+                return (
+                  <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                    {STAGE_STEPS.map((st, idx) => {
+                      const reached = !isStopped && (idx < currentIdx || app.status === 'HIRED');
+                      const active = !isStopped && idx === currentIdx;
+                      return (
+                        <li
+                          key={st.key}
+                          className={`flex items-center gap-2 rounded-[10px] border px-3 py-2 text-[12px] ${
+                            reached
+                              ? 'border-[var(--color-success)]/35 bg-[var(--color-success-soft)] text-[var(--color-success)] font-medium'
+                              : active
+                                ? 'border-[var(--color-primary)] bg-[var(--color-accent-soft)] text-[var(--color-primary)] font-semibold'
+                                : 'border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-text-muted)]'
+                          }`}
+                        >
+                          {reached ? (
+                            <Check className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <Circle className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span className="truncate">{st.label}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                );
+              })()}
+            </nav>
           </div>
 
           <section className="space-y-3">

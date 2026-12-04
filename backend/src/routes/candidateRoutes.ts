@@ -178,6 +178,11 @@ candidateRouter.get(
   requireRole('CANDIDATE'),
   candidateController.getMyApplication,
 );
+candidateRouter.get(
+  '/me/applications/:id/pdf',
+  requireRole('CANDIDATE'),
+  candidateController.downloadMyApplicationPdf,
+);
 candidateRouter.post(
   '/me/applications/:id/withdraw',
   requireRole('CANDIDATE'),

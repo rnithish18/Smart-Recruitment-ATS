@@ -14,6 +14,7 @@ import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import { validateAndNormalizePhotoBuffer, validateResumeBuffer } from '../utils/fileCheck.js';
+import { generateApplicationDetailsPdfBuffer } from './pdfService.js';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -526,6 +527,26 @@ export async function submitCandidateApplication(
   });
 }
 
+const PUBLIC_STAGE_LABEL: Record<string, string> = {
+  APPLIED: 'Applied',
+  SCREENING: 'Under review',
+  INTERVIEW: 'Interview',
+  SELECTED: 'Shortlisted',
+  OFFERED: 'Offered',
+  HIRED: 'Hired',
+  REJECTED: 'Rejected',
+  WITHDRAWN: 'Withdrawn',
+};
+
+function formatCompensationText(min: number | null, max: number | null, currency: string | null): string | null {
+  if (min == null && max == null) return null;
+  const cur = currency || 'INR';
+  const fmt = new Intl.NumberFormat('en-IN', { style: 'currency', currency: cur, maximumFractionDigits: 0 });
+  if (min != null && max != null) return `${fmt.format(min)} – ${fmt.format(max)}`;
+  if (min != null) return `From ${fmt.format(min)}`;
+  return `Up to ${fmt.format(max!)}`;
+}
+
 export async function listCandidateApplications(candidateId: string) {
   const rows = await prisma.application.findMany({
     where: { candidateId },
@@ -536,31 +557,73 @@ export async function listCandidateApplications(candidateId: string) {
           slug: true,
           title: true,
           location: true,
+          department: true,
+          salaryMin: true,
+          salaryMax: true,
+          salaryCurrency: true,
+          closingAt: true,
           company: { select: { name: true } },
         },
+      },
+      history: {
+        select: { toStatus: true },
       },
     },
     orderBy: { submittedAt: 'desc' },
   });
 
-  return rows.map((a) => ({
-    id: a.id,
-    jobId: a.jobId,
-    jobSlug: a.job.slug,
-    jobTitle: a.job.title,
-    location: a.job.location,
-    companyName: a.job.company.name,
-    status: a.status,
-    version: a.version,
-    submittedAt: a.submittedAt.toISOString(),
-    statusChangedAt: a.statusChangedAt.toISOString(),
-  }));
+  const interviewReachedStatuses = new Set(['INTERVIEW', 'SELECTED', 'OFFERED', 'HIRED']);
+  const activeStatuses = new Set(['APPLIED', 'SCREENING', 'INTERVIEW', 'SELECTED', 'OFFERED']);
+  let reachedInterviewCount = 0;
+  let activeCount = 0;
+  let offeredOrHiredCount = 0;
+
+  const data = rows.map((a) => {
+    const reachedInterview =
+      interviewReachedStatuses.has(a.status) ||
+      a.history.some((h) => interviewReachedStatuses.has(h.toStatus));
+    if (reachedInterview) reachedInterviewCount += 1;
+    if (activeStatuses.has(a.status)) activeCount += 1;
+    if (a.status === 'OFFERED' || a.status === 'HIRED') offeredOrHiredCount += 1;
+
+    return {
+      id: a.id,
+      jobId: a.jobId,
+      jobSlug: a.job.slug,
+      jobTitle: a.job.title,
+      department: a.job.department,
+      location: a.job.location,
+      salaryMin: a.job.salaryMin,
+      salaryMax: a.job.salaryMax,
+      salaryCurrency: a.job.salaryCurrency,
+      closingAt: a.job.closingAt?.toISOString() ?? null,
+      companyName: a.job.company.name,
+      status: a.status,
+      version: a.version,
+      submittedAt: a.submittedAt.toISOString(),
+      statusChangedAt: a.statusChangedAt.toISOString(),
+    };
+  });
+
+  return {
+    data,
+    insights: {
+      total: rows.length,
+      activeCount,
+      offeredOrHiredCount,
+      reachedInterviewCount,
+      interviewSharePercent:
+        rows.length >= 5 ? Math.round((reachedInterviewCount / rows.length) * 100) : null,
+    },
+  };
 }
 
 export async function getCandidateApplicationDetail(candidateId: string, applicationId: string) {
+  if (!UUID_REGEX.test(applicationId)) throw notFound('Application not found');
   const app = await prisma.application.findFirst({
     where: { id: applicationId, candidateId },
     include: {
+      candidate: { select: { fullName: true, email: true } },
       job: {
         select: {
           id: true,
@@ -568,6 +631,11 @@ export async function getCandidateApplicationDetail(candidateId: string, applica
           title: true,
           location: true,
           department: true,
+          workMode: true,
+          employmentType: true,
+          salaryMin: true,
+          salaryMax: true,
+          salaryCurrency: true,
           company: { select: { name: true } },
         },
       },
@@ -597,6 +665,11 @@ export async function getCandidateApplicationDetail(candidateId: string, applica
       title: app.job.title,
       location: app.job.location,
       department: app.job.department,
+      workMode: app.job.workMode,
+      employmentType: app.job.employmentType,
+      salaryMin: app.job.salaryMin,
+      salaryMax: app.job.salaryMax,
+      salaryCurrency: app.job.salaryCurrency,
       companyName: app.job.company.name,
     },
     resume: app.resume,
@@ -609,6 +682,61 @@ export async function getCandidateApplicationDetail(candidateId: string, applica
       createdAt: h.createdAt.toISOString(),
     })),
   };
+}
+
+export async function generateCandidateApplicationPdf(candidateId: string, applicationId: string) {
+  if (!UUID_REGEX.test(applicationId)) throw notFound('Application not found');
+  const app = await prisma.application.findFirst({
+    where: { id: applicationId, candidateId },
+    include: {
+      candidate: { select: { fullName: true, email: true } },
+      job: {
+        select: {
+          slug: true,
+          title: true,
+          department: true,
+          location: true,
+          workMode: true,
+          employmentType: true,
+          salaryMin: true,
+          salaryMax: true,
+          salaryCurrency: true,
+          company: { select: { name: true } },
+        },
+      },
+      resume: { select: { originalName: true } },
+      // Strict projection: no rejection reasons or staff notes ever included
+      history: {
+        select: { toStatus: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      },
+    },
+  });
+  if (!app) throw notFound('Application not found');
+
+  const pdf = await generateApplicationDetailsPdfBuffer({
+    applicationId: app.id,
+    candidateName: app.candidate.fullName,
+    candidateEmail: app.candidate.email,
+    companyName: app.job.company.name,
+    jobTitle: app.job.title,
+    department: app.job.department,
+    location: app.job.location,
+    workMode: app.job.workMode,
+    employmentType: app.job.employmentType,
+    salaryText: formatCompensationText(app.job.salaryMin, app.job.salaryMax, app.job.salaryCurrency),
+    currentStageLabel: PUBLIC_STAGE_LABEL[app.status] ?? app.status,
+    submittedAt: app.submittedAt.toLocaleDateString('en-IN'),
+    resumeName: app.resume.originalName,
+    coverNote: app.coverNote,
+    history: app.history.map((h) => ({
+      stageLabel: PUBLIC_STAGE_LABEL[h.toStatus] ?? h.toStatus,
+      changedAt: h.createdAt.toLocaleString('en-IN'),
+    })),
+  });
+
+  const safeSlug = app.job.slug.replace(/[^a-z0-9-]+/gi, '-').slice(0, 48) || 'application';
+  return { filename: `application-${safeSlug}.pdf`, pdf };
 }
 
 export async function listSavedJobs(candidateId: string) {
