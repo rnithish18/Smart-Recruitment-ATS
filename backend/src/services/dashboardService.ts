@@ -284,6 +284,20 @@ export async function getCandidateOverview(candidateId: string) {
       ? Math.round((onboardingCompletedTasks / onboardingTotalTasks) * 100)
       : null;
 
+  const onboardingReminders: BellNotificationItem[] =
+    pendingTasks > 0
+      ? [
+          {
+            id: `onboarding-pending-${pendingTasks}`,
+            title: `${pendingTasks} pending onboarding ${pendingTasks === 1 ? 'task' : 'tasks'}`,
+            detail: 'Review tasks, document uploads, and employee info form',
+            href: '/candidate/onboarding',
+            createdAt: now.toISOString(),
+            kind: 'attention' as const,
+          },
+        ]
+      : [];
+
   const closingSoonNotifications: BellNotificationItem[] = mappedSavedJobs
     .filter((s) => !s.alreadyApplied && s.closingAt)
     .map((s) => ({ s, countdown: formatClosingCountdown(s.closingAt) }))
@@ -358,6 +372,7 @@ export async function getCandidateOverview(candidateId: string) {
     })),
     ...closingSoonNotifications,
     ...staleApplicationReminders,
+    ...onboardingReminders,
   ];
 
   // Persist closing-soon, 14-day no-update, and 24h/1h interview reminders cleanly in InAppNotification

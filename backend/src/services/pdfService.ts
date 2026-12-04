@@ -376,3 +376,105 @@ export function generateApplicationDetailsPdfBuffer(
     doc.end();
   });
 }
+
+export interface OnboardingCertificatePdfPayload {
+  candidateName: string;
+  companyName: string;
+  jobTitle: string;
+  department: string;
+  completedAt: string;
+  tasksCompleted: number;
+  verifiedDocTypes: string[];
+}
+
+export function generateOnboardingCertificatePdfBuffer(
+  payload: OnboardingCertificatePdfPayload,
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 56,
+      info: {
+        Title: `Onboarding Completion Certificate - ${payload.candidateName}`,
+        Author: payload.companyName,
+      },
+    });
+
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    doc.registerFont('PlexRegular', REGULAR_FONT);
+    doc.registerFont('PlexSemiBold', SEMIBOLD_FONT);
+
+    // Decorative border
+    doc
+      .rect(36, 36, doc.page.width - 72, doc.page.height - 72)
+      .lineWidth(1.5)
+      .strokeColor('#2457D6')
+      .stroke();
+
+    doc.moveDown(1.5);
+    doc
+      .font('PlexSemiBold')
+      .fontSize(13)
+      .fillColor('#2457D6')
+      .text(payload.companyName.toUpperCase(), { align: 'center' });
+
+    doc.moveDown(0.8);
+    doc
+      .font('PlexSemiBold')
+      .fontSize(24)
+      .fillColor('#111A33')
+      .text('Certificate of Onboarding Completion', { align: 'center' });
+
+    doc.moveDown(1.4);
+    doc
+      .font('PlexRegular')
+      .fontSize(12)
+      .fillColor('#54607F')
+      .text('This confirms that', { align: 'center' });
+
+    doc.moveDown(0.5);
+    doc
+      .font('PlexSemiBold')
+      .fontSize(20)
+      .fillColor('#111A33')
+      .text(payload.candidateName, { align: 'center' });
+
+    doc.moveDown(0.7);
+    doc
+      .font('PlexRegular')
+      .fontSize(12)
+      .fillColor('#111A33')
+      .text(`has completed all pre-joining onboarding steps for the position of`, {
+        align: 'center',
+      });
+    doc
+      .font('PlexSemiBold')
+      .fontSize(14)
+      .fillColor('#2457D6')
+      .text(`${payload.jobTitle} (${payload.department})`, { align: 'center' });
+
+    doc.moveDown(1.5);
+    doc
+      .font('PlexRegular')
+      .fontSize(10.5)
+      .fillColor('#54607F')
+      .text(`Completed on: ${payload.completedAt}`, { align: 'center' });
+    doc.text(`Verified documents: ${payload.verifiedDocTypes.join(', ')}`, { align: 'center' });
+    doc.text(`Checklist tasks finished: ${payload.tasksCompleted}`, { align: 'center' });
+
+    doc.moveDown(1.2);
+    doc
+      .font('PlexRegular')
+      .fontSize(9.5)
+      .fillColor('#54607F')
+      .text('Employee information form verified and approved by Human Resources.', {
+        align: 'center',
+      });
+
+    doc.end();
+  });
+}

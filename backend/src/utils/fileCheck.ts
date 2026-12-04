@@ -144,3 +144,57 @@ export async function validateAndNormalizePhotoBuffer(
     };
   }
 }
+
+export const MAX_ONBOARDING_DOC_BYTES = 5 * 1024 * 1024;
+
+export type OnboardingDocCheckResult =
+  | { ok: true; extension: '.pdf' | '.jpg' | '.png'; mimeType: string }
+  | { ok: false; status: 400 | 413 | 415; reason: string };
+
+export function validateOnboardingDocBuffer(
+  originalName: string,
+  mimeType: string,
+  buffer: Buffer,
+  maxBytes: number = MAX_ONBOARDING_DOC_BYTES,
+): OnboardingDocCheckResult {
+  if (buffer.length === 0) {
+    return { ok: false, status: 400, reason: 'Uploaded document is empty' };
+  }
+  if (buffer.length > maxBytes) {
+    return { ok: false, status: 413, reason: 'Document exceeds maximum size of 5 MB' };
+  }
+
+  const ext = path.extname(originalName).toLowerCase();
+  const normalizedMime = mimeType.toLowerCase();
+
+  if (ext === '.pdf') {
+    if (normalizedMime !== PDF_MIME) {
+      return { ok: false, status: 415, reason: 'Declared MIME type does not match .pdf extension' };
+    }
+    if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      return { ok: false, status: 415, reason: 'File content is not a valid PDF document' };
+    }
+    return { ok: true, extension: '.pdf', mimeType: PDF_MIME };
+  }
+
+  const detectedImg = detectImageSignature(buffer);
+  if ((ext === '.jpg' || ext === '.jpeg') && detectedImg === 'jpeg') {
+    if (normalizedMime !== 'image/jpeg' && normalizedMime !== 'image/jpg') {
+      return { ok: false, status: 415, reason: 'Declared MIME type does not match JPEG extension' };
+    }
+    return { ok: true, extension: '.jpg', mimeType: 'image/jpeg' };
+  }
+
+  if (ext === '.png' && detectedImg === 'png') {
+    if (normalizedMime !== 'image/png') {
+      return { ok: false, status: 415, reason: 'Declared MIME type does not match PNG extension' };
+    }
+    return { ok: true, extension: '.png', mimeType: 'image/png' };
+  }
+
+  return {
+    ok: false,
+    status: 415,
+    reason: 'Upload a valid PDF, JPG, or PNG file (max 5 MB) with matching file signature',
+  };
+}

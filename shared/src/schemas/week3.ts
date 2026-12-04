@@ -219,3 +219,50 @@ export const shareInterviewSummarySchema = z
       });
     }
   });
+
+export const OnboardingDocumentTypeSchema = z.enum(['ID_PROOF', 'EDUCATION_CERTIFICATE']);
+export type OnboardingDocumentType = z.infer<typeof OnboardingDocumentTypeSchema>;
+
+export const reviewOnboardingDocumentSchema = z
+  .object({
+    action: z.enum(['VERIFY', 'REQUEST_REUPLOAD']),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.action === 'REQUEST_REUPLOAD' && (!data.note || data.note.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['note'],
+        message: 'Enter a clear reason before requesting re-upload',
+      });
+    }
+  });
+
+export const submitOnboardingFormSchema = z
+  .object({
+    fullLegalName: z.string().trim().min(2, 'Enter your full legal name').max(140),
+    phone: z.string().trim().min(6, 'Enter a contact phone number').max(32),
+    address: z.string().trim().min(5, 'Enter your current address').max(300),
+    city: z.string().trim().min(2, 'Enter your city').max(100),
+    emergencyContactName: z.string().trim().min(2, 'Enter emergency contact name').max(120),
+    emergencyContactRelation: z.string().trim().min(2, 'Enter relationship').max(60),
+    emergencyContactPhone: z.string().trim().min(6, 'Enter emergency contact phone').max(32),
+  })
+  .strict();
+
+export const reviewOnboardingFormSchema = z
+  .object({
+    action: z.enum(['APPROVE', 'REQUEST_CHANGES']),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.action === 'REQUEST_CHANGES' && (!data.note || data.note.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['note'],
+        message: 'Enter a clear reason before requesting changes',
+      });
+    }
+  });

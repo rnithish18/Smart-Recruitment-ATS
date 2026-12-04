@@ -23,6 +23,7 @@ export function getUploadsRoot(): string {
   const root = path.resolve(process.cwd(), env.UPLOAD_DIR);
   fs.mkdirSync(path.join(root, 'resumes'), { recursive: true });
   fs.mkdirSync(path.join(root, 'photos'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'onboarding'), { recursive: true });
   return root;
 }
 

@@ -1,9 +1,13 @@
 import { Router } from 'express';
+import multer from 'multer';
 import {
   createOfferSchema,
   createOnboardingTaskSchema,
   declineOfferSchema,
   offerTemplateSchema,
+  reviewOnboardingDocumentSchema,
+  reviewOnboardingFormSchema,
+  submitOnboardingFormSchema,
   updateOfferSchema,
   updateOfferTemplateSchema,
   updateOnboardingTaskSchema,
@@ -11,6 +15,12 @@ import {
 import * as offerController from '../controllers/offerController.js';
 import { requireRole } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
+import { MAX_ONBOARDING_DOC_BYTES } from '../utils/fileCheck.js';
+
+const onboardingUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_ONBOARDING_DOC_BYTES + 1024 * 1024, files: 1 },
+});
 
 export const offerRouter = Router();
 
@@ -105,4 +115,44 @@ offerRouter.post(
   '/me/onboarding/:taskId/complete',
   requireRole('CANDIDATE'),
   offerController.completeMyOnboardingTask,
+);
+offerRouter.post(
+  '/me/onboarding/:applicationId/documents/:docType',
+  requireRole('CANDIDATE'),
+  onboardingUpload.single('file'),
+  offerController.uploadMyOnboardingDocument,
+);
+offerRouter.get(
+  '/me/onboarding/documents/:id/file',
+  requireRole('CANDIDATE'),
+  offerController.downloadMyOnboardingDocument,
+);
+offerRouter.put(
+  '/me/onboarding/:applicationId/form',
+  requireRole('CANDIDATE'),
+  validateBody(submitOnboardingFormSchema),
+  offerController.submitMyOnboardingForm,
+);
+offerRouter.get(
+  '/me/onboarding/:applicationId/certificate.pdf',
+  requireRole('CANDIDATE'),
+  offerController.downloadMyOnboardingCertificate,
+);
+
+offerRouter.get(
+  '/onboarding/documents/:id/file',
+  requireRole('HR', 'ADMIN'),
+  offerController.downloadStaffOnboardingDocument,
+);
+offerRouter.post(
+  '/onboarding/documents/:id/review',
+  requireRole('HR', 'ADMIN'),
+  validateBody(reviewOnboardingDocumentSchema),
+  offerController.reviewStaffOnboardingDocument,
+);
+offerRouter.post(
+  '/onboarding/forms/:applicationId/review',
+  requireRole('HR', 'ADMIN'),
+  validateBody(reviewOnboardingFormSchema),
+  offerController.reviewStaffOnboardingForm,
 );
