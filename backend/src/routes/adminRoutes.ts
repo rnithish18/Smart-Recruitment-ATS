@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import {
+  companyVerificationSchema,
   createStaffUserSchema,
+  jobApprovalDecisionSchema,
   updateCompanySchema,
   updateStaffUserSchema,
 } from '@ats/shared';
@@ -18,6 +20,17 @@ adminRouter.patch('/admin/users/:id', validateBody(updateStaffUserSchema), admin
 
 adminRouter.get('/admin/company', adminController.getCompany);
 adminRouter.patch('/admin/company', validateBody(updateCompanySchema), adminController.updateCompany);
+adminRouter.patch(
+  '/admin/company/verification',
+  validateBody(companyVerificationSchema),
+  adminController.updateVerification,
+);
+adminRouter.get('/admin/jobs', adminController.listJobsForApproval);
+adminRouter.post(
+  '/admin/jobs/:id/approval',
+  validateBody(jobApprovalDecisionSchema),
+  adminController.decideJobApproval,
+);
 
 adminRouter.get('/admin/activity', adminController.listActivity);
 adminRouter.get('/admin/notifications', adminController.listNotifications);

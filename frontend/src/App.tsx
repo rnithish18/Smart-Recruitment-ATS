@@ -14,6 +14,7 @@ import { AdminUsersPage } from './pages/AdminUsersPage';
 import { CandidateApplicationDetailPage } from './pages/CandidateApplicationDetailPage';
 import { CandidateApplicationsPage } from './pages/CandidateApplicationsPage';
 import { CandidateApplyPage } from './pages/CandidateApplyPage';
+import { CandidateCareerPage } from './pages/CandidateCareerPage';
 import { CandidateDashboardPage } from './pages/CandidateDashboardPage';
 import { CandidateInterviewsPage } from './pages/CandidateInterviewsPage';
 import { CandidateOfferPage } from './pages/CandidateOfferPage';
@@ -213,6 +214,46 @@ export function App() {
                 element={
                   <RequireRole roles={['CANDIDATE']}>
                     <CandidatePracticePage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/candidate/career"
+                element={
+                  <RequireRole roles={['CANDIDATE']}>
+                    <CandidateCareerPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/candidate/career-dna"
+                element={
+                  <RequireRole roles={['CANDIDATE']}>
+                    <CandidateCareerPage initialTab="dna" />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/candidate/career-path"
+                element={
+                  <RequireRole roles={['CANDIDATE']}>
+                    <CandidateCareerPage initialTab="path" />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/candidate/cover-letters"
+                element={
+                  <RequireRole roles={['CANDIDATE']}>
+                    <CandidateCareerPage initialTab="cover-letters" />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/candidate/resume-builder"
+                element={
+                  <RequireRole roles={['CANDIDATE']}>
+                    <CandidateCareerPage initialTab="resume-builder" />
                   </RequireRole>
                 }
               />

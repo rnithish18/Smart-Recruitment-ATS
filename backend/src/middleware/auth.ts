@@ -145,3 +145,17 @@ export const authTokenRateLimiter = rateLimit({
     },
   },
 });
+
+export const messageRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 15,
+  keyGenerator: (req) => req.currentUser?.id ?? req.ip ?? 'anon',
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Message rate limit reached. Wait a moment before sending another message.',
+    },
+  },
+});

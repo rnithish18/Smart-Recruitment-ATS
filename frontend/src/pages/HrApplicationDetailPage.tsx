@@ -8,6 +8,7 @@ import {
   type ApplicationStatus,
   type RejectionReasonCode,
 } from '@ats/shared';
+import { ApplicationMessagesCard } from '../components/ApplicationMessagesCard';
 import { StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -464,6 +465,11 @@ export function HrApplicationDetailPage() {
                       ))}
                     </div>
                   ),
+                },
+                {
+                  value: 'messages',
+                  label: 'Messages',
+                  content: <ApplicationMessagesCard mode="staff" applicationId={app.id} />,
                 },
               ]}
             />

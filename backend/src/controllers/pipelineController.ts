@@ -1,8 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { RequestHandler } from 'express';
-import { ApplicationStatusSchema, transitionApplicationSchema } from '@ats/shared';
+import {
+  ApplicationStatusSchema,
+  createApplicationMessageSchema,
+  reportApplicationMessageSchema,
+  transitionApplicationSchema,
+} from '@ats/shared';
 import * as candidateService from '../services/candidateService.js';
+import * as messageService from '../services/messageService.js';
 import * as pipelineService from '../services/pipelineService.js';
 import { notFound } from '../utils/errors.js';
 
@@ -162,6 +168,50 @@ export const getCandidatePhoto: RequestHandler = async (req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
     fs.createReadStream(fullPath).pipe(res);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listApplicationMessages: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await messageService.listMessagesForStaff(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const postApplicationMessage: RequestHandler = async (req, res, next) => {
+  try {
+    const input = createApplicationMessageSchema.parse(req.body);
+    const message = await messageService.postMessageForStaff(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+      input.body,
+    );
+    res.status(201).json({ message });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const reportApplicationMessage: RequestHandler = async (req, res, next) => {
+  try {
+    const input = reportApplicationMessageSchema.parse(req.body);
+    const message = await messageService.reportMessageForStaff(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+      String(req.params.messageId),
+      input.reason,
+    );
+    res.json({ message });
   } catch (err) {
     next(err);
   }

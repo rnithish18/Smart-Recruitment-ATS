@@ -1,6 +1,8 @@
 import type { RequestHandler } from 'express';
 import { ApplicationStatusSchema } from '@ats/shared';
 import * as analyticsService from '../services/analyticsService.js';
+import { generateAnalyticsReportPdfBuffer } from '../services/pdfService.js';
+import { buildAnalyticsXlsxBuffer } from '../utils/xlsx.js';
 
 function parseFilters(req: Parameters<RequestHandler>[0]): analyticsService.AnalyticsFilters {
   const statusParsed = ApplicationStatusSchema.safeParse(req.query.status);
@@ -80,6 +82,43 @@ export const getOffersAnalytics: RequestHandler = async (req, res, next) => {
       parseFilters(req),
     );
     res.json({ offers: data.offers, excludedCount: data.excludedCount });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const exportPdf: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await analyticsService.getCompanyAnalytics(
+      req.currentUser!.companyId,
+      parseFilters(req),
+    );
+    const pdf = await generateAnalyticsReportPdfBuffer(data);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="hiring-analytics-report.pdf"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(pdf);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const exportXlsx: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await analyticsService.getCompanyAnalytics(
+      req.currentUser!.companyId,
+      parseFilters(req),
+    );
+    const xlsx = buildAnalyticsXlsxBuffer(data);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', 'attachment; filename="hiring-analytics-report.xlsx"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(xlsx);
   } catch (err) {
     next(err);
   }

@@ -1,7 +1,11 @@
 import { Router } from 'express';
-import { transitionApplicationSchema } from '@ats/shared';
+import {
+  createApplicationMessageSchema,
+  reportApplicationMessageSchema,
+  transitionApplicationSchema,
+} from '@ats/shared';
 import * as pipelineController from '../controllers/pipelineController.js';
-import { requireRole } from '../middleware/auth.js';
+import { messageRateLimiter, requireRole } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 
 export const pipelineRouter = Router();
@@ -41,6 +45,24 @@ pipelineRouter.post(
   requireRole('HR', 'ADMIN'),
   validateBody(transitionApplicationSchema),
   pipelineController.transitionApplication,
+);
+pipelineRouter.get(
+  '/applications/:id/messages',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.listApplicationMessages,
+);
+pipelineRouter.post(
+  '/applications/:id/messages',
+  requireRole('HR', 'ADMIN'),
+  messageRateLimiter,
+  validateBody(createApplicationMessageSchema),
+  pipelineController.postApplicationMessage,
+);
+pipelineRouter.post(
+  '/applications/:id/messages/:messageId/report',
+  requireRole('HR', 'ADMIN'),
+  validateBody(reportApplicationMessageSchema),
+  pipelineController.reportApplicationMessage,
 );
 pipelineRouter.get(
   '/candidates',

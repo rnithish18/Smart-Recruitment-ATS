@@ -36,6 +36,8 @@ interface RateMetric {
 }
 
 interface AnalyticsSummary {
+  companyName?: string;
+  dateRange?: { from: string; to: string; timeZone: string };
   timeZone: string;
   excludedCount: number;
   openings: { publishedJobsCount: number; totalOpenings: number };
@@ -86,6 +88,19 @@ function formatRate(rate: RateMetric): string {
   return `${rate.percentage}% (${rate.numerator}/${rate.denominator})`;
 }
 
+function formatIsoDateInZone(iso: string, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(iso));
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
 export function HrAnalyticsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [tableView, setTableView] = useState(false);
@@ -133,9 +148,25 @@ export function HrAnalyticsPage() {
       title="Hiring analytics"
       fullWidth
       primaryAction={
-        <Button variant="secondary" size="sm" onClick={() => setTableView((v) => !v)}>
-          {tableView ? 'Show charts' : 'Show data tables'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={`/api/analytics/export.pdf${queryStr ? `?${queryStr}` : ''}`}
+            download
+            className="inline-flex min-h-[34px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+          >
+            Export PDF
+          </a>
+          <a
+            href={`/api/analytics/export.xlsx${queryStr ? `?${queryStr}` : ''}`}
+            download
+            className="inline-flex min-h-[34px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+          >
+            Export Excel (.xlsx)
+          </a>
+          <Button variant="secondary" size="sm" onClick={() => setTableView((v) => !v)}>
+            {tableView ? 'Show charts' : 'Show data tables'}
+          </Button>
+        </div>
       }
     >
       <div className="space-y-6">
@@ -191,7 +222,9 @@ export function HrAnalyticsPage() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--color-text-muted)]">
             <p>
-              Date range uses {data?.timeZone ?? 'Asia/Kolkata'}.
+              {data?.dateRange
+                ? `Reporting window: ${formatIsoDateInZone(data.dateRange.from, data.timeZone)} to ${formatIsoDateInZone(data.dateRange.to, data.timeZone)} (${data.timeZone}).`
+                : `Date range uses ${data?.timeZone ?? 'Asia/Kolkata'}.`}
               {data && data.excludedCount > 0
                 ? ` Excluded ${data.excludedCount} record(s) with inconsistent timestamps.`
                 : ''}

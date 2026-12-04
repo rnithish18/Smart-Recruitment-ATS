@@ -445,6 +445,7 @@ export async function getCompanyAnalytics(companyId: string | null, filters: Ana
   ]);
 
   return {
+    companyName: company.name,
     dateRange: {
       from: start.toISOString(),
       to: end.toISOString(),

@@ -4,7 +4,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { createJobSchema, type CreateJobInput, type JobStatus } from '@ats/shared';
+import {
+  createJobSchema,
+  JOB_APPROVAL_LABELS,
+  type CreateJobInput,
+  type JobApprovalStatus,
+  type JobStatus,
+} from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -23,6 +29,8 @@ interface JobDetail extends CreateJobInput {
   id: string;
   slug: string;
   status: JobStatus;
+  approvalStatus?: JobApprovalStatus;
+  approvalNote?: string | null;
   skills: string[];
   minExperienceYears: number | null;
   closingAt?: string | null;
@@ -191,6 +199,18 @@ export function HrJobEditorPage() {
     },
   });
 
+  const submitApprovalMutation = useMutation({
+    mutationFn: () => apiRequest(`/api/jobs/${id}/submit-approval`, { method: 'POST' }),
+    onSuccess: async () => {
+      showToast('Job submitted for admin approval');
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'jobs'] });
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'job', id] });
+    },
+    onError: (err) => {
+      setFormError(err instanceof ApiClientError ? err.message : 'Could not submit for approval.');
+    },
+  });
+
   return (
     <StaffShell
       title={isNew ? 'Create job' : (job?.title ?? 'Job details')}
@@ -234,11 +254,41 @@ export function HrJobEditorPage() {
         <div className="max-w-[700px] space-y-6">
           {job && (
             <div className="saas-card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-              <div className="flex items-center gap-2">
-                <span className="text-[13px] text-[var(--color-text-muted)]">Status:</span>
-                <Badge tone="neutral">{job.status}</Badge>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[13px] text-[var(--color-text-muted)]">Status:</span>
+                  <Badge tone="neutral">{job.status}</Badge>
+                  {job.approvalStatus && (
+                    <Badge
+                      tone={
+                        job.approvalStatus === 'APPROVED'
+                          ? 'success'
+                          : job.approvalStatus === 'PENDING_REVIEW'
+                            ? 'warning'
+                            : 'danger'
+                      }
+                    >
+                      {JOB_APPROVAL_LABELS[job.approvalStatus]}
+                    </Badge>
+                  )}
+                </div>
+                {job.approvalNote && (
+                  <p className="text-[12px] text-[var(--color-text-muted)]">
+                    Admin note: {job.approvalNote}
+                  </p>
+                )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {job.status === 'DRAFT' && job.approvalStatus !== 'PENDING_REVIEW' && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={submitApprovalMutation.isPending}
+                    onClick={() => submitApprovalMutation.mutate()}
+                  >
+                    Submit for admin review
+                  </Button>
+                )}
                 {job.status === 'PUBLISHED' && (
                   <Button
                     variant="secondary"

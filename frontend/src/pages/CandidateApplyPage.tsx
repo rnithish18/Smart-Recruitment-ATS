@@ -27,6 +27,7 @@ export function CandidateApplyPage() {
   const { showToast } = useToast();
 
   const [resumeId, setResumeId] = useState('');
+  const [selectedCoverLetterId, setSelectedCoverLetterId] = useState('NONE');
   const [coverNote, setCoverNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +52,14 @@ export function CandidateApplyPage() {
   const resumesQuery = useQuery({
     queryKey: ['candidate', 'resumes'],
     queryFn: () => apiRequest<{ data: ResumeItem[] }>('/api/me/resumes'),
+  });
+
+  const coverLettersQuery = useQuery({
+    queryKey: ['candidate', 'cover-letters'],
+    queryFn: () =>
+      apiRequest<{ data: Array<{ id: string; title: string; content: string }> }>(
+        '/api/me/cover-letters',
+      ),
   });
 
   useEffect(() => {
@@ -135,9 +144,43 @@ export function CandidateApplyPage() {
                 onValueChange={setResumeId}
                 options={resumesQuery.data.data.map((r) => ({
                   value: r.id,
-                  label: r.originalName,
+                  label: r.label ? `${r.label} (${r.originalName})` : r.originalName,
                 }))}
               />
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-medium text-[var(--color-text-muted)]">
+                    Need a reusable draft?
+                  </span>
+                  <Link
+                    to="/candidate/career?tab=cover-letters"
+                    className="text-[12px] font-medium text-[var(--color-primary)] hover:underline"
+                  >
+                    Open cover letter builder
+                  </Link>
+                </div>
+                {(coverLettersQuery.data?.data ?? []).length > 0 && (
+                  <Select
+                    label="Insert saved cover letter (optional)"
+                    value={selectedCoverLetterId}
+                    onValueChange={(idVal) => {
+                      setSelectedCoverLetterId(idVal);
+                      const chosen = coverLettersQuery.data?.data.find((c) => c.id === idVal);
+                      if (chosen) {
+                        setCoverNote(chosen.content.slice(0, 2000));
+                      }
+                    }}
+                    options={[
+                      { value: 'NONE', label: 'Write custom cover note' },
+                      ...(coverLettersQuery.data?.data ?? []).map((cl) => ({
+                        value: cl.id,
+                        label: cl.title,
+                      })),
+                    ]}
+                  />
+                )}
+              </div>
 
               <Textarea
                 label="Cover note (optional)"

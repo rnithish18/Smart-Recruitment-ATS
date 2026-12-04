@@ -115,6 +115,19 @@ enum RejectionReasonCode {
   OTHER_INTERNAL
 }
 
+enum CompanyVerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  ACTION_REQUIRED
+}
+
+enum JobApprovalStatus {
+  APPROVED
+  PENDING_REVIEW
+  CHANGES_REQUESTED
+}
+
 model Role {
   code  String @id @db.VarChar(32)
   label String @db.VarChar(64)
@@ -124,12 +137,15 @@ model Role {
 }
 
 model Company {
-  id            String          @id @default(uuid()) @db.Uuid
-  name          String          @db.VarChar(160)
-  slug          String          @unique @db.VarChar(120)
-  timeZone      String          @map("time_zone") @db.VarChar(64)
-  currency      String          @db.VarChar(8)
-  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                 String                    @id @default(uuid()) @db.Uuid
+  name               String                    @db.VarChar(160)
+  slug               String                    @unique @db.VarChar(120)
+  timeZone           String                    @map("time_zone") @db.VarChar(64)
+  currency           String                    @db.VarChar(8)
+  verificationStatus CompanyVerificationStatus @default(VERIFIED) @map("verification_status")
+  verificationNote   String?                   @map("verification_note") @db.Text
+  verifiedAt         DateTime?                 @map("verified_at") @db.Timestamptz(6)
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   users         User[]
   jobs          Job[]
@@ -176,6 +192,10 @@ model User {
   inAppNotifications     InAppNotification[]
   authTokens             AuthToken[]
   jobAlerts              JobAlert[]
+  coverLetters           CoverLetter[]
+  approvedJobs           Job[]                   @relation("JobApprover")
+  sentMessages           ApplicationMessage[]    @relation("MessageSender")
+  reportedMessages       ApplicationMessage[]    @relation("MessageReporter")
 
   @@index([companyId])
   @@index([roleCode])
@@ -214,14 +234,20 @@ model Job {
   closingAt         DateTime?          @map("closing_at") @db.Timestamptz(6)
   closedAt          DateTime?          @map("closed_at") @db.Timestamptz(6)
   archivedAt        DateTime?          @map("archived_at") @db.Timestamptz(6)
+  approvalStatus    JobApprovalStatus  @default(APPROVED) @map("approval_status")
+  approvalNote      String?            @map("approval_note") @db.Text
+  approvedAt        DateTime?          @map("approved_at") @db.Timestamptz(6)
+  approvedBy        String?            @map("approved_by") @db.Uuid
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   company           Company            @relation(fields: [companyId], references: [id])
   creator           User               @relation("JobCreator", fields: [createdBy], references: [id])
+  approver          User?              @relation("JobApprover", fields: [approvedBy], references: [id])
   applicationStarts ApplicationStart[]
   applications      Application[]
   savedBy           SavedJob[]
+  coverLetters      CoverLetter[]
 
   @@index([companyId])
   @@index([status])
@@ -327,6 +353,7 @@ model Application {
   interviews      Interview[]
   offer           Offer?
   onboardingTasks OnboardingTask[]
+  messages        ApplicationMessage[]
 
   @@unique([jobId, candidateId])
   @@index([jobId])
@@ -584,4 +611,38 @@ model JobAlert {
 
   @@index([userId, isActive])
   @@map("job_alerts")
+}
+
+model CoverLetter {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  jobId     String?  @map("job_id") @db.Uuid
+  title     String   @db.VarChar(140)
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job  Job? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@map("cover_letters")
+}
+
+model ApplicationMessage {
+  id            String    @id @default(uuid()) @db.Uuid
+  applicationId String    @map("application_id") @db.Uuid
+  senderId      String    @map("sender_id") @db.Uuid
+  body          String    @db.Text
+  reportedAt    DateTime? @map("reported_at") @db.Timestamptz(6)
+  reportedById  String?   @map("reported_by_id") @db.Uuid
+  reportReason  String?   @map("report_reason") @db.Text
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  sender      User        @relation("MessageSender", fields: [senderId], references: [id])
+  reporter    User?       @relation("MessageReporter", fields: [reportedById], references: [id])
+
+  @@index([applicationId, createdAt])
+  @@map("application_messages")
 }

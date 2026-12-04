@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 import argon2 from 'argon2';
+import type { CompanyVerificationInput, JobApprovalDecisionInput } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
 import { conflict, forbidden, notFound } from '../utils/errors.js';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function generateTempPassword(): string {
   return `Tmp!${crypto.randomBytes(8).toString('base64url')}`;
@@ -373,6 +376,113 @@ export async function retryFailedNotification(
         details: { toEmail: existing.toEmail, eventType: existing.eventType },
       },
     });
+    return updated;
+  });
+}
+
+export async function updateCompanyVerification(
+  companyId: string | null,
+  actorId: string,
+  input: CompanyVerificationInput,
+) {
+  if (!companyId) throw forbidden();
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.company.update({
+      where: { id: companyId },
+      data: {
+        verificationStatus: input.status,
+        verificationNote: input.note,
+        verifiedAt: input.status === 'VERIFIED' ? new Date() : null,
+      },
+    });
+    await tx.activityLog.create({
+      data: {
+        companyId,
+        actorId,
+        action: 'COMPANY_VERIFICATION_UPDATED',
+        entityType: 'company',
+        entityId: companyId,
+        details: { status: input.status, note: input.note },
+      },
+    });
+    return updated;
+  });
+}
+
+export async function listAdminJobsForApproval(companyId: string | null) {
+  if (!companyId) throw forbidden();
+  const jobs = await prisma.job.findMany({
+    where: { companyId, status: { not: 'ARCHIVED' } },
+    include: {
+      creator: { select: { fullName: true } },
+    },
+    orderBy: [{ updatedAt: 'desc' }],
+  });
+  return jobs.map((j) => ({
+    id: j.id,
+    title: j.title,
+    department: j.department,
+    location: j.location,
+    status: j.status,
+    approvalStatus: j.approvalStatus,
+    approvalNote: j.approvalNote,
+    approvedAt: j.approvedAt?.toISOString() ?? null,
+    creatorName: j.creator.fullName,
+    updatedAt: j.updatedAt.toISOString(),
+  }));
+}
+
+export async function decideJobApproval(
+  companyId: string | null,
+  actorId: string,
+  jobId: string,
+  input: JobApprovalDecisionInput,
+) {
+  if (!companyId) throw forbidden();
+  if (!UUID_REGEX.test(jobId)) throw notFound('Job not found');
+  const existing = await prisma.job.findFirst({ where: { id: jobId, companyId } });
+  if (!existing) throw notFound('Job not found');
+
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.job.update({
+      where: { id: existing.id },
+      data: {
+        approvalStatus: input.status,
+        approvalNote: input.note,
+        approvedAt: input.status === 'APPROVED' ? new Date() : null,
+        approvedBy: actorId,
+        ...(input.status === 'CHANGES_REQUESTED' && existing.status === 'PUBLISHED'
+          ? { status: 'DRAFT' }
+          : {}),
+      },
+    });
+
+    await tx.activityLog.create({
+      data: {
+        companyId,
+        actorId,
+        action: input.status === 'APPROVED' ? 'JOB_APPROVED' : 'JOB_CHANGES_REQUESTED',
+        entityType: 'job',
+        entityId: updated.id,
+        details: { title: updated.title, note: input.note },
+      },
+    });
+
+    if (existing.createdBy !== actorId) {
+      await tx.inAppNotification.create({
+        data: {
+          userId: existing.createdBy,
+          kind: 'SYSTEM',
+          title:
+            input.status === 'APPROVED'
+              ? `Job approved: ${updated.title}`
+              : `Changes requested for job: ${updated.title}`,
+          detail: input.note,
+          href: `/hr/jobs/${updated.id}`,
+        },
+      });
+    }
+
     return updated;
   });
 }

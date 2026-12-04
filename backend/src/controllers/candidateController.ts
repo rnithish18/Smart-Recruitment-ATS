@@ -4,9 +4,13 @@ import type { RequestHandler } from 'express';
 import {
   analyzeResumeSchema,
   candidateProfileSchema,
+  coverLetterSchema,
+  createApplicationMessageSchema,
   deleteCandidateAccountSchema,
   jobAlertSchema,
   photoVisibilitySchema,
+  reportApplicationMessageSchema,
+  resumeBuilderSchema,
   submitApplicationSchema,
   updateResumeSchema,
   withdrawApplicationSchema,
@@ -14,6 +18,8 @@ import {
 import { env } from '../config/env.js';
 import * as candidateAssistService from '../services/candidateAssistService.js';
 import * as candidateService from '../services/candidateService.js';
+import * as careerService from '../services/careerService.js';
+import * as messageService from '../services/messageService.js';
 import * as pipelineService from '../services/pipelineService.js';
 import { AppError, badRequest, notFound } from '../utils/errors.js';
 import { validateResumeBuffer } from '../utils/fileCheck.js';
@@ -351,6 +357,131 @@ export const withdrawMyApplication: RequestHandler = async (req, res, next) => {
       },
     });
     res.json({ application });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getCareerDna: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await careerService.getCandidateCareerDna(req.currentUser!.id);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getCareerPath: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await careerService.getCandidateCareerPath(req.currentUser!.id);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const previewCoverLetter: RequestHandler = async (req, res, next) => {
+  try {
+    const jobId = typeof req.query.jobId === 'string' && req.query.jobId ? req.query.jobId : undefined;
+    const draft = await careerService.previewCoverLetterTemplate(req.currentUser!.id, jobId);
+    res.json({ draft });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listCoverLetters: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await careerService.listCandidateCoverLetters(req.currentUser!.id);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createCoverLetter: RequestHandler = async (req, res, next) => {
+  try {
+    const input = coverLetterSchema.parse(req.body);
+    const coverLetter = await careerService.createCandidateCoverLetter(req.currentUser!.id, input);
+    res.status(201).json({ coverLetter });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateCoverLetter: RequestHandler = async (req, res, next) => {
+  try {
+    const input = coverLetterSchema.parse(req.body);
+    const coverLetter = await careerService.updateCandidateCoverLetter(
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ coverLetter });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteCoverLetter: RequestHandler = async (req, res, next) => {
+  try {
+    await careerService.deleteCandidateCoverLetter(req.currentUser!.id, String(req.params.id));
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadBuiltResumePdf: RequestHandler = async (req, res, next) => {
+  try {
+    const input = resumeBuilderSchema.parse(req.body);
+    const pdf = await careerService.generateCandidateBuiltResumePdf(input);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="resume.pdf"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(pdf);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listMyApplicationMessages: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await messageService.listMessagesForCandidate(
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const postMyApplicationMessage: RequestHandler = async (req, res, next) => {
+  try {
+    const input = createApplicationMessageSchema.parse(req.body);
+    const message = await messageService.postMessageForCandidate(
+      req.currentUser!.id,
+      String(req.params.id),
+      input.body,
+    );
+    res.status(201).json({ message });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const reportMyApplicationMessage: RequestHandler = async (req, res, next) => {
+  try {
+    const input = reportApplicationMessageSchema.parse(req.body);
+    const message = await messageService.reportMessageForCandidate(
+      req.currentUser!.id,
+      String(req.params.id),
+      String(req.params.messageId),
+      input.reason,
+    );
+    res.json({ message });
   } catch (err) {
     next(err);
   }

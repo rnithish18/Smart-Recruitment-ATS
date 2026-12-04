@@ -3,10 +3,16 @@
 Last updated: 2026-12-04 10:02 IST
 
 ## Current Status
-- **Part 1, Part 2 & Level 1 Easy (#1–#7):** Merged to `main` (`d2da420`) and pushed to `origin`.
-- **Level 2 Medium (#8–#17):** Implemented on `feat/level-2-medium`; running full verification suite prior to merge and Level 3 start.
+- **Part 1, Part 2, Level 1 (#1–#7) & Level 2 (#8–#17):** Merged to `main` (`c15f9c7`) and pushed to `origin`.
+- **Level 3 Harder (#18–#24):** Implemented on `feat/level-3-harder`; ready for full verification, merge to `main`, and Part 5 final reports.
 
-## Completed (Part 1, Part 2, Level 1 & Level 2)
+## Completed (Part 1, Part 2, Level 1, Level 2 & Level 3)
+- **Level 3 Harder (#18–#24):**
+  - Added Prisma migration `20261204135957_level3_harder_features` (`CoverLetter`, `ApplicationMessage`, `CompanyVerificationStatus`, `JobApprovalStatus`).
+  - Built deterministic Career DNA radar (`shared/src/careerDna.ts`), Smart Career Path ladders (`shared/src/careerPath.ts`), Cover Letter templates & CRUD (`shared/src/coverLetter.ts`), and 2 plain embedded-font Resume Builder PDF templates (`pdfService.ts`), unified on `/candidate/career` with apply-flow cover-letter selection.
+  - Added HR Analytics PDF (`pdfService.ts`) and pure OOXML `.xlsx` (`backend/src/utils/xlsx.ts`) exports displaying exact reporting date ranges.
+  - Added Admin Company Verification (`PATCH /api/admin/company/verification`) and Job Approval workflow (`POST /api/jobs/:id/submit-approval`, `GET /api/admin/jobs`, `POST /api/admin/jobs/:id/approval`) with `409` publish enforcement and `ActivityLog` trail.
+  - Added scoped text-only Per-Application Messaging (`15/min` rate limit, `2000`-char cap, `10s` polling `<ApplicationMessagesCard />`, report dialog logging `APPLICATION_MESSAGE_REPORTED`).
 - **Level 2 Medium (#8–#17):**
   - Added Prisma migration `20261204035613_level2_medium_features` (`ThemePreference`, `AuthTokenType`, `InAppNotificationKind`, `RejectionReasonCode`, `UserNotificationPreference`, `InAppNotification`, `AuthToken`, `JobAlert`, `Resume.label`/`isDefault`, `Application.rejectionReasonCode`).
   - Added per-user notification preferences & outbox worker suppression (`notificationWorker.ts`), in-app Notification Centre (`/notifications`) + header bell links, self-service JSON data export & confirmation-gated account deletion, multiple labeled resumes with single default priority, hashed short-lived simulated password reset & email verification tokens (`/forgot-password`, `/reset-password`, `/verify-email`), light/dark theme toggle with WCAG AA contrast checks while keeping `#ats-preloader` dark, job alerts notifying on publish, score-free 2–3 applicant comparison, fixed rejection reason categories hidden from candidates + HR rejection breakdown analytics, and Admin audit log filters (`actorId`, `action`, `entityType`, `dateFrom`, `dateTo`).
