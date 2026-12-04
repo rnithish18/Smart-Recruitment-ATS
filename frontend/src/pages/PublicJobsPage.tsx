@@ -82,32 +82,25 @@ export function PublicJobsPage() {
     setSearchParams(next);
   };
 
-  const expBounds =
-    expLevel === 'ENTRY_0_1'
-      ? { expMax: '1' }
-      : expLevel === 'UP_TO_3'
-        ? { expMax: '3' }
-        : expLevel === 'UP_TO_5'
-          ? { expMax: '5' }
-          : expLevel === 'SENIOR_5_PLUS'
-            ? { expMin: '5' }
-            : {};
-
   const effectiveSort = sort === 'bestMatch' && !isCandidate ? 'newest' : sort;
 
-  const queryStr = new URLSearchParams({
-    ...(q ? { q } : {}),
-    ...(department ? { department } : {}),
-    ...(location ? { location } : {}),
-    ...(workMode !== 'ALL' ? { workMode } : {}),
-    ...(employmentType !== 'ALL' ? { employmentType } : {}),
-    ...(salaryMin && /^\d+$/.test(salaryMin) ? { salaryMin } : {}),
-    ...(salaryMax && /^\d+$/.test(salaryMax) ? { salaryMax } : {}),
-    ...expBounds,
-    ...(effectiveSort !== 'newest' ? { sort: effectiveSort } : {}),
+  const queryParams = new URLSearchParams({
     page: String(page),
     pageSize: '20',
-  }).toString();
+  });
+  if (q) queryParams.set('q', q);
+  if (department) queryParams.set('department', department);
+  if (location) queryParams.set('location', location);
+  if (workMode !== 'ALL') queryParams.set('workMode', workMode);
+  if (employmentType !== 'ALL') queryParams.set('employmentType', employmentType);
+  if (salaryMin && /^\d+$/.test(salaryMin)) queryParams.set('salaryMin', salaryMin);
+  if (salaryMax && /^\d+$/.test(salaryMax)) queryParams.set('salaryMax', salaryMax);
+  if (expLevel === 'ENTRY_0_1') queryParams.set('expMax', '1');
+  else if (expLevel === 'UP_TO_3') queryParams.set('expMax', '3');
+  else if (expLevel === 'UP_TO_5') queryParams.set('expMax', '5');
+  else if (expLevel === 'SENIOR_5_PLUS') queryParams.set('expMin', '5');
+  if (effectiveSort !== 'newest') queryParams.set('sort', effectiveSort);
+  const queryStr = queryParams.toString();
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['public', 'jobs', queryStr],
