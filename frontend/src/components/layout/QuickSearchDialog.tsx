@@ -4,7 +4,7 @@ import { ArrowRight, Briefcase, Compass, Search, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { PaginatedResponse, RoleCode } from '@ats/shared';
 import { apiRequest } from '../../lib/api';
-import type { PublicJobSummary } from '../../pages/PublicHomePage';
+import type { PublicJobSummary } from '../../lib/jobs';
 import { Dialog } from '../ui';
 
 export interface QuickNavEntry {

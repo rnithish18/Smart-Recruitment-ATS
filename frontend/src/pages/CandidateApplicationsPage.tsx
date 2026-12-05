@@ -15,7 +15,7 @@ import {
   TableSkeleton,
 } from '../components/ui';
 import { apiRequest } from '../lib/api';
-import { formatSalaryRange } from './PublicHomePage';
+import { formatSalaryRange } from '../lib/jobs';
 
 interface CandidateApplicationRow {
   id: string;

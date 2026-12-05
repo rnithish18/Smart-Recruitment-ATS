@@ -525,7 +525,7 @@ function UnifiedShell({
     <div className="min-h-screen bg-[var(--color-canvas)]">
       {/* Desktop collapsible sidebar (248px expanded / 76px icon rail) */}
       <aside
-        className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block transition-[width] duration-150 ${
+        className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:transition-[width] lg:duration-150 ${
           sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[248px]'
         }`}
       >
@@ -546,7 +546,7 @@ function UnifiedShell({
       )}
 
       <div
-        className={`flex min-h-screen min-w-0 flex-1 flex-col transition-[padding-left] duration-150 ${
+        className={`flex min-h-screen min-w-0 flex-1 flex-col lg:transition-[padding-left] lg:duration-150 ${
           sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[248px]'
         }`}
       >

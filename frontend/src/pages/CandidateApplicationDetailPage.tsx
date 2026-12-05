@@ -16,7 +16,7 @@ import {
   useToast,
 } from '../components/ui';
 import { ApiClientError, apiRequest } from '../lib/api';
-import { formatSalaryRange } from './PublicHomePage';
+import { formatSalaryRange } from '../lib/jobs';
 
 interface CandidateAppDetail {
   id: string;

@@ -36,7 +36,7 @@ Multi-Company Hiring Lifecycle Platform
 
 # Data Model & Integrity
 
-- 25 PostgreSQL tables with UUID primary keys, foreign keys, and SQL check constraints (including `job_alerts`, `cover_letters`, `application_messages`, `auth_tokens`, `in_app_notifications`, and company/job verification fields).
+- 32 PostgreSQL tables with UUID primary keys, foreign keys, composite query indexes (`EXPLAIN`-verified), and SQL check constraints (including `onboarding_documents`, `onboarding_form_submissions`, `interview_preparation_checklists`, `candidate_educations`, `candidate_experiences`, `candidate_projects`, `candidate_certifications`, `job_alerts`, `cover_letters`, and `application_messages`).
 - Append-only `application_status_history` synced with `applications.status` and optimistic locking (`version`).
 - `npm run check:integrity` verifies status-history sync, offer-status alignment, and timestamp order.
 
@@ -108,5 +108,5 @@ Multi-Company Hiring Lifecycle Platform
 
 # Testing & Quality Verification
 
-- **Unit, API Integration & WCAG Contrast:** 25 test files / 133 tests passing across `shared` (`34`), `backend` (`51`, including 7-actor permission matrix & Level 1–3 suites), and `frontend` (`48`, including 47 light/dark WCAG AA contrast checks).
-- **E2E, Accessibility & Data Integrity:** All 9 Playwright specs passing against isolated `ats_test` across `1440px` and `390px` viewports (including `#ats-preloader` and light/dark `axe-core` WCAG 2.2 AA scans with 0 console errors) plus 0 integrity issues (`npm run check:integrity`).
+- **Unit, API Integration & WCAG Contrast:** 26 test files / 140 tests passing across `shared` (`34`), `backend` (`58`, including 7-actor permission matrix, Levels 1–3, & Roadmap Complete suites), and `frontend` (`48`, including 47 light/dark WCAG AA contrast checks).
+- **Performance, E2E, Accessibility & Data Integrity:** Route code splitting reduced main Vite entry bundle from `1,371.75 kB` to `364.98 kB` (`114.93 kB` gzip). All 10 Playwright specs pass against isolated `ats_test` across `1440px` and `390px` viewports (light & dark `axe-core` WCAG 2.2 AA scans, `0` console errors, `0` critical/serious violations) plus `0` integrity issues (`npm run check:integrity`).

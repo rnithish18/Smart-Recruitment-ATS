@@ -22,7 +22,7 @@ import {
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
-import type { PublicJobSummary } from './PublicHomePage';
+import type { PublicJobSummary } from '../lib/jobs';
 
 interface PracticeSessionRecord {
   id: string;
@@ -211,7 +211,7 @@ export function CandidatePracticePage() {
         >
           <div className="flex items-center gap-2 text-[15px] font-semibold text-[var(--color-text)]">
             <MessageSquare className="h-4 w-4 text-[var(--color-primary)]" />
-            <span>Self-guided question bank, STAR checklist, & live timer</span>
+            <span>Self-guided question bank & STAR notes</span>
           </div>
           <p className="text-[13px] text-[var(--color-text-muted)]">
             Switch between General, Technical, Behavioural, and Resume prompts tailored to your profile skills, resume checks, or a target role. Notes, checklists, and practice history stay strictly in your browser (localStorage) and are never sent to servers or hiring teams.
@@ -363,7 +363,7 @@ export function CandidatePracticePage() {
                   </p>
 
                   <Textarea
-                    label="Your practice notes (saved only in this browser)"
+                    label="Your practice notes (browser only)"
                     rows={3}
                     placeholder="e.g. Situation, Task, Action, and Result"
                     value={notesByQuestion[q.id] ?? ''}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, Check, CheckCircle2, CircleAlert, Clock, MessageSquare, Share2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -19,7 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { buildJobPostingJsonLd, usePageSeo } from '../lib/seo';
-import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
+import { formatSalaryRange, type PublicJobSummary } from '../lib/jobs';
 
 interface SimilarJobSummary {
   id: string;
@@ -55,6 +55,12 @@ export function PublicJobDetailPage() {
   const { slug } = useParams();
   const { user } = useAuth();
   const isCandidate = user?.role === 'CANDIDATE';
+
+  useEffect(() => {
+    if (isCandidate) {
+      void import('./CandidateApplicationDetailPage');
+    }
+  }, [isCandidate]);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -183,7 +189,7 @@ export function PublicJobDetailPage() {
   };
 
   const content = (
-    <div className="max-w-[920px] space-y-6">
+    <div className="max-w-[920px] min-w-0 space-y-6">
       <Link to="/jobs" className="text-[13px] font-medium text-[var(--color-primary)] hover:underline">
         Back to open jobs
       </Link>
@@ -468,10 +474,10 @@ export function PublicJobDetailPage() {
                     <Link
                       key={sim.id}
                       to={`/jobs/${sim.slug}`}
-                      className="block rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 hover:border-[var(--color-primary)] transition-colors"
+                      className="block min-w-0 overflow-hidden rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 hover:border-[var(--color-primary)] transition-colors"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
                           <CompanyTile name={sim.companyName} size="sm" />
                           <div className="min-w-0">
                             <p className="truncate text-[14px] font-semibold text-[var(--color-text)]">
@@ -482,7 +488,9 @@ export function PublicJobDetailPage() {
                             </p>
                           </div>
                         </div>
-                        <Badge tone="violet">{sim.similarityReason}</Badge>
+                        <Badge tone="violet" className="max-w-full whitespace-normal text-left">
+                          {sim.similarityReason}
+                        </Badge>
                       </div>
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
                         <Badge tone="info">{sim.workMode}</Badge>

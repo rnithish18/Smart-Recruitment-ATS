@@ -26,7 +26,7 @@ import { useAuth } from '../context/AuthContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { usePageSeo } from '../lib/seo';
-import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
+import { formatSalaryRange, type PublicJobSummary } from '../lib/jobs';
 
 interface RecommendedJobEntry {
   job: PublicJobSummary & { closingAt?: string | null };

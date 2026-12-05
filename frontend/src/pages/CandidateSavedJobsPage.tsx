@@ -18,7 +18,7 @@ import {
   useToast,
 } from '../components/ui';
 import { ApiClientError, apiRequest } from '../lib/api';
-import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
+import { formatSalaryRange, type PublicJobSummary } from '../lib/jobs';
 
 interface SavedJobRow {
   savedAt: string;
