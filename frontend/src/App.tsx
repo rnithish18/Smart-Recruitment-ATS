@@ -1,50 +1,151 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RoleCode } from '@ats/shared';
-import { ToastProvider } from './components/ui';
+import { Skeleton, ToastProvider } from './components/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { KeyboardShortcutsDialog } from './components/layout/KeyboardShortcutsDialog';
-import { AdminActivityPage } from './pages/AdminActivityPage';
-import { AdminCompanyPage } from './pages/AdminCompanyPage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { AdminNotificationsPage } from './pages/AdminNotificationsPage';
-import { AdminUsersPage } from './pages/AdminUsersPage';
-import { CandidateApplicationDetailPage } from './pages/CandidateApplicationDetailPage';
-import { CandidateApplicationsPage } from './pages/CandidateApplicationsPage';
-import { CandidateApplyPage } from './pages/CandidateApplyPage';
-import { CandidateCareerPage } from './pages/CandidateCareerPage';
-import { CandidateDashboardPage } from './pages/CandidateDashboardPage';
-import { CandidateInterviewsPage } from './pages/CandidateInterviewsPage';
-import { CandidateOfferPage } from './pages/CandidateOfferPage';
-import { CandidateOnboardingPage } from './pages/CandidateOnboardingPage';
-import { CandidatePracticePage } from './pages/CandidatePracticePage';
-import { CandidateProfilePage } from './pages/CandidateProfilePage';
-import { CandidateSavedJobsPage } from './pages/CandidateSavedJobsPage';
-import { ChangePasswordPage } from './pages/ChangePasswordPage';
-import { ForbiddenPage, NotFoundPage } from './pages/ErrorPages';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { HrApplicationDetailPage } from './pages/HrApplicationDetailPage';
-import { HrAnalyticsPage } from './pages/HrAnalyticsPage';
-import { HrCandidatesPage } from './pages/HrCandidatesPage';
-import { HrDashboardPage } from './pages/HrDashboardPage';
-import { HrInterviewsPage } from './pages/HrInterviewsPage';
-import { HrJobEditorPage } from './pages/HrJobEditorPage';
-import { HrJobsPage } from './pages/HrJobsPage';
-import { HrOfferTemplatesPage } from './pages/HrOfferTemplatesPage';
-import { HrOffersPage } from './pages/HrOffersPage';
-import { HrOnboardingPage } from './pages/HrOnboardingPage';
-import { HrPipelinePage } from './pages/HrPipelinePage';
-import { LoginPage } from './pages/LoginPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { PublicHomePage } from './pages/PublicHomePage';
-import { PublicJobDetailPage } from './pages/PublicJobDetailPage';
-import { PublicJobsPage } from './pages/PublicJobsPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { ResetPasswordPage } from './pages/ResetPasswordPage';
-import { StyleguidePage } from './pages/StyleguidePage';
-import { VerifyEmailPage } from './pages/VerifyEmailPage';
+
+const AdminActivityPage = lazy(() =>
+  import('./pages/AdminActivityPage').then((m) => ({ default: m.AdminActivityPage })),
+);
+const AdminCompanyPage = lazy(() =>
+  import('./pages/AdminCompanyPage').then((m) => ({ default: m.AdminCompanyPage })),
+);
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
+);
+const AdminNotificationsPage = lazy(() =>
+  import('./pages/AdminNotificationsPage').then((m) => ({ default: m.AdminNotificationsPage })),
+);
+const AdminUsersPage = lazy(() =>
+  import('./pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })),
+);
+const CandidateApplicationDetailPage = lazy(() =>
+  import('./pages/CandidateApplicationDetailPage').then((m) => ({
+    default: m.CandidateApplicationDetailPage,
+  })),
+);
+const CandidateApplicationsPage = lazy(() =>
+  import('./pages/CandidateApplicationsPage').then((m) => ({ default: m.CandidateApplicationsPage })),
+);
+const CandidateApplyPage = lazy(() =>
+  import('./pages/CandidateApplyPage').then((m) => ({ default: m.CandidateApplyPage })),
+);
+const CandidateCareerPage = lazy(() =>
+  import('./pages/CandidateCareerPage').then((m) => ({ default: m.CandidateCareerPage })),
+);
+const CandidateDashboardPage = lazy(() =>
+  import('./pages/CandidateDashboardPage').then((m) => ({ default: m.CandidateDashboardPage })),
+);
+const CandidateInterviewsPage = lazy(() =>
+  import('./pages/CandidateInterviewsPage').then((m) => ({ default: m.CandidateInterviewsPage })),
+);
+const CandidateOfferPage = lazy(() =>
+  import('./pages/CandidateOfferPage').then((m) => ({ default: m.CandidateOfferPage })),
+);
+const CandidateOnboardingPage = lazy(() =>
+  import('./pages/CandidateOnboardingPage').then((m) => ({ default: m.CandidateOnboardingPage })),
+);
+const CandidatePracticePage = lazy(() =>
+  import('./pages/CandidatePracticePage').then((m) => ({ default: m.CandidatePracticePage })),
+);
+const CandidateProfilePage = lazy(() =>
+  import('./pages/CandidateProfilePage').then((m) => ({ default: m.CandidateProfilePage })),
+);
+const CandidateSavedJobsPage = lazy(() =>
+  import('./pages/CandidateSavedJobsPage').then((m) => ({ default: m.CandidateSavedJobsPage })),
+);
+const ChangePasswordPage = lazy(() =>
+  import('./pages/ChangePasswordPage').then((m) => ({ default: m.ChangePasswordPage })),
+);
+const ForbiddenPage = lazy(() =>
+  import('./pages/ErrorPages').then((m) => ({ default: m.ForbiddenPage })),
+);
+const NotFoundPage = lazy(() =>
+  import('./pages/ErrorPages').then((m) => ({ default: m.NotFoundPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const HrApplicationDetailPage = lazy(() =>
+  import('./pages/HrApplicationDetailPage').then((m) => ({ default: m.HrApplicationDetailPage })),
+);
+const HrAnalyticsPage = lazy(() =>
+  import('./pages/HrAnalyticsPage').then((m) => ({ default: m.HrAnalyticsPage })),
+);
+const HrCandidatesPage = lazy(() =>
+  import('./pages/HrCandidatesPage').then((m) => ({ default: m.HrCandidatesPage })),
+);
+const HrDashboardPage = lazy(() =>
+  import('./pages/HrDashboardPage').then((m) => ({ default: m.HrDashboardPage })),
+);
+const HrInterviewsPage = lazy(() =>
+  import('./pages/HrInterviewsPage').then((m) => ({ default: m.HrInterviewsPage })),
+);
+const HrJobEditorPage = lazy(() =>
+  import('./pages/HrJobEditorPage').then((m) => ({ default: m.HrJobEditorPage })),
+);
+const HrJobsPage = lazy(() =>
+  import('./pages/HrJobsPage').then((m) => ({ default: m.HrJobsPage })),
+);
+const HrOfferTemplatesPage = lazy(() =>
+  import('./pages/HrOfferTemplatesPage').then((m) => ({ default: m.HrOfferTemplatesPage })),
+);
+const HrOffersPage = lazy(() =>
+  import('./pages/HrOffersPage').then((m) => ({ default: m.HrOffersPage })),
+);
+const HrOnboardingPage = lazy(() =>
+  import('./pages/HrOnboardingPage').then((m) => ({ default: m.HrOnboardingPage })),
+);
+const HrPipelinePage = lazy(() =>
+  import('./pages/HrPipelinePage').then((m) => ({ default: m.HrPipelinePage })),
+);
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const NotificationsPage = lazy(() =>
+  import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+);
+const PublicHomePage = lazy(() =>
+  import('./pages/PublicHomePage').then((m) => ({ default: m.PublicHomePage })),
+);
+const PublicJobDetailPage = lazy(() =>
+  import('./pages/PublicJobDetailPage').then((m) => ({ default: m.PublicJobDetailPage })),
+);
+const PublicJobsPage = lazy(() =>
+  import('./pages/PublicJobsPage').then((m) => ({ default: m.PublicJobsPage })),
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+);
+const StyleguidePage = lazy(() =>
+  import('./pages/StyleguidePage').then((m) => ({ default: m.StyleguidePage })),
+);
+const VerifyEmailPage = lazy(() =>
+  import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })),
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading page"
+      className="mx-auto max-w-[1100px] space-y-4 p-6"
+    >
+      <Skeleton className="h-10 w-64" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Skeleton className="h-28" />
+        <Skeleton className="h-28" />
+        <Skeleton className="h-28" />
+        <Skeleton className="h-28" />
+      </div>
+      <Skeleton className="h-64 w-full" />
+    </div>
+  );
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -110,7 +211,8 @@ export function App() {
           <ThemeProvider>
             <BrowserRouter>
               <KeyboardShortcutsDialog />
-              <Routes>
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <Routes>
                 <Route path="/" element={<PublicHomePage />} />
                 <Route path="/jobs" element={<PublicJobsPage />} />
                 <Route path="/jobs/:slug" element={<PublicJobDetailPage />} />
@@ -403,7 +505,8 @@ export function App() {
               <Route path="/403" element={<ForbiddenPage />} />
               <Route path="/404" element={<NotFoundPage />} />
               <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+                </Routes>
+              </Suspense>
           </BrowserRouter>
           </ThemeProvider>
         </AuthProvider>

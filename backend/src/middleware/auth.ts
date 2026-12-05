@@ -66,6 +66,7 @@ export const loadSessionUser: RequestHandler = async (req, res, next) => {
     mustChangePassword: user.mustChangePassword,
     emailVerified: Boolean(user.emailVerifiedAt),
     themePreference: user.themePreference as ThemePreference,
+    sidebarCollapsed: user.sidebarCollapsed,
   };
   next();
 };

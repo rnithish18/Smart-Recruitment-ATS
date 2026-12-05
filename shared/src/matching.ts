@@ -54,6 +54,11 @@ export const SKILL_SUGGESTIONS: Record<string, string> = {
   'shift planning': 'Practise: Schedule balanced coverage across peak dispatch windows.',
 };
 
+export function getSkillSearchPhrase(skill: string): string {
+  const clean = skill.trim();
+  return `Search: ${clean} documentation and practice exercises`;
+}
+
 export function getSkillSuggestion(skill: string): string {
   const normalized = skill.trim().toLowerCase();
   return (
@@ -142,10 +147,15 @@ export function computeSmartMatch(
   };
 }
 
+export type PracticeMode = 'GENERAL' | 'TECHNICAL' | 'BEHAVIOURAL' | 'RESUME';
+export type PracticeDifficulty = 'FOUNDATIONAL' | 'INTERMEDIATE' | 'ADVANCED';
+
 export interface PracticeQuestion {
   id: string;
   category: 'behavioural' | 'role' | 'skill';
   categoryLabel: string;
+  mode: PracticeMode;
+  difficulty: PracticeDifficulty;
   prompt: string;
   starTip: string;
 }
@@ -155,6 +165,8 @@ export const BEHAVIOURAL_QUESTIONS: PracticeQuestion[] = [
     id: 'beh-1',
     category: 'behavioural',
     categoryLabel: 'Behavioural',
+    mode: 'BEHAVIOURAL',
+    difficulty: 'FOUNDATIONAL',
     prompt: 'Describe a time a project requirement changed late in delivery. How did you adjust your plan?',
     starTip: 'STAR tip: Briefly state the Situation and deadline (S), what you owned (T), the trade-off you negotiated or rebuilt (A), and the measured outcome (R).',
   },
@@ -162,6 +174,8 @@ export const BEHAVIOURAL_QUESTIONS: PracticeQuestion[] = [
     id: 'beh-2',
     category: 'behavioural',
     categoryLabel: 'Behavioural',
+    mode: 'BEHAVIOURAL',
+    difficulty: 'INTERMEDIATE',
     prompt: 'Tell me about a defect or bottleneck you uncovered before a customer or teammate did.',
     starTip: 'STAR tip: Explain how you detected the issue, steps taken to isolate root cause, and what safeguard prevented recurrence.',
   },
@@ -169,6 +183,8 @@ export const BEHAVIOURAL_QUESTIONS: PracticeQuestion[] = [
     id: 'beh-3',
     category: 'behavioural',
     categoryLabel: 'Behavioural',
+    mode: 'BEHAVIOURAL',
+    difficulty: 'ADVANCED',
     prompt: 'Give an example of working with someone whose working style or priorities differed from yours.',
     starTip: 'STAR tip: Focus on shared goals, active listening, clear written agreements, and the final result delivered together.',
   },
@@ -179,14 +195,18 @@ const DEPARTMENT_ROLE_QUESTIONS: Record<string, PracticeQuestion[]> = {
     {
       id: 'role-eng-1',
       category: 'role',
-      categoryLabel: 'Role-based',
+      categoryLabel: 'Technical · Engineering',
+      mode: 'TECHNICAL',
+      difficulty: 'INTERMEDIATE',
       prompt: 'How do you structure validation, error handling, and permission checks across an API request?',
       starTip: 'Tip: Walk from boundary input schema validation through service-layer ownership checks to safe HTTP error responses.',
     },
     {
       id: 'role-eng-2',
       category: 'role',
-      categoryLabel: 'Role-based',
+      categoryLabel: 'Technical · Engineering',
+      mode: 'TECHNICAL',
+      difficulty: 'ADVANCED',
       prompt: 'Describe a performance or reliability issue you debugged end to end. Which metrics or logs mattered most?',
       starTip: 'STAR tip: Mention how you reproduced the bottleneck, the fix you shipped, and how you verified recovery.',
     },
@@ -195,14 +215,18 @@ const DEPARTMENT_ROLE_QUESTIONS: Record<string, PracticeQuestion[]> = {
     {
       id: 'role-qa-1',
       category: 'role',
-      categoryLabel: 'Role-based',
+      categoryLabel: 'Technical · Quality',
+      mode: 'TECHNICAL',
+      difficulty: 'INTERMEDIATE',
       prompt: 'How do you decide which user flows need automated browser tests versus fast API tests?',
       starTip: 'Tip: Contrast speed, flakiness risk, and critical security/business invariants.',
     },
     {
       id: 'role-qa-2',
       category: 'role',
-      categoryLabel: 'Role-based',
+      categoryLabel: 'Technical · Quality',
+      mode: 'TECHNICAL',
+      difficulty: 'ADVANCED',
       prompt: 'Tell me about a tricky intermittent bug you turned into a deterministic test case.',
       starTip: 'STAR tip: Highlight isolation steps, environment factors, and long-term test stability.',
     },
@@ -211,7 +235,9 @@ const DEPARTMENT_ROLE_QUESTIONS: Record<string, PracticeQuestion[]> = {
     {
       id: 'role-des-1',
       category: 'role',
-      categoryLabel: 'Role-based',
+      categoryLabel: 'Technical · Design',
+      mode: 'TECHNICAL',
+      difficulty: 'INTERMEDIATE',
       prompt: 'How do you balance dense operational data with readability and WCAG AA contrast on small screens?',
       starTip: 'Tip: Discuss hierarchy, responsive breakpoints, keyboard focus states, and real content states.',
     },
@@ -220,7 +246,9 @@ const DEPARTMENT_ROLE_QUESTIONS: Record<string, PracticeQuestion[]> = {
     {
       id: 'role-ana-1',
       category: 'role',
-      categoryLabel: 'Role-based',
+      categoryLabel: 'Technical · Analytics',
+      mode: 'TECHNICAL',
+      difficulty: 'INTERMEDIATE',
       prompt: 'How do you define clear numerators, denominators, and date boundaries so stakeholders trust a metric?',
       starTip: 'Tip: Explain edge cases like empty cohorts, missing timestamps, and documenting formulas transparently.',
     },
@@ -229,7 +257,9 @@ const DEPARTMENT_ROLE_QUESTIONS: Record<string, PracticeQuestion[]> = {
     {
       id: 'role-ops-1',
       category: 'role',
-      categoryLabel: 'Role-based',
+      categoryLabel: 'Technical · Operations',
+      mode: 'TECHNICAL',
+      difficulty: 'INTERMEDIATE',
       prompt: 'When two urgent dispatch or fulfilment issues happen at once, how do you triage and communicate status?',
       starTip: 'STAR tip: Explain impact scoring, immediate containment, and concise stakeholder updates.',
     },
@@ -238,7 +268,9 @@ const DEPARTMENT_ROLE_QUESTIONS: Record<string, PracticeQuestion[]> = {
     {
       id: 'role-log-1',
       category: 'role',
-      categoryLabel: 'Role-based',
+      categoryLabel: 'Technical · Logistics',
+      mode: 'TECHNICAL',
+      difficulty: 'INTERMEDIATE',
       prompt: 'Walk through how you investigate recurring inventory variance or delayed handover SLAs.',
       starTip: 'STAR tip: Detail data checks, floor observations, process fixes, and measurable improvement.',
     },
@@ -247,7 +279,9 @@ const DEPARTMENT_ROLE_QUESTIONS: Record<string, PracticeQuestion[]> = {
     {
       id: 'role-sec-1',
       category: 'role',
-      categoryLabel: 'Role-based',
+      categoryLabel: 'Technical · Security',
+      mode: 'TECHNICAL',
+      difficulty: 'ADVANCED',
       prompt: 'How do you verify file uploads and multi-tenant authorization so one user cannot access another record?',
       starTip: 'Tip: Cover content signature checks, private storage, and server-side company/owner scoping.',
     },
@@ -255,48 +289,114 @@ const DEPARTMENT_ROLE_QUESTIONS: Record<string, PracticeQuestion[]> = {
 };
 
 export function buildPracticeQuestions(
-  job?: { title: string; department: string; skills: string[] } | null,
+  job?: { title: string; department: string; skills: string[]; companyName?: string } | null,
+  options?: { candidateSkills?: string[]; resumeGaps?: string[]; headline?: string | null },
 ): PracticeQuestion[] {
   const result: PracticeQuestion[] = [...BEHAVIOURAL_QUESTIONS];
+
+  result.push({
+    id: 'gen-intro',
+    category: 'role',
+    categoryLabel: 'General overview',
+    mode: 'GENERAL',
+    difficulty: 'FOUNDATIONAL',
+    prompt: job?.companyName
+      ? `In 90 seconds, walk through your background and why ${job.title} in ${job.department} at ${job.companyName} fits your next step.`
+      : 'In 90 seconds, summarize your recent background, strongest technical or domain areas, and the role scope you are targeting.',
+    starTip: 'Tip: Connect two relevant highlights directly to the day-to-day responsibilities of the role.',
+  });
 
   if (!job) {
     result.push({
       id: 'role-gen-1',
       category: 'role',
-      categoryLabel: 'Role-based',
+      categoryLabel: 'General · Project trade-offs',
+      mode: 'GENERAL',
+      difficulty: 'INTERMEDIATE',
       prompt: 'Which recent project best shows the work you want to do in your next role, and what trade-offs did you make?',
       starTip: 'STAR tip: Describe constraints, alternatives considered, why you chose your approach, and measurable impact.',
     });
-    return result;
+  } else {
+    if (job.companyName) {
+      result.push({
+        id: 'company-ctx-1',
+        category: 'role',
+        categoryLabel: `${job.companyName} · ${job.department}`,
+        mode: 'GENERAL',
+        difficulty: 'INTERMEDIATE',
+        prompt: `How would your experience in ${job.department} help ${job.companyName} deliver reliable results in the ${job.title} role during your first 90 days?`,
+        starTip: 'Tip: Structure your answer into listening/onboarding (first 30d), executing core deliverables (60d), and measurable improvements (90d).',
+      });
+    }
+
+    const deptKey = job.department.trim().toLowerCase();
+    const roleMatches =
+      DEPARTMENT_ROLE_QUESTIONS[deptKey] ??
+      Object.entries(DEPARTMENT_ROLE_QUESTIONS).find(([k]) =>
+        job.title.toLowerCase().includes(k),
+      )?.[1] ?? [
+        {
+          id: 'role-default-1',
+          category: 'role' as const,
+          categoryLabel: `Technical · ${job.department}`,
+          mode: 'TECHNICAL' as const,
+          difficulty: 'INTERMEDIATE' as const,
+          prompt: `What technical or operational challenge do you expect as a ${job.title} in ${job.department}, and how have you solved a similar problem before?`,
+          starTip: 'STAR tip: Connect specific examples from your past work directly to the daily responsibilities of this role.',
+        },
+      ];
+
+    result.push(...roleMatches);
+
+    const uniqueSkills = uniqueCaseInsensitive(job.skills ?? []).slice(0, 3);
+    uniqueSkills.forEach((skill, idx) => {
+      result.push({
+        id: `skill-${idx + 1}`,
+        category: 'skill',
+        categoryLabel: `Skill · ${skill}`,
+        mode: 'TECHNICAL',
+        difficulty: idx === 0 ? 'FOUNDATIONAL' : idx === 1 ? 'INTERMEDIATE' : 'ADVANCED',
+        prompt: `How have you applied ${skill} in production or a structured project, and what pitfall did you watch out for?`,
+        starTip: `Tip: Give a concrete example involving ${skill} (${getSkillSuggestion(skill).replace(/^Practise:\s*/i, '')}).`,
+      });
+    });
   }
 
-  const deptKey = job.department.trim().toLowerCase();
-  const roleMatches =
-    DEPARTMENT_ROLE_QUESTIONS[deptKey] ??
-    Object.entries(DEPARTMENT_ROLE_QUESTIONS).find(([k]) =>
-      job.title.toLowerCase().includes(k),
-    )?.[1] ?? [
-      {
-        id: 'role-default-1',
-        category: 'role',
-        categoryLabel: 'Role-based',
-        prompt: `What appeals to you about working as a ${job.title}, and which problem in ${job.department} have you solved before?`,
-        starTip: 'STAR tip: Connect specific examples from your past work directly to the daily responsibilities of this role.',
-      },
-    ];
-
-  result.push(...roleMatches);
-
-  const uniqueSkills = uniqueCaseInsensitive(job.skills ?? []).slice(0, 3);
-  uniqueSkills.forEach((skill, idx) => {
+  // Resume & Profile mode questions
+  const profileSkills = uniqueCaseInsensitive(options?.candidateSkills ?? []).slice(0, 2);
+  if (options?.headline) {
     result.push({
-      id: `skill-${idx + 1}`,
+      id: 'resume-headline',
+      category: 'role',
+      categoryLabel: 'Resume walkthrough',
+      mode: 'RESUME',
+      difficulty: 'FOUNDATIONAL',
+      prompt: `Your profile headline highlights "${options.headline}". Which specific achievement best backs that positioning up?`,
+      starTip: 'STAR tip: Cite the scope, your direct contribution, and one clear verified metric.',
+    });
+  }
+  profileSkills.forEach((skill, idx) => {
+    result.push({
+      id: `resume-skill-${idx + 1}`,
       category: 'skill',
-      categoryLabel: `Skill: ${skill}`,
-      prompt: `How have you applied ${skill} in production or a structured project, and what pitfall did you watch out for?`,
-      starTip: `Tip: Give a concrete example involving ${skill} (${getSkillSuggestion(skill).replace(/^Practise:\s*/i, '')}).`,
+      categoryLabel: `Resume skill · ${skill}`,
+      mode: 'RESUME',
+      difficulty: idx === 0 ? 'INTERMEDIATE' : 'ADVANCED',
+      prompt: `You listed ${skill} on your profile. Walk through a bug, bottleneck, or design change where ${skill} made the difference.`,
+      starTip: 'STAR tip: Avoid generic definitions — describe exact constraints, decisions, and outcomes.',
     });
   });
+  for (const gap of (options?.resumeGaps ?? []).slice(0, 2)) {
+    result.push({
+      id: `resume-gap-${gap.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      category: 'role',
+      categoryLabel: 'Resume check readiness',
+      mode: 'RESUME',
+      difficulty: 'FOUNDATIONAL',
+      prompt: `Your automated resume check flagged "${gap}". How would you explain this part of your background clearly in a recruiter screen?`,
+      starTip: 'Tip: Prepare a crisp, honest 2-sentence explanation while updating your uploaded resume document.',
+    });
+  }
 
   return result;
 }

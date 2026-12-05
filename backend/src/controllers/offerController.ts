@@ -2,10 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { RequestHandler } from 'express';
 import {
+  OnboardingDocumentTypeSchema,
   createOfferSchema,
   createOnboardingTaskSchema,
   declineOfferSchema,
   offerTemplateSchema,
+  reviewOnboardingDocumentSchema,
+  reviewOnboardingFormSchema,
+  submitOnboardingFormSchema,
   updateOfferSchema,
   updateOfferTemplateSchema,
   updateOnboardingTaskSchema,
@@ -13,7 +17,7 @@ import {
 import { getUploadsRoot } from '../services/candidateService.js';
 import * as offerService from '../services/offerService.js';
 import * as onboardingService from '../services/onboardingService.js';
-import { notFound } from '../utils/errors.js';
+import { badRequest, notFound } from '../utils/errors.js';
 
 export const listTemplates: RequestHandler = async (req, res, next) => {
   try {
@@ -281,6 +285,125 @@ export const completeMyOnboardingTask: RequestHandler = async (req, res, next) =
       String(req.params.taskId),
     );
     res.json({ task });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const uploadMyOnboardingDocument: RequestHandler = async (req, res, next) => {
+  try {
+    if (!req.file) {
+      throw badRequest('Attach a PDF, JPG, or PNG document (max 5 MB)');
+    }
+    const parsedType = OnboardingDocumentTypeSchema.safeParse(req.params.docType);
+    if (!parsedType.success) {
+      throw badRequest('Invalid document type');
+    }
+    const document = await onboardingService.uploadCandidateOnboardingDocument(
+      req.currentUser!.id,
+      String(req.params.applicationId),
+      parsedType.data,
+      req.file,
+    );
+    res.status(201).json({ document });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadMyOnboardingDocument: RequestHandler = async (req, res, next) => {
+  try {
+    const { doc, fullPath } = await onboardingService.getCandidateOnboardingDocRecord(
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.setHeader('Content-Type', doc.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${doc.originalName.replace(/"/g, '')}"`,
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    fs.createReadStream(fullPath).pipe(res);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadStaffOnboardingDocument: RequestHandler = async (req, res, next) => {
+  try {
+    const { doc, fullPath } = await onboardingService.getStaffOnboardingDocRecord(
+      req.currentUser!.companyId,
+      String(req.params.id),
+    );
+    res.setHeader('Content-Type', doc.mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${doc.originalName.replace(/"/g, '')}"`,
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    fs.createReadStream(fullPath).pipe(res);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const reviewStaffOnboardingDocument: RequestHandler = async (req, res, next) => {
+  try {
+    const input = reviewOnboardingDocumentSchema.parse(req.body);
+    const document = await onboardingService.reviewOnboardingDocument(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ document });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const submitMyOnboardingForm: RequestHandler = async (req, res, next) => {
+  try {
+    const input = submitOnboardingFormSchema.parse(req.body);
+    const form = await onboardingService.upsertCandidateOnboardingForm(
+      req.currentUser!.id,
+      String(req.params.applicationId),
+      input,
+    );
+    res.json({ form });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const reviewStaffOnboardingForm: RequestHandler = async (req, res, next) => {
+  try {
+    const input = reviewOnboardingFormSchema.parse(req.body);
+    const form = await onboardingService.reviewOnboardingForm(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.applicationId),
+      input,
+    );
+    res.json({ form });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadMyOnboardingCertificate: RequestHandler = async (req, res, next) => {
+  try {
+    const { filename, pdf } = await onboardingService.generateCandidateOnboardingCertificatePdf(
+      req.currentUser!.id,
+      String(req.params.applicationId),
+    );
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(pdf);
   } catch (err) {
     next(err);
   }

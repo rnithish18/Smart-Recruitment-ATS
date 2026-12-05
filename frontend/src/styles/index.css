@@ -42,7 +42,7 @@
 
 @keyframes saasFadeSlide {
   from {
-    opacity: 1;
+    opacity: 0.94;
     transform: translateY(4px);
   }
   to {
@@ -51,12 +51,25 @@
   }
 }
 
+@keyframes saasCardEnter {
+  from {
+    transform: translateY(4px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.ats-page-transition {
+  animation: saasFadeSlide 150ms ease-out both;
+}
+
 .saas-card {
   border-radius: var(--radius-card);
   border: 1px solid var(--color-border);
   background-color: var(--color-surface);
   box-shadow: var(--shadow-card);
-  animation: saasFadeSlide var(--duration-normal) ease-out both;
+  animation: saasCardEnter var(--duration-normal) ease-out both;
   transition:
     transform var(--duration-fast) ease-out,
     box-shadow var(--duration-fast) ease-out,

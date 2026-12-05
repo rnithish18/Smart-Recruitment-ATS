@@ -49,6 +49,8 @@ interface InterviewRow {
   locationOrLink: string;
   status: InterviewStatus;
   rescheduleCount: number;
+  shareSummaryWithCandidate?: boolean;
+  sharedSummary?: string | null;
   participants: Array<{ id: string; fullName: string }>;
   feedback: Array<{
     id: string;
@@ -95,6 +97,9 @@ export function HrInterviewsPage() {
   const [rescheduleTarget, setRescheduleTarget] = useState<InterviewRow | null>(null);
   const [cancelTarget, setCancelTarget] = useState<InterviewRow | null>(null);
   const [feedbackTarget, setFeedbackTarget] = useState<InterviewRow | null>(null);
+  const [shareTarget, setShareTarget] = useState<InterviewRow | null>(null);
+  const [shareToggle, setShareToggle] = useState(false);
+  const [sharedSummaryDraft, setSharedSummaryDraft] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Form states
@@ -234,6 +239,28 @@ export function HrInterviewsPage() {
     },
     onError: (err) => {
       setActionError(err instanceof ApiClientError ? err.message : 'Could not submit feedback.');
+    },
+  });
+
+  const shareSummaryMutation = useMutation({
+    mutationFn: () =>
+      apiRequest(`/api/interviews/${shareTarget!.id}/shared-summary`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          shareWithCandidate: shareToggle,
+          summary: sharedSummaryDraft.trim() || undefined,
+        }),
+      }),
+    onSuccess: async () => {
+      setActionError(null);
+      setShareTarget(null);
+      showToast(shareToggle ? 'Candidate summary shared' : 'Candidate summary hidden');
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'interviews'] });
+    },
+    onError: (err) => {
+      setActionError(
+        err instanceof ApiClientError ? err.message : 'Could not update candidate summary.',
+      );
     },
   });
 
@@ -514,6 +541,20 @@ export function HrInterviewsPage() {
                               Add feedback
                             </Button>
                           )}
+                          {r.status === 'COMPLETED' && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                setActionError(null);
+                                setShareToggle(Boolean(r.shareSummaryWithCandidate));
+                                setSharedSummaryDraft(r.sharedSummary ?? '');
+                                setShareTarget(r);
+                              }}
+                            >
+                              {r.shareSummaryWithCandidate ? 'Edit shared summary' : 'Candidate summary'}
+                            </Button>
+                          )}
                         </div>
                       );
                     },
@@ -665,6 +706,43 @@ export function HrInterviewsPage() {
               onClick={() => cancelMutation.mutate()}
             >
               Cancel interview
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
+      {/* Candidate-safe Summary Modal */}
+      <Dialog
+        open={shareTarget !== null}
+        onOpenChange={(open) => !open && setShareTarget(null)}
+        title={`Candidate summary for ${shareTarget?.candidateName ?? ''}`}
+        description="Internal panelist ratings and private notes remain hidden from the candidate."
+      >
+        <div className="space-y-3">
+          {actionError && <ErrorState message={actionError} />}
+          <Checkbox
+            label="Share a short summary with the candidate"
+            checked={shareToggle}
+            onCheckedChange={setShareToggle}
+          />
+          <Textarea
+            label="Short respectful summary (visible only when toggled on)"
+            rows={4}
+            value={sharedSummaryDraft}
+            onChange={(e) => setSharedSummaryDraft(e.target.value)}
+            placeholder="e.g. Thank you for walking through your API error handling design. Next stage updates follow shortly."
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="quiet" onClick={() => setShareTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={shareToggle && sharedSummaryDraft.trim().length < 5}
+              loading={shareSummaryMutation.isPending}
+              onClick={() => shareSummaryMutation.mutate()}
+            >
+              Save visibility
             </Button>
           </div>
         </div>

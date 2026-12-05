@@ -16,6 +16,14 @@ export const listPublicJobs: RequestHandler = async (req, res, next) => {
     const location = typeof req.query.location === 'string' ? req.query.location : undefined;
     const wm = WorkModeSchema.safeParse(req.query.workMode);
     const et = EmploymentTypeSchema.safeParse(req.query.employmentType);
+    const rawSalaryMin = req.query.salaryMin !== undefined ? Number(req.query.salaryMin) : NaN;
+    const rawSalaryMax = req.query.salaryMax !== undefined ? Number(req.query.salaryMax) : NaN;
+    const rawExpMin = req.query.expMin !== undefined ? Number(req.query.expMin) : NaN;
+    const rawExpMax = req.query.expMax !== undefined ? Number(req.query.expMax) : NaN;
+    const sortParam =
+      req.query.sort === 'closingSoon' || req.query.sort === 'bestMatch'
+        ? req.query.sort
+        : 'newest';
     const page = Number(req.query.page ?? 1) || 1;
     const pageSize = Number(req.query.pageSize ?? 20) || 20;
 
@@ -25,6 +33,12 @@ export const listPublicJobs: RequestHandler = async (req, res, next) => {
       location,
       workMode: wm.success ? wm.data : undefined,
       employmentType: et.success ? et.data : undefined,
+      ...(Number.isFinite(rawSalaryMin) && rawSalaryMin >= 0 ? { salaryMin: rawSalaryMin } : {}),
+      ...(Number.isFinite(rawSalaryMax) && rawSalaryMax >= 0 ? { salaryMax: rawSalaryMax } : {}),
+      ...(Number.isFinite(rawExpMin) && rawExpMin >= 0 ? { expMin: rawExpMin } : {}),
+      ...(Number.isFinite(rawExpMax) && rawExpMax >= 0 ? { expMax: rawExpMax } : {}),
+      sort: sortParam,
+      candidateId: req.currentUser?.role === 'CANDIDATE' ? req.currentUser.id : undefined,
       page,
       pageSize,
     });

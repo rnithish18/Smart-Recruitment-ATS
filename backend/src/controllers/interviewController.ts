@@ -5,6 +5,8 @@ import {
   createInterviewSchema,
   interviewFeedbackSchema,
   rescheduleInterviewSchema,
+  shareInterviewSummarySchema,
+  updateInterviewChecklistSchema,
 } from '@ats/shared';
 import * as interviewService from '../services/interviewService.js';
 
@@ -117,10 +119,39 @@ export const submitFeedback: RequestHandler = async (req, res, next) => {
   }
 };
 
+export const updateSharedSummary: RequestHandler = async (req, res, next) => {
+  try {
+    const input = shareInterviewSummarySchema.parse(req.body);
+    const interview = await interviewService.updateInterviewSharedSummary(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ interview });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const listMyInterviews: RequestHandler = async (req, res, next) => {
   try {
-    const data = await interviewService.listCandidateInterviews(req.currentUser!.id);
-    res.json({ data });
+    const result = await interviewService.listCandidateInterviews(req.currentUser!.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateMyChecklist: RequestHandler = async (req, res, next) => {
+  try {
+    const input = updateInterviewChecklistSchema.parse(req.body);
+    const checklist = await interviewService.updateCandidateInterviewChecklist(
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ checklist });
   } catch (err) {
     next(err);
   }

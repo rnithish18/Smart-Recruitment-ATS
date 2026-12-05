@@ -8,6 +8,7 @@ import { PublicHeader } from '../components/layout/PublicHeader';
 import { BrandLogo, Button, ErrorState, Input } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../lib/api';
+import { usePageSeo } from '../lib/seo';
 
 const INTRO_POINTS = [
   { icon: CheckCircle2, label: 'Smart match (rule-based)' },
@@ -20,6 +21,13 @@ export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
+
+  usePageSeo({
+    title: 'Sign in | Smart Recruitment ATS',
+    description:
+      'Sign in to Smart Recruitment ATS to manage applications, interviews, onboarding tasks, and hiring pipelines.',
+    canonicalPath: '/login',
+  });
 
   const {
     register,

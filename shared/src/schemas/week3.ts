@@ -188,3 +188,151 @@ export const updateCompanySchema = z
     currency: z.string().trim().min(3).max(8),
   })
   .strict();
+
+export const updateSidebarSchema = z
+  .object({
+    collapsed: z.boolean(),
+  })
+  .strict();
+
+export const updateInterviewChecklistSchema = z
+  .object({
+    reviewJobDescription: z.boolean().optional(),
+    practisedQuestions: z.boolean().optional(),
+    testedLinkCamera: z.boolean().optional(),
+    preparedQuestionsToAsk: z.boolean().optional(),
+  })
+  .strict();
+
+export const shareInterviewSummarySchema = z
+  .object({
+    shareWithCandidate: z.boolean(),
+    summary: z.string().trim().max(1500).optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.shareWithCandidate && (!data.summary || data.summary.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['summary'],
+        message: 'Write a short candidate-safe summary (at least 5 characters) before sharing',
+      });
+    }
+  });
+
+export const OnboardingDocumentTypeSchema = z.enum(['ID_PROOF', 'EDUCATION_CERTIFICATE']);
+export type OnboardingDocumentType = z.infer<typeof OnboardingDocumentTypeSchema>;
+
+export const reviewOnboardingDocumentSchema = z
+  .object({
+    action: z.enum(['VERIFY', 'REQUEST_REUPLOAD']),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.action === 'REQUEST_REUPLOAD' && (!data.note || data.note.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['note'],
+        message: 'Enter a clear reason before requesting re-upload',
+      });
+    }
+  });
+
+export const submitOnboardingFormSchema = z
+  .object({
+    fullLegalName: z.string().trim().min(2, 'Enter your full legal name').max(140),
+    phone: z.string().trim().min(6, 'Enter a contact phone number').max(32),
+    address: z.string().trim().min(5, 'Enter your current address').max(300),
+    city: z.string().trim().min(2, 'Enter your city').max(100),
+    emergencyContactName: z.string().trim().min(2, 'Enter emergency contact name').max(120),
+    emergencyContactRelation: z.string().trim().min(2, 'Enter relationship').max(60),
+    emergencyContactPhone: z.string().trim().min(6, 'Enter emergency contact phone').max(32),
+  })
+  .strict();
+
+export const reviewOnboardingFormSchema = z
+  .object({
+    action: z.enum(['APPROVE', 'REQUEST_CHANGES']),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.action === 'REQUEST_CHANGES' && (!data.note || data.note.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['note'],
+        message: 'Enter a clear reason before requesting changes',
+      });
+    }
+  });
+
+export const candidateEducationSchema = z
+  .object({
+    institution: z.string().trim().min(2, 'Enter school or institution name').max(160),
+    degree: z.string().trim().min(2, 'Enter degree or program').max(120),
+    fieldOfStudy: z.string().trim().max(120).nullable().optional(),
+    startYear: z.coerce.number().int().min(1950).max(2040),
+    endYear: z.coerce.number().int().min(1950).max(2045).nullable().optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.endYear != null && data.endYear < data.startYear) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endYear'],
+        message: 'End year cannot be earlier than start year',
+      });
+    }
+  });
+
+export const candidateExperienceSchema = z
+  .object({
+    company: z.string().trim().min(2, 'Enter company name').max(140),
+    roleTitle: z.string().trim().min(2, 'Enter role title').max(140),
+    location: z.string().trim().max(120).nullable().optional(),
+    startDate: z.string().trim().regex(/^\d{4}-\d{2}$/, 'Use YYYY-MM format (e.g. 2023-06)'),
+    endDate: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}$/, 'Use YYYY-MM format (e.g. 2025-02)')
+      .nullable()
+      .optional(),
+    isCurrent: z.boolean().default(false),
+    description: z.string().trim().max(2000).nullable().optional(),
+  })
+  .strict();
+
+export const candidateProjectSchema = z
+  .object({
+    title: z.string().trim().min(2, 'Enter project title').max(140),
+    url: z
+      .string()
+      .trim()
+      .max(255)
+      .nullable()
+      .optional()
+      .refine(
+        (v) => {
+          if (!v) return true;
+          try {
+            return new URL(v).protocol === 'https:';
+          } catch {
+            return false;
+          }
+        },
+        { message: 'Project link must start with https://' },
+      ),
+    highlights: z.string().trim().min(5, 'Describe key work and impact').max(2000),
+    skills: z.array(z.string().trim().min(1).max(50)).max(15).default([]),
+  })
+  .strict();
+
+export const candidateCertificationSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Enter certification name').max(160),
+    issuer: z.string().trim().min(2, 'Enter issuing organisation').max(140),
+    issuedYear: z.coerce.number().int().min(1950).max(2040),
+    credentialId: z.string().trim().max(100).nullable().optional(),
+  })
+  .strict();

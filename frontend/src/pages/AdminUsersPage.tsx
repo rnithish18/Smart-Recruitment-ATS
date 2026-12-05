@@ -7,6 +7,7 @@ import {
   Dialog,
   ErrorState,
   Input,
+  Pagination,
   Select,
   Table,
   TableSkeleton,
@@ -36,6 +37,8 @@ export function AdminUsersPage() {
   const [roleCode, setRoleCode] = useState<'ADMIN' | 'HR'>('HR');
   const [tempCreds, setTempCreds] = useState<{ email: string; password: string } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
   const usersQuery = useQuery({
     queryKey: ['admin', 'users'],
@@ -106,9 +109,10 @@ export function AdminUsersPage() {
         )}
 
         {usersQuery.data && (
-          <Table
-            data={usersQuery.data.data}
-            rowKey={(r) => r.id}
+          <div className="space-y-2">
+            <Table
+              data={usersQuery.data.data.slice((page - 1) * pageSize, page * pageSize)}
+              rowKey={(r) => r.id}
             columns={[
               {
                 key: 'fullName',
@@ -182,6 +186,13 @@ export function AdminUsersPage() {
               },
             ]}
           />
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={usersQuery.data.data.length}
+            onPageChange={setPage}
+          />
+          </div>
         )}
       </div>
 

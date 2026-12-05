@@ -25,6 +25,7 @@ function toAuthUser(user: {
   mustChangePassword: boolean;
   emailVerifiedAt: Date | null;
   themePreference: string;
+  sidebarCollapsed: boolean;
   company: { name: string } | null;
 }): AuthUser {
   return {
@@ -37,6 +38,7 @@ function toAuthUser(user: {
     mustChangePassword: user.mustChangePassword,
     emailVerified: Boolean(user.emailVerifiedAt),
     themePreference: (user.themePreference === 'dark' ? 'dark' : 'light') as ThemePreference,
+    sidebarCollapsed: user.sidebarCollapsed,
   };
 }
 

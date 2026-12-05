@@ -4,6 +4,8 @@ import {
   createInterviewSchema,
   interviewFeedbackSchema,
   rescheduleInterviewSchema,
+  shareInterviewSummarySchema,
+  updateInterviewChecklistSchema,
 } from '@ats/shared';
 import * as interviewController from '../controllers/interviewController.js';
 import { requireRole } from '../middleware/auth.js';
@@ -13,6 +15,12 @@ export const interviewRouter = Router();
 
 interviewRouter.get('/staff', requireRole('HR', 'ADMIN'), interviewController.listStaff);
 interviewRouter.get('/me/interviews', requireRole('CANDIDATE'), interviewController.listMyInterviews);
+interviewRouter.put(
+  '/me/interviews/:id/checklist',
+  requireRole('CANDIDATE'),
+  validateBody(updateInterviewChecklistSchema),
+  interviewController.updateMyChecklist,
+);
 interviewRouter.get(
   '/me/interviews/:id/ics',
   requireRole('CANDIDATE'),
@@ -54,4 +62,10 @@ interviewRouter.post(
   requireRole('HR', 'ADMIN'),
   validateBody(interviewFeedbackSchema),
   interviewController.submitFeedback,
+);
+interviewRouter.patch(
+  '/interviews/:id/shared-summary',
+  requireRole('HR', 'ADMIN'),
+  validateBody(shareInterviewSummarySchema),
+  interviewController.updateSharedSummary,
 );

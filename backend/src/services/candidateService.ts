@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import argon2 from 'argon2';
 import {
+  analyzeResumeText,
   computeProfileStrength,
   computeSmartMatch,
   type CandidateProfileInput,
@@ -14,6 +15,8 @@ import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import { validateAndNormalizePhotoBuffer, validateResumeBuffer } from '../utils/fileCheck.js';
+import { extractResumeTextInMemory } from '../utils/resumeParser.js';
+import { generateApplicationDetailsPdfBuffer } from './pdfService.js';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,6 +25,7 @@ export function getUploadsRoot(): string {
   const root = path.resolve(process.cwd(), env.UPLOAD_DIR);
   fs.mkdirSync(path.join(root, 'resumes'), { recursive: true });
   fs.mkdirSync(path.join(root, 'photos'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'onboarding'), { recursive: true });
   return root;
 }
 
@@ -69,16 +73,44 @@ export function hasAnyProfileLink(profile: {
 }
 
 export async function getCandidateProfile(userId: string) {
-  const [user, resumeCount] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: userId },
-      include: { candidateProfile: true },
-    }),
-    prisma.resume.count({ where: { candidateId: userId, deletedAt: null } }),
-  ]);
+  const [user, resumes, educations, experiences, projects, certifications, openJobs] =
+    await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        include: { candidateProfile: true },
+      }),
+      prisma.resume.findMany({
+        where: { candidateId: userId, deletedAt: null },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+      }),
+      prisma.candidateEducation.findMany({
+        where: { userId },
+        orderBy: [{ startYear: 'desc' }, { createdAt: 'desc' }],
+      }),
+      prisma.candidateExperience.findMany({
+        where: { userId },
+        orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
+      }),
+      prisma.candidateProject.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.candidateCertification.findMany({
+        where: { userId },
+        orderBy: [{ issuedYear: 'desc' }, { createdAt: 'desc' }],
+      }),
+      prisma.job.findMany({
+        where: {
+          status: 'PUBLISHED',
+          OR: [{ closingAt: null }, { closingAt: { gte: new Date() } }],
+        },
+        select: { title: true, skills: true, minExperienceYears: true },
+      }),
+    ]);
   if (!user) throw notFound('Profile not found');
 
   const p = user.candidateProfile;
+  const resumeCount = resumes.length;
   const hasPhoto = Boolean(p?.photoKey);
   const links = pickProfileLinks(p);
   const strength = computeProfileStrength({
@@ -91,6 +123,66 @@ export async function getCandidateProfile(userId: string) {
     hasPhoto,
     hasAnyLink: hasAnyProfileLink(p),
   });
+
+  // 30% best-match skill coverage across open roles
+  const candidateSkills = p?.skills ?? [];
+  let bestSkillCoveragePercent = 0;
+  let bestSkillTargetJob: string | null = null;
+  for (const job of openJobs) {
+    if (!job.skills || job.skills.length === 0) continue;
+    const m = computeSmartMatch(
+      { skills: job.skills, minExperienceYears: job.minExperienceYears },
+      { skills: candidateSkills, yearsExperience: p?.yearsExperience ?? null },
+    );
+    const cov = m.totalRequiredSkills > 0
+      ? Math.round((m.matchedCount / m.totalRequiredSkills) * 100)
+      : 0;
+    if (cov >= bestSkillCoveragePercent) {
+      bestSkillCoveragePercent = cov;
+      bestSkillTargetJob = job.title;
+    }
+  }
+
+  // 20% resume check passed items (evaluated purely in memory on primary resume)
+  let resumeCheckPercent = 0;
+  let resumePassedChecks = 0;
+  let resumeTotalChecks = 8;
+  const primaryResume = resumes[0] ?? null;
+  if (primaryResume) {
+    const uploadsRoot = path.resolve(getUploadsRoot());
+    const fullPath = path.resolve(uploadsRoot, primaryResume.storageKey);
+    if (fullPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(fullPath)) {
+      try {
+        const buf = await fs.promises.readFile(fullPath);
+        const text = await extractResumeTextInMemory(buf, primaryResume.mimeType);
+        const analysis = analyzeResumeText(text, { profileSkills: candidateSkills });
+        resumeTotalChecks = analysis.checks.length;
+        resumePassedChecks = analysis.checks.filter((c) => c.passed).length;
+        resumeCheckPercent =
+          resumeTotalChecks > 0 ? Math.round((resumePassedChecks / resumeTotalChecks) * 100) : 0;
+      } catch {
+        resumeCheckPercent = 0;
+      }
+    }
+  }
+
+  const readinessScore = Math.round(
+    strength.percent * 0.5 + bestSkillCoveragePercent * 0.3 + resumeCheckPercent * 0.2,
+  );
+  const missingParts: string[] = [];
+  if (strength.missingCoreItems.length > 0) {
+    missingParts.push(`Profile items remaining: ${strength.missingCoreItems.join(', ')}`);
+  }
+  if (candidateSkills.length === 0) {
+    missingParts.push('Add your technical and role skills for job skill coverage');
+  } else if (bestSkillCoveragePercent < 100 && bestSkillTargetJob) {
+    missingParts.push(`Best skill coverage is ${bestSkillCoveragePercent}% (${bestSkillTargetJob})`);
+  }
+  if (!primaryResume) {
+    missingParts.push('Upload a resume for automated resume structure checks');
+  } else if (resumePassedChecks < resumeTotalChecks) {
+    missingParts.push(`${resumeTotalChecks - resumePassedChecks} resume check item(s) still missing`);
+  }
 
   return {
     fullName: user.fullName,
@@ -105,6 +197,49 @@ export async function getCandidateProfile(userId: string) {
     showPhotoToRecruiters: p?.showPhotoToRecruiters ?? false,
     ...links,
     profileStrength: strength,
+    educations: educations.map((e) => ({
+      id: e.id,
+      institution: e.institution,
+      degree: e.degree,
+      fieldOfStudy: e.fieldOfStudy,
+      startYear: e.startYear,
+      endYear: e.endYear,
+    })),
+    experiences: experiences.map((e) => ({
+      id: e.id,
+      company: e.company,
+      roleTitle: e.roleTitle,
+      location: e.location,
+      startDate: e.startDate,
+      endDate: e.endDate,
+      isCurrent: e.isCurrent,
+      description: e.description,
+    })),
+    projects: projects.map((pr) => ({
+      id: pr.id,
+      title: pr.title,
+      url: pr.url,
+      highlights: pr.highlights,
+      skills: pr.skills,
+    })),
+    certifications: certifications.map((c) => ({
+      id: c.id,
+      name: c.name,
+      issuer: c.issuer,
+      issuedYear: c.issuedYear,
+      credentialId: c.credentialId,
+    })),
+    careerReadiness: {
+      score: readinessScore,
+      formula: '50% profile strength + 30% best-match skill coverage + 20% resume check passed items',
+      profileStrengthPercent: strength.percent,
+      bestSkillCoveragePercent,
+      bestSkillTargetJob,
+      resumeCheckPercent,
+      resumePassedChecks,
+      resumeTotalChecks,
+      missingParts,
+    },
   };
 }
 
@@ -526,6 +661,26 @@ export async function submitCandidateApplication(
   });
 }
 
+const PUBLIC_STAGE_LABEL: Record<string, string> = {
+  APPLIED: 'Applied',
+  SCREENING: 'Under review',
+  INTERVIEW: 'Interview',
+  SELECTED: 'Shortlisted',
+  OFFERED: 'Offered',
+  HIRED: 'Hired',
+  REJECTED: 'Rejected',
+  WITHDRAWN: 'Withdrawn',
+};
+
+function formatCompensationText(min: number | null, max: number | null, currency: string | null): string | null {
+  if (min == null && max == null) return null;
+  const cur = currency || 'INR';
+  const fmt = new Intl.NumberFormat('en-IN', { style: 'currency', currency: cur, maximumFractionDigits: 0 });
+  if (min != null && max != null) return `${fmt.format(min)} – ${fmt.format(max)}`;
+  if (min != null) return `From ${fmt.format(min)}`;
+  return `Up to ${fmt.format(max!)}`;
+}
+
 export async function listCandidateApplications(candidateId: string) {
   const rows = await prisma.application.findMany({
     where: { candidateId },
@@ -536,31 +691,73 @@ export async function listCandidateApplications(candidateId: string) {
           slug: true,
           title: true,
           location: true,
+          department: true,
+          salaryMin: true,
+          salaryMax: true,
+          salaryCurrency: true,
+          closingAt: true,
           company: { select: { name: true } },
         },
+      },
+      history: {
+        select: { toStatus: true },
       },
     },
     orderBy: { submittedAt: 'desc' },
   });
 
-  return rows.map((a) => ({
-    id: a.id,
-    jobId: a.jobId,
-    jobSlug: a.job.slug,
-    jobTitle: a.job.title,
-    location: a.job.location,
-    companyName: a.job.company.name,
-    status: a.status,
-    version: a.version,
-    submittedAt: a.submittedAt.toISOString(),
-    statusChangedAt: a.statusChangedAt.toISOString(),
-  }));
+  const interviewReachedStatuses = new Set(['INTERVIEW', 'SELECTED', 'OFFERED', 'HIRED']);
+  const activeStatuses = new Set(['APPLIED', 'SCREENING', 'INTERVIEW', 'SELECTED', 'OFFERED']);
+  let reachedInterviewCount = 0;
+  let activeCount = 0;
+  let offeredOrHiredCount = 0;
+
+  const data = rows.map((a) => {
+    const reachedInterview =
+      interviewReachedStatuses.has(a.status) ||
+      a.history.some((h) => interviewReachedStatuses.has(h.toStatus));
+    if (reachedInterview) reachedInterviewCount += 1;
+    if (activeStatuses.has(a.status)) activeCount += 1;
+    if (a.status === 'OFFERED' || a.status === 'HIRED') offeredOrHiredCount += 1;
+
+    return {
+      id: a.id,
+      jobId: a.jobId,
+      jobSlug: a.job.slug,
+      jobTitle: a.job.title,
+      department: a.job.department,
+      location: a.job.location,
+      salaryMin: a.job.salaryMin,
+      salaryMax: a.job.salaryMax,
+      salaryCurrency: a.job.salaryCurrency,
+      closingAt: a.job.closingAt?.toISOString() ?? null,
+      companyName: a.job.company.name,
+      status: a.status,
+      version: a.version,
+      submittedAt: a.submittedAt.toISOString(),
+      statusChangedAt: a.statusChangedAt.toISOString(),
+    };
+  });
+
+  return {
+    data,
+    insights: {
+      total: rows.length,
+      activeCount,
+      offeredOrHiredCount,
+      reachedInterviewCount,
+      interviewSharePercent:
+        rows.length >= 5 ? Math.round((reachedInterviewCount / rows.length) * 100) : null,
+    },
+  };
 }
 
 export async function getCandidateApplicationDetail(candidateId: string, applicationId: string) {
+  if (!UUID_REGEX.test(applicationId)) throw notFound('Application not found');
   const app = await prisma.application.findFirst({
     where: { id: applicationId, candidateId },
     include: {
+      candidate: { select: { fullName: true, email: true } },
       job: {
         select: {
           id: true,
@@ -568,6 +765,11 @@ export async function getCandidateApplicationDetail(candidateId: string, applica
           title: true,
           location: true,
           department: true,
+          workMode: true,
+          employmentType: true,
+          salaryMin: true,
+          salaryMax: true,
+          salaryCurrency: true,
           company: { select: { name: true } },
         },
       },
@@ -597,6 +799,11 @@ export async function getCandidateApplicationDetail(candidateId: string, applica
       title: app.job.title,
       location: app.job.location,
       department: app.job.department,
+      workMode: app.job.workMode,
+      employmentType: app.job.employmentType,
+      salaryMin: app.job.salaryMin,
+      salaryMax: app.job.salaryMax,
+      salaryCurrency: app.job.salaryCurrency,
       companyName: app.job.company.name,
     },
     resume: app.resume,
@@ -611,6 +818,61 @@ export async function getCandidateApplicationDetail(candidateId: string, applica
   };
 }
 
+export async function generateCandidateApplicationPdf(candidateId: string, applicationId: string) {
+  if (!UUID_REGEX.test(applicationId)) throw notFound('Application not found');
+  const app = await prisma.application.findFirst({
+    where: { id: applicationId, candidateId },
+    include: {
+      candidate: { select: { fullName: true, email: true } },
+      job: {
+        select: {
+          slug: true,
+          title: true,
+          department: true,
+          location: true,
+          workMode: true,
+          employmentType: true,
+          salaryMin: true,
+          salaryMax: true,
+          salaryCurrency: true,
+          company: { select: { name: true } },
+        },
+      },
+      resume: { select: { originalName: true } },
+      // Strict projection: no rejection reasons or staff notes ever included
+      history: {
+        select: { toStatus: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+      },
+    },
+  });
+  if (!app) throw notFound('Application not found');
+
+  const pdf = await generateApplicationDetailsPdfBuffer({
+    applicationId: app.id,
+    candidateName: app.candidate.fullName,
+    candidateEmail: app.candidate.email,
+    companyName: app.job.company.name,
+    jobTitle: app.job.title,
+    department: app.job.department,
+    location: app.job.location,
+    workMode: app.job.workMode,
+    employmentType: app.job.employmentType,
+    salaryText: formatCompensationText(app.job.salaryMin, app.job.salaryMax, app.job.salaryCurrency),
+    currentStageLabel: PUBLIC_STAGE_LABEL[app.status] ?? app.status,
+    submittedAt: app.submittedAt.toLocaleDateString('en-IN'),
+    resumeName: app.resume.originalName,
+    coverNote: app.coverNote,
+    history: app.history.map((h) => ({
+      stageLabel: PUBLIC_STAGE_LABEL[h.toStatus] ?? h.toStatus,
+      changedAt: h.createdAt.toLocaleString('en-IN'),
+    })),
+  });
+
+  const safeSlug = app.job.slug.replace(/[^a-z0-9-]+/gi, '-').slice(0, 48) || 'application';
+  return { filename: `application-${safeSlug}.pdf`, pdf };
+}
+
 export async function listSavedJobs(candidateId: string) {
   const [profile, savedRows, apps] = await Promise.all([
     prisma.candidateProfile.findUnique({
@@ -620,7 +882,7 @@ export async function listSavedJobs(candidateId: string) {
     prisma.savedJob.findMany({
       where: {
         candidateId,
-        job: { status: 'PUBLISHED' },
+        job: { status: { in: ['PUBLISHED', 'CLOSED'] } },
       },
       include: {
         job: {
@@ -640,6 +902,7 @@ export async function listSavedJobs(candidateId: string) {
     skills: profile?.skills ?? [],
     yearsExperience: profile?.yearsExperience ?? null,
   };
+  const nowMs = Date.now();
 
   return savedRows.map((row) => ({
     savedAt: row.createdAt.toISOString(),
@@ -662,6 +925,9 @@ export async function listSavedJobs(candidateId: string) {
       salaryMax: row.job.salaryMax,
       salaryCurrency: row.job.salaryCurrency,
       openingsCount: row.job.openingsCount,
+      status: row.job.status,
+      isClosed: row.job.status === 'CLOSED',
+      isExpired: Boolean(row.job.closingAt && row.job.closingAt.getTime() < nowMs),
       publishedAt: row.job.publishedAt?.toISOString() ?? null,
       closingAt: row.job.closingAt?.toISOString() ?? null,
       companyName: row.job.company.name,
@@ -704,6 +970,10 @@ export async function exportCandidateDataJson(candidateId: string) {
     where: { id: candidateId },
     include: {
       candidateProfile: true,
+      educations: { orderBy: { startYear: 'desc' } },
+      experiences: { orderBy: { startDate: 'desc' } },
+      projects: { orderBy: { createdAt: 'desc' } },
+      certifications: { orderBy: { issuedYear: 'desc' } },
       resumes: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
       applications: {
         include: {
@@ -791,17 +1061,21 @@ export async function exportCandidateDataJson(candidateId: string) {
       content: c.content,
       createdAt: c.createdAt.toISOString(),
     })),
-    notificationPreferences: user.notificationPrefs.map((p) => ({
+      notificationPreferences: user.notificationPrefs.map((p) => ({
       eventType: p.eventType,
       enabled: p.enabled,
     })),
+    educations: user.educations,
+    experiences: user.experiences,
+    projects: user.projects,
+    certifications: user.certifications,
   };
 }
 
 export async function deleteCandidateAccount(candidateId: string, password: string) {
   const user = await prisma.user.findUnique({
     where: { id: candidateId },
-    include: { resumes: true, candidateProfile: true },
+    include: { resumes: true, candidateProfile: true, onboardingDocs: true },
   });
   if (!user || user.roleCode !== 'CANDIDATE' || !user.isActive) {
     throw forbidden();
@@ -819,6 +1093,12 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
       fs.unlinkSync(filePath);
     }
   }
+  for (const d of user.onboardingDocs) {
+    const docPath = path.resolve(root, d.storageKey);
+    if (docPath.startsWith(root + path.sep) && fs.existsSync(docPath)) {
+      fs.unlinkSync(docPath);
+    }
+  }
   if (user.candidateProfile?.photoKey) {
     const photoPath = path.resolve(root, user.candidateProfile.photoKey);
     if (photoPath.startsWith(root + path.sep) && fs.existsSync(photoPath)) {
@@ -831,6 +1111,13 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
       where: { candidateId: user.id },
       data: { originalName: 'deleted-resume.pdf', label: null, isDefault: false, deletedAt: new Date() },
     });
+    await tx.onboardingDocument.deleteMany({ where: { candidateId: user.id } });
+    await tx.onboardingFormSubmission.deleteMany({ where: { candidateId: user.id } });
+    await tx.interviewPreparationChecklist.deleteMany({ where: { candidateId: user.id } });
+    await tx.candidateEducation.deleteMany({ where: { userId: user.id } });
+    await tx.candidateExperience.deleteMany({ where: { userId: user.id } });
+    await tx.candidateProject.deleteMany({ where: { userId: user.id } });
+    await tx.candidateCertification.deleteMany({ where: { userId: user.id } });
     await tx.candidateProfile.deleteMany({ where: { userId: user.id } });
     await tx.savedJob.deleteMany({ where: { candidateId: user.id } });
     await tx.jobAlert.deleteMany({ where: { userId: user.id } });
@@ -926,4 +1213,204 @@ export async function deleteCandidateJobAlert(candidateId: string, alertId: stri
   });
   if (!existing) throw notFound('Job alert not found');
   await prisma.jobAlert.delete({ where: { id: existing.id } });
+}
+
+export async function createCandidateEducation(
+  userId: string,
+  input: {
+    institution: string;
+    degree: string;
+    fieldOfStudy?: string | null;
+    startYear: number;
+    endYear?: number | null;
+  },
+) {
+  return prisma.candidateEducation.create({
+    data: {
+      userId,
+      institution: input.institution,
+      degree: input.degree,
+      fieldOfStudy: input.fieldOfStudy?.trim() || null,
+      startYear: input.startYear,
+      endYear: input.endYear ?? null,
+    },
+  });
+}
+
+export async function updateCandidateEducation(
+  userId: string,
+  id: string,
+  input: {
+    institution: string;
+    degree: string;
+    fieldOfStudy?: string | null;
+    startYear: number;
+    endYear?: number | null;
+  },
+) {
+  if (!UUID_REGEX.test(id)) throw notFound('Education record not found');
+  const existing = await prisma.candidateEducation.findFirst({ where: { id, userId } });
+  if (!existing) throw notFound('Education record not found');
+  return prisma.candidateEducation.update({
+    where: { id: existing.id },
+    data: {
+      institution: input.institution,
+      degree: input.degree,
+      fieldOfStudy: input.fieldOfStudy?.trim() || null,
+      startYear: input.startYear,
+      endYear: input.endYear ?? null,
+    },
+  });
+}
+
+export async function deleteCandidateEducation(userId: string, id: string) {
+  if (!UUID_REGEX.test(id)) throw notFound('Education record not found');
+  const existing = await prisma.candidateEducation.findFirst({ where: { id, userId } });
+  if (!existing) throw notFound('Education record not found');
+  await prisma.candidateEducation.delete({ where: { id: existing.id } });
+}
+
+export async function createCandidateExperience(
+  userId: string,
+  input: {
+    company: string;
+    roleTitle: string;
+    location?: string | null;
+    startDate: string;
+    endDate?: string | null;
+    isCurrent: boolean;
+    description?: string | null;
+  },
+) {
+  return prisma.candidateExperience.create({
+    data: {
+      userId,
+      company: input.company,
+      roleTitle: input.roleTitle,
+      location: input.location?.trim() || null,
+      startDate: input.startDate,
+      endDate: input.isCurrent ? null : input.endDate || null,
+      isCurrent: input.isCurrent,
+      description: input.description?.trim() || null,
+    },
+  });
+}
+
+export async function updateCandidateExperience(
+  userId: string,
+  id: string,
+  input: {
+    company: string;
+    roleTitle: string;
+    location?: string | null;
+    startDate: string;
+    endDate?: string | null;
+    isCurrent: boolean;
+    description?: string | null;
+  },
+) {
+  if (!UUID_REGEX.test(id)) throw notFound('Experience record not found');
+  const existing = await prisma.candidateExperience.findFirst({ where: { id, userId } });
+  if (!existing) throw notFound('Experience record not found');
+  return prisma.candidateExperience.update({
+    where: { id: existing.id },
+    data: {
+      company: input.company,
+      roleTitle: input.roleTitle,
+      location: input.location?.trim() || null,
+      startDate: input.startDate,
+      endDate: input.isCurrent ? null : input.endDate || null,
+      isCurrent: input.isCurrent,
+      description: input.description?.trim() || null,
+    },
+  });
+}
+
+export async function deleteCandidateExperience(userId: string, id: string) {
+  if (!UUID_REGEX.test(id)) throw notFound('Experience record not found');
+  const existing = await prisma.candidateExperience.findFirst({ where: { id, userId } });
+  if (!existing) throw notFound('Experience record not found');
+  await prisma.candidateExperience.delete({ where: { id: existing.id } });
+}
+
+export async function createCandidateProject(
+  userId: string,
+  input: { title: string; url?: string | null; highlights: string; skills: string[] },
+) {
+  return prisma.candidateProject.create({
+    data: {
+      userId,
+      title: input.title,
+      url: input.url?.trim() || null,
+      highlights: input.highlights,
+      skills: input.skills,
+    },
+  });
+}
+
+export async function updateCandidateProject(
+  userId: string,
+  id: string,
+  input: { title: string; url?: string | null; highlights: string; skills: string[] },
+) {
+  if (!UUID_REGEX.test(id)) throw notFound('Project record not found');
+  const existing = await prisma.candidateProject.findFirst({ where: { id, userId } });
+  if (!existing) throw notFound('Project record not found');
+  return prisma.candidateProject.update({
+    where: { id: existing.id },
+    data: {
+      title: input.title,
+      url: input.url?.trim() || null,
+      highlights: input.highlights,
+      skills: input.skills,
+    },
+  });
+}
+
+export async function deleteCandidateProject(userId: string, id: string) {
+  if (!UUID_REGEX.test(id)) throw notFound('Project record not found');
+  const existing = await prisma.candidateProject.findFirst({ where: { id, userId } });
+  if (!existing) throw notFound('Project record not found');
+  await prisma.candidateProject.delete({ where: { id: existing.id } });
+}
+
+export async function createCandidateCertification(
+  userId: string,
+  input: { name: string; issuer: string; issuedYear: number; credentialId?: string | null },
+) {
+  return prisma.candidateCertification.create({
+    data: {
+      userId,
+      name: input.name,
+      issuer: input.issuer,
+      issuedYear: input.issuedYear,
+      credentialId: input.credentialId?.trim() || null,
+    },
+  });
+}
+
+export async function updateCandidateCertification(
+  userId: string,
+  id: string,
+  input: { name: string; issuer: string; issuedYear: number; credentialId?: string | null },
+) {
+  if (!UUID_REGEX.test(id)) throw notFound('Certification record not found');
+  const existing = await prisma.candidateCertification.findFirst({ where: { id, userId } });
+  if (!existing) throw notFound('Certification record not found');
+  return prisma.candidateCertification.update({
+    where: { id: existing.id },
+    data: {
+      name: input.name,
+      issuer: input.issuer,
+      issuedYear: input.issuedYear,
+      credentialId: input.credentialId?.trim() || null,
+    },
+  });
+}
+
+export async function deleteCandidateCertification(userId: string, id: string) {
+  if (!UUID_REGEX.test(id)) throw notFound('Certification record not found');
+  const existing = await prisma.candidateCertification.findFirst({ where: { id, userId } });
+  if (!existing) throw notFound('Certification record not found');
+  await prisma.candidateCertification.delete({ where: { id: existing.id } });
 }

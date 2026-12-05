@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, Check, CheckCircle2, CircleAlert, Clock, MessageSquare, Share2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -18,12 +18,30 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
-import { formatSalaryRange, type PublicJobSummary } from './PublicHomePage';
+import { buildJobPostingJsonLd, usePageSeo } from '../lib/seo';
+import { formatSalaryRange, type PublicJobSummary } from '../lib/jobs';
+
+interface SimilarJobSummary {
+  id: string;
+  slug: string;
+  title: string;
+  department: string;
+  location: string;
+  workMode: string;
+  employmentType: string;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryCurrency: string | null;
+  closingAt: string | null;
+  companyName: string;
+  similarityReason: string;
+}
 
 interface PublicJobDetail extends PublicJobSummary {
   description: string;
   requirements: string;
   closingAt?: string | null;
+  similarJobs?: SimilarJobSummary[];
 }
 
 interface ResumeSummary {
@@ -37,6 +55,12 @@ export function PublicJobDetailPage() {
   const { slug } = useParams();
   const { user } = useAuth();
   const isCandidate = user?.role === 'CANDIDATE';
+
+  useEffect(() => {
+    if (isCandidate) {
+      void import('./CandidateApplicationDetailPage');
+    }
+  }, [isCandidate]);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -44,6 +68,7 @@ export function PublicJobDetailPage() {
   const [quickApplyOpen, setQuickApplyOpen] = useState(false);
   const [quickApplyError, setQuickApplyError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [descExpanded, setDescExpanded] = useState(false);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['public', 'job', slug],
@@ -135,6 +160,22 @@ export function PublicJobDetailPage() {
   const match = matchQuery.data?.match;
   const countdown = formatClosingCountdown(job?.closingAt);
 
+  usePageSeo({
+    title: job ? `${job.title} at ${job.companyName} | Smart Recruitment ATS` : 'Job details | Smart Recruitment ATS',
+    description: job
+      ? `${job.title} (${job.department}, ${job.location}, ${job.workMode}) at ${job.companyName}.`
+      : 'Review role requirements, compensation range, and application steps.',
+    canonicalPath: job ? `/jobs/${job.slug}` : '/jobs',
+    ogType: 'article',
+    jsonLd:
+      job && !countdown?.isExpired
+        ? buildJobPostingJsonLd(
+            job,
+            typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173',
+          )
+        : null,
+  });
+
   const handleCopyLink = async () => {
     if (!job) return;
     const ok = await copyTextToClipboard(`${window.location.origin}/jobs/${job.slug}`);
@@ -148,7 +189,7 @@ export function PublicJobDetailPage() {
   };
 
   const content = (
-    <div className="max-w-[920px] space-y-6">
+    <div className="max-w-[920px] min-w-0 space-y-6">
       <Link to="/jobs" className="text-[13px] font-medium text-[var(--color-primary)] hover:underline">
         Back to open jobs
       </Link>
@@ -279,9 +320,30 @@ export function PublicJobDetailPage() {
 
             <section className="space-y-2">
               <h2 className="text-[16px] font-semibold text-[var(--color-text)]">Role overview</h2>
-              <p className="whitespace-pre-line text-[14px] text-[var(--color-text)]">
-                {job.description}
-              </p>
+              {(() => {
+                const limit = 320;
+                const isLong = job.description.length > limit;
+                const visibleText =
+                  isLong && !descExpanded ? `${job.description.slice(0, limit).trimEnd()}...` : job.description;
+                return (
+                  <div className="space-y-2">
+                    <p className="whitespace-pre-line text-[14px] text-[var(--color-text)]">
+                      {visibleText}
+                    </p>
+                    {isLong && (
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="sm"
+                        aria-expanded={descExpanded}
+                        onClick={() => setDescExpanded((v) => !v)}
+                      >
+                        {descExpanded ? 'Show less' : 'Show full description'}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
 
             <section className="space-y-2">
@@ -390,6 +452,59 @@ export function PublicJobDetailPage() {
                   </div>
                 </>
               )}
+            </section>
+          )}
+
+          {/* Similar open roles (same department or >=40% required-skills overlap) */}
+          {job.similarJobs && job.similarJobs.length > 0 && (
+            <section className="saas-card p-6 space-y-4">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                  Similar open roles
+                </h2>
+                <p className="text-[12px] text-[var(--color-text-muted)]">
+                  Published openings sharing this department or at least 40% of required skills
+                </p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {job.similarJobs.map((sim) => {
+                  const simSalary = formatSalaryRange(sim.salaryMin, sim.salaryMax, sim.salaryCurrency);
+                  const simCountdown = formatClosingCountdown(sim.closingAt);
+                  return (
+                    <Link
+                      key={sim.id}
+                      to={`/jobs/${sim.slug}`}
+                      className="block min-w-0 overflow-hidden rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 hover:border-[var(--color-primary)] transition-colors"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          <CompanyTile name={sim.companyName} size="sm" />
+                          <div className="min-w-0">
+                            <p className="truncate text-[14px] font-semibold text-[var(--color-text)]">
+                              {sim.title}
+                            </p>
+                            <p className="truncate text-[12px] text-[var(--color-text-muted)]">
+                              {sim.companyName} · {sim.location}
+                            </p>
+                          </div>
+                        </div>
+                        <Badge tone="violet" className="max-w-full whitespace-normal text-left">
+                          {sim.similarityReason}
+                        </Badge>
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        <Badge tone="info">{sim.workMode}</Badge>
+                        {simSalary && <Badge tone="neutral">{simSalary}</Badge>}
+                        {simCountdown && (
+                          <Badge tone={simCountdown.isClosingSoon ? 'warning' : 'outline'}>
+                            {simCountdown.label}
+                          </Badge>
+                        )}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
             </section>
           )}
         </>

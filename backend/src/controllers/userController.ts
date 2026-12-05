@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import {
   updateNotificationPreferencesSchema,
+  updateSidebarSchema,
   updateThemeSchema,
 } from '@ats/shared';
 import * as userAccountService from '../services/userAccountService.js';
@@ -30,6 +31,19 @@ export const patchTheme: RequestHandler = async (req, res, next) => {
     const result = await userAccountService.updateUserThemePreference(
       req.currentUser!.id,
       input.themePreference,
+    );
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const patchSidebar: RequestHandler = async (req, res, next) => {
+  try {
+    const input = updateSidebarSchema.parse(req.body);
+    const result = await userAccountService.updateUserSidebarPreference(
+      req.currentUser!.id,
+      input.collapsed,
     );
     res.json(result);
   } catch (err) {

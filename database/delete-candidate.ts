@@ -13,7 +13,7 @@ async function deleteCandidateData(emailArg: string | undefined) {
   const email = emailArg.trim().toLowerCase();
   const user = await prisma.user.findUnique({
     where: { email },
-    include: { resumes: true, candidateProfile: true },
+    include: { resumes: true, candidateProfile: true, onboardingDocs: true },
   });
   if (!user || user.roleCode !== 'CANDIDATE') {
     console.error('Candidate account not found.');
@@ -25,6 +25,12 @@ async function deleteCandidateData(emailArg: string | undefined) {
     const filePath = path.join(uploadRoot, r.storageKey);
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
+    }
+  }
+  for (const d of user.onboardingDocs) {
+    const docPath = path.join(uploadRoot, d.storageKey);
+    if (fs.existsSync(docPath)) {
+      fs.unlinkSync(docPath);
     }
   }
   if (user.candidateProfile?.photoKey) {
@@ -39,6 +45,13 @@ async function deleteCandidateData(emailArg: string | undefined) {
       where: { candidateId: user.id },
       data: { originalName: 'deleted-resume.pdf', label: null, isDefault: false, deletedAt: new Date() },
     });
+    await tx.onboardingDocument.deleteMany({ where: { candidateId: user.id } });
+    await tx.onboardingFormSubmission.deleteMany({ where: { candidateId: user.id } });
+    await tx.interviewPreparationChecklist.deleteMany({ where: { candidateId: user.id } });
+    await tx.candidateEducation.deleteMany({ where: { userId: user.id } });
+    await tx.candidateExperience.deleteMany({ where: { userId: user.id } });
+    await tx.candidateProject.deleteMany({ where: { userId: user.id } });
+    await tx.candidateCertification.deleteMany({ where: { userId: user.id } });
     await tx.candidateProfile.deleteMany({ where: { userId: user.id } });
     await tx.savedJob.deleteMany({ where: { candidateId: user.id } });
     await tx.jobAlert.deleteMany({ where: { userId: user.id } });

@@ -207,3 +207,56 @@ export function LaptopChecklistIllustration() {
     </svg>
   );
 }
+
+export function DashboardWelcomeIllustration() {
+  return (
+    <svg
+      width="240"
+      height="112"
+      viewBox="0 0 240 112"
+      fill="none"
+      aria-hidden="true"
+      className="hidden md:block shrink-0"
+    >
+      {/* City skyline backdrop */}
+      <rect x="14" y="54" width="22" height="44" rx="3" fill="#DCE7FB" />
+      <rect x="40" y="38" width="26" height="60" rx="3" fill="#E7EFF9" stroke="#C5D7F8" strokeWidth="1.2" />
+      <rect x="46" y="46" width="5" height="6" rx="1" fill="#2457D6" fillOpacity="0.35" />
+      <rect x="55" y="46" width="5" height="6" rx="1" fill="#2457D6" fillOpacity="0.35" />
+      <rect x="46" y="57" width="5" height="6" rx="1" fill="#5B3FD0" fillOpacity="0.3" />
+      <rect x="70" y="28" width="28" height="70" rx="4" fill="#EEE9FD" stroke="#D7CCF9" strokeWidth="1.2" />
+      <rect x="77" y="37" width="5" height="6" rx="1" fill="#5B3FD0" fillOpacity="0.4" />
+      <rect x="86" y="37" width="5" height="6" rx="1" fill="#2457D6" fillOpacity="0.35" />
+      <rect x="164" y="44" width="24" height="54" rx="3" fill="#E7EFF9" />
+      <rect x="192" y="58" width="20" height="40" rx="3" fill="#DCE7FB" />
+
+      {/* Ground baseline */}
+      <line x1="8" y1="98" x2="232" y2="98" stroke="#A9B4D6" strokeWidth="2" strokeLinecap="round" />
+
+      {/* Workspace laptop centerpiece */}
+      <rect x="92" y="50" width="76" height="44" rx="7" fill="#0F1B3D" stroke="#2457D6" strokeWidth="1.8" />
+      <rect x="98" y="56" width="64" height="32" rx="3" fill="#FFFFFF" />
+      <rect x="104" y="61" width="28" height="5" rx="2.5" fill="#2457D6" />
+      <rect x="104" y="70" width="44" height="4" rx="2" fill="#E1E6F2" />
+      <rect x="104" y="77" width="34" height="4" rx="2" fill="#EEE9FD" />
+      <circle cx="152" cy="74" r="6" fill="#E5F5EC" stroke="#1F7A4D" strokeWidth="1.4" />
+      <path d="M149.5 74L151.3 75.8L154.5 72.3" stroke="#1F7A4D" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M84 94H176L170 102H90L84 94Z" fill="#CBD5EE" stroke="#8F9EC2" strokeWidth="1.2" />
+
+      {/* Launch rocket accent */}
+      <g transform="translate(178 14) rotate(24)">
+        <path
+          d="M14 2C19 8 22 16 20 26H8C6 16 9 8 14 2Z"
+          fill="#2457D6"
+          stroke="#0F1B3D"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <circle cx="14" cy="14" r="3.2" fill="#FFFFFF" />
+        <path d="M8 21L3 27L8 26Z" fill="#5B3FD0" />
+        <path d="M20 21L25 27L20 26Z" fill="#5B3FD0" />
+        <path d="M11 26L14 34L17 26Z" fill="#8A5A00" />
+      </g>
+    </svg>
+  );
+}

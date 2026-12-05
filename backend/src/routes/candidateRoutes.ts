@@ -3,7 +3,11 @@ import multer from 'multer';
 import rateLimit from 'express-rate-limit';
 import {
   analyzeResumeSchema,
+  candidateCertificationSchema,
+  candidateEducationSchema,
+  candidateExperienceSchema,
   candidateProfileSchema,
+  candidateProjectSchema,
   coverLetterSchema,
   createApplicationMessageSchema,
   deleteCandidateAccountSchema,
@@ -178,6 +182,11 @@ candidateRouter.get(
   requireRole('CANDIDATE'),
   candidateController.getMyApplication,
 );
+candidateRouter.get(
+  '/me/applications/:id/pdf',
+  requireRole('CANDIDATE'),
+  candidateController.downloadMyApplicationPdf,
+);
 candidateRouter.post(
   '/me/applications/:id/withdraw',
   requireRole('CANDIDATE'),
@@ -187,6 +196,9 @@ candidateRouter.post(
 
 candidateRouter.get('/me/career-dna', requireRole('CANDIDATE'), candidateController.getCareerDna);
 candidateRouter.get('/me/career-path', requireRole('CANDIDATE'), candidateController.getCareerPath);
+candidateRouter.get('/me/market-insights', requireRole('CANDIDATE'), candidateController.getMarketInsights);
+candidateRouter.get('/me/skill-gaps', requireRole('CANDIDATE'), candidateController.getSkillGaps);
+candidateRouter.get('/me/practice-context', requireRole('CANDIDATE'), candidateController.getPracticeContext);
 candidateRouter.get(
   '/me/cover-letters/template',
   requireRole('CANDIDATE'),
@@ -239,3 +251,59 @@ candidateRouter.post(
   validateBody(reportApplicationMessageSchema),
   candidateController.reportMyApplicationMessage,
 );
+
+candidateRouter.post(
+  '/me/educations',
+  requireRole('CANDIDATE'),
+  validateBody(candidateEducationSchema),
+  candidateController.createMyEducation,
+);
+candidateRouter.patch(
+  '/me/educations/:id',
+  requireRole('CANDIDATE'),
+  validateBody(candidateEducationSchema),
+  candidateController.updateMyEducation,
+);
+candidateRouter.delete('/me/educations/:id', requireRole('CANDIDATE'), candidateController.deleteMyEducation);
+
+candidateRouter.post(
+  '/me/experiences',
+  requireRole('CANDIDATE'),
+  validateBody(candidateExperienceSchema),
+  candidateController.createMyExperience,
+);
+candidateRouter.patch(
+  '/me/experiences/:id',
+  requireRole('CANDIDATE'),
+  validateBody(candidateExperienceSchema),
+  candidateController.updateMyExperience,
+);
+candidateRouter.delete('/me/experiences/:id', requireRole('CANDIDATE'), candidateController.deleteMyExperience);
+
+candidateRouter.post(
+  '/me/projects',
+  requireRole('CANDIDATE'),
+  validateBody(candidateProjectSchema),
+  candidateController.createMyProject,
+);
+candidateRouter.patch(
+  '/me/projects/:id',
+  requireRole('CANDIDATE'),
+  validateBody(candidateProjectSchema),
+  candidateController.updateMyProject,
+);
+candidateRouter.delete('/me/projects/:id', requireRole('CANDIDATE'), candidateController.deleteMyProject);
+
+candidateRouter.post(
+  '/me/certifications',
+  requireRole('CANDIDATE'),
+  validateBody(candidateCertificationSchema),
+  candidateController.createMyCertification,
+);
+candidateRouter.patch(
+  '/me/certifications/:id',
+  requireRole('CANDIDATE'),
+  validateBody(candidateCertificationSchema),
+  candidateController.updateMyCertification,
+);
+candidateRouter.delete('/me/certifications/:id', requireRole('CANDIDATE'), candidateController.deleteMyCertification);

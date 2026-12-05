@@ -18,7 +18,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { ApplicationStatus } from '@ats/shared';
+import type { ApplicationStatus, StatTrendData } from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
 import {
   EmptyState,
@@ -73,6 +73,12 @@ interface HrDashboardData {
     jobTitle: string;
     issuedAt: string | null;
   }>;
+  sparklines?: {
+    openJobs: StatTrendData;
+    applications: StatTrendData;
+    interviews: StatTrendData;
+    hired: StatTrendData;
+  };
 }
 
 interface VolumeResponse {
@@ -146,6 +152,7 @@ export function HrDashboardPage() {
                 tone="blue"
                 icon={<Briefcase className="h-5 w-5" />}
                 to="/hr/jobs"
+                trend={data.sparklines?.openJobs}
               />
               <StatTile
                 label="Applications"
@@ -154,6 +161,7 @@ export function HrDashboardPage() {
                 tone="violet"
                 icon={<FileText className="h-5 w-5" />}
                 to="/hr/pipeline"
+                trend={data.sparklines?.applications}
               />
               <StatTile
                 label="Interviews this week"
@@ -162,6 +170,7 @@ export function HrDashboardPage() {
                 tone="amber"
                 icon={<Calendar className="h-5 w-5" />}
                 to="/hr/interviews"
+                trend={data.sparklines?.interviews}
               />
               <StatTile
                 label="Hired"
@@ -170,6 +179,7 @@ export function HrDashboardPage() {
                 tone="green"
                 icon={<CheckCircle2 className="h-5 w-5" />}
                 to="/hr/offers"
+                trend={data.sparklines?.hired}
               />
             </section>
 

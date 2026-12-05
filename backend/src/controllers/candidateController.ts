@@ -3,7 +3,11 @@ import path from 'node:path';
 import type { RequestHandler } from 'express';
 import {
   analyzeResumeSchema,
+  candidateCertificationSchema,
+  candidateEducationSchema,
+  candidateExperienceSchema,
   candidateProfileSchema,
+  candidateProjectSchema,
   coverLetterSchema,
   createApplicationMessageSchema,
   deleteCandidateAccountSchema,
@@ -104,11 +108,17 @@ export const downloadMyResume: RequestHandler = async (req, res, next) => {
       throw notFound('Resume file not found');
     }
 
+    const wantsInline = req.query.inline === '1' && resume.mimeType === 'application/pdf';
+    const safeName = resume.originalName.replace(/"/g, '');
     res.setHeader('Content-Type', resume.mimeType);
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${resume.originalName.replace(/"/g, '')}"`,
+      `${wantsInline ? 'inline' : 'attachment'}; filename="${safeName}"`,
     );
+    if (wantsInline) {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'self'");
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
     fs.createReadStream(fullPath).pipe(res);
@@ -154,8 +164,8 @@ export const submitApplication: RequestHandler = async (req, res, next) => {
 
 export const listMyApplications: RequestHandler = async (req, res, next) => {
   try {
-    const data = await candidateService.listCandidateApplications(req.currentUser!.id);
-    res.json({ data });
+    const result = await candidateService.listCandidateApplications(req.currentUser!.id);
+    res.json(result);
   } catch (err) {
     next(err);
   }
@@ -168,6 +178,22 @@ export const getMyApplication: RequestHandler = async (req, res, next) => {
       String(req.params.id),
     );
     res.json({ application });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadMyApplicationPdf: RequestHandler = async (req, res, next) => {
+  try {
+    const { filename, pdf } = await candidateService.generateCandidateApplicationPdf(
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(pdf);
   } catch (err) {
     next(err);
   }
@@ -371,6 +397,33 @@ export const getCareerDna: RequestHandler = async (req, res, next) => {
   }
 };
 
+export const getMarketInsights: RequestHandler = async (_req, res, next) => {
+  try {
+    const data = await careerService.getCandidateJobMarketInsights();
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getSkillGaps: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await careerService.getCandidateSkillGapOverview(req.currentUser!.id);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getPracticeContext: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await careerService.getCandidatePracticeContext(req.currentUser!.id);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const getCareerPath: RequestHandler = async (req, res, next) => {
   try {
     const data = await careerService.getCandidateCareerPath(req.currentUser!.id);
@@ -482,6 +535,138 @@ export const reportMyApplicationMessage: RequestHandler = async (req, res, next)
       input.reason,
     );
     res.json({ message });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createMyEducation: RequestHandler = async (req, res, next) => {
+  try {
+    const input = candidateEducationSchema.parse(req.body);
+    const item = await candidateService.createCandidateEducation(req.currentUser!.id, input);
+    res.status(201).json({ education: item });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateMyEducation: RequestHandler = async (req, res, next) => {
+  try {
+    const input = candidateEducationSchema.parse(req.body);
+    const item = await candidateService.updateCandidateEducation(
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ education: item });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteMyEducation: RequestHandler = async (req, res, next) => {
+  try {
+    await candidateService.deleteCandidateEducation(req.currentUser!.id, String(req.params.id));
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createMyExperience: RequestHandler = async (req, res, next) => {
+  try {
+    const input = candidateExperienceSchema.parse(req.body);
+    const item = await candidateService.createCandidateExperience(req.currentUser!.id, input);
+    res.status(201).json({ experience: item });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateMyExperience: RequestHandler = async (req, res, next) => {
+  try {
+    const input = candidateExperienceSchema.parse(req.body);
+    const item = await candidateService.updateCandidateExperience(
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ experience: item });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteMyExperience: RequestHandler = async (req, res, next) => {
+  try {
+    await candidateService.deleteCandidateExperience(req.currentUser!.id, String(req.params.id));
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createMyProject: RequestHandler = async (req, res, next) => {
+  try {
+    const input = candidateProjectSchema.parse(req.body);
+    const item = await candidateService.createCandidateProject(req.currentUser!.id, input);
+    res.status(201).json({ project: item });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateMyProject: RequestHandler = async (req, res, next) => {
+  try {
+    const input = candidateProjectSchema.parse(req.body);
+    const item = await candidateService.updateCandidateProject(
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ project: item });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteMyProject: RequestHandler = async (req, res, next) => {
+  try {
+    await candidateService.deleteCandidateProject(req.currentUser!.id, String(req.params.id));
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createMyCertification: RequestHandler = async (req, res, next) => {
+  try {
+    const input = candidateCertificationSchema.parse(req.body);
+    const item = await candidateService.createCandidateCertification(req.currentUser!.id, input);
+    res.status(201).json({ certification: item });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateMyCertification: RequestHandler = async (req, res, next) => {
+  try {
+    const input = candidateCertificationSchema.parse(req.body);
+    const item = await candidateService.updateCandidateCertification(
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ certification: item });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteMyCertification: RequestHandler = async (req, res, next) => {
+  try {
+    await candidateService.deleteCandidateCertification(req.currentUser!.id, String(req.params.id));
+    res.status(204).send();
   } catch (err) {
     next(err);
   }

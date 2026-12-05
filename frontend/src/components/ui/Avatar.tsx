@@ -60,6 +60,8 @@ export function PersonAvatar({
         src={photoUrl}
         alt=""
         aria-hidden="true"
+        loading="lazy"
+        decoding="async"
         onError={() => setImgError(true)}
         className={`shrink-0 rounded-full border border-[var(--color-border)] object-cover ${sizeClass}`}
       />
