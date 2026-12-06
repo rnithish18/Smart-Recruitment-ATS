@@ -66,6 +66,8 @@ The system supports several companies. Each company's data is isolated.
 | Edit own profile links | No | Own | No | No |
 | View candidate profile links | No | Own | Applicants to own company | Applicants to own company |
 | Save, remove, or view own saved jobs | No | Own | No | No |
+| Career roadmap, achievements & practice counter | No | Own | No | No |
+| Career assistant chat history (get/post/delete) | No | Own (read-only rule-based assistant) | No | No |
 
 Account rules:
 - Only candidates can self-register. A registration request can never choose a role or company.
@@ -445,3 +447,29 @@ All features below run locally with deterministic server rules, without external
 - **Saved jobs:** Candidate-only `saved_jobs` table (`POST/DELETE /me/saved-jobs/:jobId`, `GET /me/saved-jobs`), bookmark button on job cards and details, and a Candidate Saved Jobs view (`/candidate/saved-jobs`).
 - **Quick search (`Ctrl+K` / top bar):** Keyboard-accessible command dialog (`Ctrl+K` / `Cmd+K` and top bar trigger) to jump to workspace pages and search open jobs/candidates cleanly with focus management.
 - **Interview prep:** `"Prepare"` action on each upcoming interview opening `/candidate/practice?jobId=...` for that role.
+
+## 21. Candidate Career Cockpit, Career Tools & Offline Assistant
+
+All cockpit metrics, career guidance, achievement counters, and Career assistant responses run deterministically on local Postgres data and `shared/` rule tables without external AI models, external URLs, or cross-candidate comparisons.
+
+### 21.1 Honesty & Visual Constraints
+- Every stat tile delta badge (`"+N from last week"` or percentage) is rendered only when the prior 7-day period has `>= 5` real records; otherwise it is hidden.
+- Stat tile sparklines are hidden completely whenever all 7 series values are zero or absent (no flat placeholder lines).
+- Sidebar header accommodates `56px` `BrandLogo` alongside `"Smart Recruitment ATS"` (maximum 2 lines) and `"Hire Smarter. Grow Faster."` (1 line), tightening vertical nav padding so `"My profile"`, the single Candidate `"Grow your career"` shortcut card (`/candidate/career`), and the pinned bottom user card fit without an inner scrollbar at standard laptop viewport heights (`768px`–`900px`).
+
+### 21.2 Dashboard Cockpit Sections
+- **Welcome hero:** Deep navy-to-violet gradient banner with `"Welcome back, <first name>"`, inline SVG waving hand, real weekly context (`interviewsThisWeek` / `applicationsThisWeek` / profile completion), `Explore jobs` + `My applications` CTAs, and lazy-loaded original SVG laptop scene showing unmodified `/brand/logo-v2.png` with gently circling glowing orbit ring and 3 drifting feature cards (static under `prefers-reduced-motion`).
+- **Four cockpit tiles:** `Open jobs`, `My applications`, `Upcoming interviews`, `Pending offers` (offer-specific caption `"View offers"` / `"Review offer"`, never saved-jobs copy), chevron opening the corresponding view.
+- **Recommended jobs for you:** Top 3 published openings scored by Smart match with matched vs missing skill chips, `"Matches N of M skills"`, salary band, work mode, bookmark button, `"Apply now"` confirmation apply, or `"Add your skills to see matches"` link when candidate skills are empty.
+- **Profile completion & Today's focus & Your week:** Circular completion ring with 5 clickable checklist groups (`Personal information`, `Skills and experience`, `Resume`, `Portfolio links`, `Photo`), top-3 ordered rule-based `"Today's focus"` actions (`"You are all caught up"` when clear), 7-day `"Your week"` counts (`applicationsSent`, `interviewsAttended`, `profileUpdates`; or `"Not enough data"` when zero), and horizontal `"Application journey"` timeline (`Submitted` -> `Under review` -> `Shortlisted` -> `Interview` -> `Selected` -> `Offered` / `Rejected` / `Withdrawn`, real history dates, zero internal reasons) reused on `/candidate/applications`.
+
+### 21.3 Candidate Career Tools & Practice Report
+- **Career roadmap (`GET /api/me/career-roadmap`):** Step-by-step missing skills for a chosen `CAREER_LADDERS` role ordered by current open published job demand (`jobsCount`), paired with plain `"Search: ..."` phrases (no external links) and live profile completion progress bar.
+- **Skill constellation:** Interactive SVG constellation on Career DNA grouping owned skills (lit) and target-role missing skills (dim) around `SKILL_DNA_DIMENSIONS`, with keyboard focus/hover inspection and a toggleable accessible table view.
+- **Achievements (`GET /api/me/achievements`):** Ten event-based badges (`Profile complete`, `Resume added`, `Photo added`, `Link added`, `5 skills listed`, `First application`, `Interview scheduled`, `Offer accepted`, `Onboarding complete`, `First practice session`), locked progress rings, and simple badge-count level (`practiceSessionsCount` tracked as a single integer via `POST /api/me/practice-sessions`; no streaks or peer rankings).
+- **Interview performance view:** Client-side self-check and STAR structure analysis (`structure`, `specifics`, `numbers`, `length`) on `/candidate/practice`, labelled `"Practice checklist, not an assessment"`.
+
+### 21.4 Persisted Rule-Based Career Assistant
+- **Backend (`backend/src/assistant/`):** Clean deterministic `assistantBrain` engine implementing status lookup, Smart match recommendations, skill-gap summaries, onboarding next steps, practice prep shortcuts, plain job field summaries, hiring stage explanations, and strictly whitelisted internal routes (`/jobs`, `/candidate/*`). Read-only: zero database mutations except saving chat messages in `assistant_messages`.
+- **Endpoints:** `GET /api/me/assistant/messages`, `POST /api/me/assistant/messages` (rate-limited, Zod `.strict()` validated), and `DELETE /api/me/assistant/messages`, strictly candidate-scoped (owned user ID only; staff receive `403`, foreign IDs return `404`).
+- **Floating widget:** Accessible bottom-right trigger (`>= 44px`) with animated glowing border and original SVG robot avatar, dismissible once-per-session speech bubble, expandable drawer with persisted history, suggested prompts, typing state, `aria-live` updates, `"Delete all"` button, `Escape` focus return, and `Ctrl+K` quick action integration.

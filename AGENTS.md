@@ -45,9 +45,10 @@ Modern SaaS dashboard: soft pastel page background with a faint blue-violet wash
 
 ### Do not do this
 
-- No glass blur, 3D renders, emoji, or animated logo; glow and neon are allowed only in the startup preloader (`#ats-preloader`) and supplied brand logo (`logo-v2.png`), never elsewhere in the UI; no stock or placeholder photos (the only photos are ones a candidate uploads for themselves).
-- No invented numbers, no hardcoded demo data, and no "+32%" trend badge unless computed from real data. Show "Not enough data" when there is not enough data.
-- No marketing words such as seamless, elevate, unlock, supercharge, empower, or AI-powered. Never write "AI" anywhere in the product.
+- No glass blur, 3D renders, emoji, or animated logo; glow and neon are allowed only in the startup preloader (`#ats-preloader`), supplied brand logo (`logo-v2.png`), candidate hero orbit ring, and Career assistant button, never elsewhere in the UI; no stock, placeholder, or cartoon photos of people (the only photos are ones a candidate uploads for themselves).
+- Every number, percentage, and change figure must come from real data. Show a change figure (`+2 from last week`) only when the previous period has at least 5 data points; otherwise hide it. Never show a flat or fake sparkline: hide sparklines when there is no non-zero data. Show "Not enough data" when activity history is empty.
+- No marketing words such as seamless, elevate, unlock, supercharge, empower, or AI-powered. Keep match scores rule-based as "Smart match" and the assistant as "Career assistant". The word "AI" may appear only where a real model is configured and user-consented (with "AI-generated. Check before using."); while no model is connected, never write "AI" anywhere in the product or docs. No ranking or comparison with other candidates ("top N percent").
+- Reduced motion turns every animation off, and nothing animated may delay content.
 - No lorem ipsum, "John Doe", "Acme", or real company logos. Companies stay the fictional ones from the seed.
 - Do not copy or trace any reference artwork. Draw simple original inline SVGs in the brand colours for empty states (calendar, clipboard, search).
 
@@ -81,7 +82,7 @@ Build each one once in `frontend/src/components/ui`, show all its states on `/st
 
 ### Shell, layout and behaviour
 
-- Unified shell for all three roles (Admin, HR, Candidate): 248px left sidebar (drawer below 1024px) with logo block, nav items with icons, and user card at the bottom (initials, name, role, sign out — no promo card).
+- Unified shell for all three roles (Admin, HR, Candidate): collapsible left sidebar (drawer below 1024px) with logo block (`Smart Recruitment ATS` on at most 2 lines and `Hire Smarter. Grow Faster.` on 1 line, fitting at standard laptop heights without clipping `My profile`), nav items with 20px icons, an optional single Candidate `"Grow your career"` shortcut card linking to `/candidate/career` (collapsed to hidden rail in icon mode), and the user card always visible at the bottom.
 - Top bar: page title, search box (candidates list for HR/Admin, jobs list for Candidate), notification bell (real items + count badge hidden at zero), user menu.
 - Public home and login get a slim gradient intro band with "Hire smarter. Grow faster." and four honest rule-based feature points (Smart match, One-click apply, Hiring analytics, Secure uploads).
 - Every view keeps loading, empty, error, and success states, and works at 390px wide (mobile) and 1440px wide (desktop).
@@ -111,7 +112,7 @@ Target WCAG 2.2 AA: everything works by keyboard, 2px focus ring, labelled contr
   - Keep clear space of at least one-quarter of the mark's width around it (`>= 10px` for `40px`), and never render below `24px`.
 - **Not allowed:**
   - Never place the product logo on candidate emails or offer letter PDFs (those use the hiring company's name).
-  - Glow and neon effects are allowed only in the startup preloader (`#ats-preloader`) and supplied brand logo (`logo-v2.png`); never copy glow or neon effects into any other interface surfaces or controls.
+  - Glow and neon effects are allowed only in the startup preloader (`#ats-preloader`), supplied brand logo (`logo-v2.png`), candidate hero orbit, and Career assistant trigger; never copy glow or neon effects into any other interface surfaces or controls.
 
 ## Git
 
