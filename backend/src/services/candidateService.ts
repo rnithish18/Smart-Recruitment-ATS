@@ -987,6 +987,7 @@ export async function exportCandidateDataJson(candidateId: string) {
       },
       jobAlerts: { orderBy: { createdAt: 'desc' } },
       coverLetters: { orderBy: { updatedAt: 'desc' } },
+      assistantMessages: { orderBy: { createdAt: 'asc' } },
       notificationPrefs: true,
     },
   });
@@ -1002,6 +1003,7 @@ export async function exportCandidateDataJson(candidateId: string) {
       fullName: user.fullName,
       emailVerified: Boolean(user.emailVerifiedAt),
       themePreference: user.themePreference,
+      practiceSessionsCount: user.practiceSessionsCount,
       createdAt: user.createdAt.toISOString(),
     },
     profile: user.candidateProfile
@@ -1069,6 +1071,12 @@ export async function exportCandidateDataJson(candidateId: string) {
     experiences: user.experiences,
     projects: user.projects,
     certifications: user.certifications,
+    assistantMessages: user.assistantMessages.map((m) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+      createdAt: m.createdAt.toISOString(),
+    })),
   };
 }
 
@@ -1127,6 +1135,7 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
       data: { body: '[Message removed upon account deletion]' },
     });
     await tx.inAppNotification.deleteMany({ where: { userId: user.id } });
+    await tx.assistantMessage.deleteMany({ where: { userId: user.id } });
     await tx.userNotificationPreference.deleteMany({ where: { userId: user.id } });
     await tx.authToken.deleteMany({ where: { userId: user.id } });
     await tx.application.updateMany({
@@ -1141,6 +1150,7 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
         passwordHash: 'ANONYMIZED',
         isActive: false,
         emailVerifiedAt: null,
+        practiceSessionsCount: 0,
       },
     });
     await tx.$executeRaw`DELETE FROM sessions WHERE sess::jsonb ->> 'userId' = ${user.id}`;
