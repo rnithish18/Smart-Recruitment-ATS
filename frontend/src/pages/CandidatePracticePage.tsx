@@ -9,6 +9,7 @@ import {
   type PracticeDifficulty,
   type PracticeMode,
 } from '@ats/shared';
+import { CandidatePageBanner } from '../components/CandidatePageBanner';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -241,18 +242,11 @@ export function CandidatePracticePage() {
   return (
     <CandidateShell title="Interview practice">
       <div className="max-w-[920px] space-y-6">
-        <div
-          className="rounded-[16px] border border-[var(--color-border)] p-5 space-y-3"
-          style={{ background: 'var(--gradient-header-wash)' }}
-        >
-          <div className="flex items-center gap-2 text-[15px] font-semibold text-[var(--color-text)]">
-            <MessageSquare className="h-4 w-4 text-[var(--color-primary)]" />
-            <span>Self-guided question bank & STAR notes</span>
-          </div>
-          <p className="text-[13px] text-[var(--color-text-muted)]">
-            Switch between General, Technical, Behavioural, and Resume prompts tailored to your profile skills, resume checks, or a target role. Notes, checklists, and practice history stay strictly in your browser (localStorage) and are never sent to servers or hiring teams.
-          </p>
-        </div>
+        <CandidatePageBanner
+          icon={<MessageSquare className="h-5 w-5" />}
+          title="Self-guided question bank & STAR notes"
+          description="Switch between General, Technical, Behavioural, and Resume prompts tailored to your profile skills, resume checks, or a target role. Notes, checklists, and practice history stay strictly in your browser (localStorage) and are never sent to hiring teams."
+        />
 
         {jobsQuery.isLoading && <Skeleton className="h-24 w-full" />}
         {jobsQuery.isError && (

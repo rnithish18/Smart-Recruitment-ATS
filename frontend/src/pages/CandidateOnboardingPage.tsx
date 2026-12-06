@@ -12,6 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { OnboardingDocumentType, OnboardingTaskStatus } from '@ats/shared';
+import { CandidatePageBanner } from '../components/CandidatePageBanner';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -598,6 +599,20 @@ export function CandidateOnboardingPage() {
 
   return (
     <CandidateShell title="Onboarding tasks">
+      <div className="max-w-[920px] space-y-6">
+        <CandidatePageBanner
+          icon={<FileCheck2 className="h-5 w-5" />}
+          title="Pre-joining checklist & documents"
+          description="Submit your employee information form, upload required onboarding documents, and unlock your completion certificate once every item is verified."
+          rightSlot={
+            workflows.length > 0 ? (
+              <Badge tone="info" className="tabular-nums">
+                {workflows.length} active {workflows.length === 1 ? 'workflow' : 'workflows'}
+              </Badge>
+            ) : undefined
+          }
+        />
+
       {isLoading && <TableSkeleton rows={4} />}
       {isError && (
         <ErrorState message="Could not load onboarding tasks." onRetry={() => refetch()} />
@@ -609,7 +624,7 @@ export function CandidateOnboardingPage() {
         />
       )}
       {data && workflows.length > 0 && (
-        <div className="max-w-[920px] space-y-8">
+        <div className="space-y-8">
           {workflows.map((wf) => (
             <OnboardingWorkflowCard
               key={wf.applicationId}
@@ -621,6 +636,7 @@ export function CandidateOnboardingPage() {
           ))}
         </div>
       )}
+      </div>
     </CandidateShell>
   );
 }

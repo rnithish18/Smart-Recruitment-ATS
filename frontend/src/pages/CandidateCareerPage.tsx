@@ -33,6 +33,7 @@ import type {
   PaginatedResponse,
 } from '@ats/shared';
 import type { MissingConstellationNode } from '../components/SkillConstellation';
+import { CandidatePageBanner } from '../components/CandidatePageBanner';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -446,16 +447,18 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
   return (
     <CandidateShell title="Career tools" fullWidth>
       <div className="space-y-6">
-        <div className="saas-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[13px] text-[var(--color-text-muted)]">
-            Rule-based tools built from your own saved profile data and live open jobs. Hiring teams never view your Career tools outputs.
-          </p>
-          <Link to="/candidate/practice" className="shrink-0">
-            <Button variant="secondary" size="sm">
-              Open interview practice
-            </Button>
-          </Link>
-        </div>
+        <CandidatePageBanner
+          icon={<Compass className="h-5 w-5" />}
+          title="Rule-based career planning workspace"
+          description="Explore your Skill constellation, Career roadmap ordered by open job demand, achievement milestones, cover letters, and resume templates. Hiring teams never view your Career tools outputs."
+          rightSlot={
+            <Link to="/candidate/practice" className="shrink-0">
+              <Button variant="secondary" size="sm">
+                Open interview practice
+              </Button>
+            </Link>
+          }
+        />
 
         <section aria-label="Career tools hub" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {hubTiles.map((tile) => {
