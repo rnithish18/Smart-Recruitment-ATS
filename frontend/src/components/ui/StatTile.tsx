@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { StatTrendData } from '@ats/shared';
 import { CountUpNumber } from './CompletionRing';
@@ -82,6 +82,9 @@ export function StatTile({ label, value, sublabel, tone, icon, to, linkLabel, tr
   const style = tileStyles[tone];
   const renderedValue = typeof value === 'number' ? <CountUpNumber value={value} /> : value;
   const hasRealDelta = Boolean(trend && trend.previousCount >= 5 && trend.delta !== null && trend.percent !== null);
+  const hasNonZeroSparkline = Boolean(
+    trend && trend.series.length === 7 && trend.series.some((point) => point > 0),
+  );
 
   const inner = (
     <div
@@ -105,24 +108,24 @@ export function StatTile({ label, value, sublabel, tone, icon, to, linkLabel, tr
         </div>
       </div>
 
-      {(sublabel || trend) && (
+      {(sublabel || to || hasRealDelta || hasNonZeroSparkline) && (
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <div className="min-w-0 flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--color-text-muted)] tabular-nums">
             {sublabel && <span>{sublabel}</span>}
-            {to && <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />}
-            {hasRealDelta && trend && trend.percent !== null && (
+            {to && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />}
+            {hasRealDelta && trend && trend.delta !== null && (
               <span
                 className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[11px] font-medium ${
-                  trend.percent >= 0
+                  trend.delta >= 0
                     ? 'bg-[var(--color-success-soft)] text-[var(--color-success)]'
                     : 'bg-[var(--color-warning-soft)] text-[var(--color-warning)]'
                 }`}
               >
-                {trend.percent > 0 ? `+${trend.percent}%` : `${trend.percent}%`} 7d
+                {trend.delta > 0 ? `+${trend.delta} from last week` : `${trend.delta} from last week`}
               </span>
             )}
           </div>
-          {trend && trend.series.length === 7 && <Sparkline series={trend.series} stroke={style.stroke} />}
+          {hasNonZeroSparkline && trend && <Sparkline series={trend.series} stroke={style.stroke} />}
         </div>
       )}
     </div>

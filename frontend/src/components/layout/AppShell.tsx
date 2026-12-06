@@ -240,47 +240,47 @@ function UnifiedShell({
     mode === 'candidate' ? (notifQuery.data?.profileSummary?.photoUrl ?? null) : null;
 
   const hrNav: NavItem[] = [
-    { to: '/hr', label: 'Dashboard', icon: <LayoutDashboard className="h-[18px] w-[18px]" />, end: true },
-    { to: '/hr/jobs', label: 'Jobs', icon: <Briefcase className="h-[18px] w-[18px]" /> },
-    { to: '/hr/pipeline', label: 'Pipeline', icon: <Kanban className="h-[18px] w-[18px]" /> },
-    { to: '/hr/candidates', label: 'Candidates', icon: <Users className="h-[18px] w-[18px]" /> },
-    { to: '/hr/interviews', label: 'Interviews', icon: <Calendar className="h-[18px] w-[18px]" /> },
-    { to: '/hr/offers', label: 'Offers', icon: <FileText className="h-[18px] w-[18px]" /> },
+    { to: '/hr', label: 'Dashboard', icon: <LayoutDashboard className="h-5 w-5" />, end: true },
+    { to: '/hr/jobs', label: 'Jobs', icon: <Briefcase className="h-5 w-5" /> },
+    { to: '/hr/pipeline', label: 'Pipeline', icon: <Kanban className="h-5 w-5" /> },
+    { to: '/hr/candidates', label: 'Candidates', icon: <Users className="h-5 w-5" /> },
+    { to: '/hr/interviews', label: 'Interviews', icon: <Calendar className="h-5 w-5" /> },
+    { to: '/hr/offers', label: 'Offers', icon: <FileText className="h-5 w-5" /> },
     {
       to: '/hr/offer-templates',
       label: 'Offer templates',
-      icon: <ClipboardList className="h-[18px] w-[18px]" />,
+      icon: <ClipboardList className="h-5 w-5" />,
     },
-    { to: '/hr/onboarding', label: 'Onboarding', icon: <CheckSquare className="h-[18px] w-[18px]" /> },
-    { to: '/hr/analytics', label: 'Analytics', icon: <BarChart3 className="h-[18px] w-[18px]" /> },
+    { to: '/hr/onboarding', label: 'Onboarding', icon: <CheckSquare className="h-5 w-5" /> },
+    { to: '/hr/analytics', label: 'Analytics', icon: <BarChart3 className="h-5 w-5" /> },
   ];
 
   const adminNav: NavItem[] = [
-    { to: '/admin', label: 'Admin overview', icon: <Shield className="h-[18px] w-[18px]" />, end: true },
-    { to: '/admin/users', label: 'Users and roles', icon: <Users className="h-[18px] w-[18px]" /> },
-    { to: '/admin/company', label: 'Company settings', icon: <Building2 className="h-[18px] w-[18px]" /> },
-    { to: '/admin/activity', label: 'Activity log', icon: <Activity className="h-[18px] w-[18px]" /> },
-    { to: '/admin/notifications', label: 'Email log', icon: <Bell className="h-[18px] w-[18px]" /> },
+    { to: '/admin', label: 'Admin overview', icon: <Shield className="h-5 w-5" />, end: true },
+    { to: '/admin/users', label: 'Users and roles', icon: <Users className="h-5 w-5" /> },
+    { to: '/admin/company', label: 'Company settings', icon: <Building2 className="h-5 w-5" /> },
+    { to: '/admin/activity', label: 'Activity log', icon: <Activity className="h-5 w-5" /> },
+    { to: '/admin/notifications', label: 'Email log', icon: <Bell className="h-5 w-5" /> },
   ];
 
   const candidateNav: NavItem[] = [
-    { to: '/candidate', label: 'Dashboard', icon: <LayoutDashboard className="h-[18px] w-[18px]" />, end: true },
-    { to: '/jobs', label: 'Browse jobs', icon: <Compass className="h-[18px] w-[18px]" /> },
-    { to: '/candidate/saved-jobs', label: 'Saved jobs', icon: <Bookmark className="h-[18px] w-[18px]" /> },
-    { to: '/candidate/applications', label: 'My applications', icon: <FileText className="h-[18px] w-[18px]" /> },
-    { to: '/candidate/interviews', label: 'My interviews', icon: <Calendar className="h-[18px] w-[18px]" /> },
-    { to: '/candidate/onboarding', label: 'Onboarding', icon: <CheckSquare className="h-[18px] w-[18px]" /> },
+    { to: '/candidate', label: 'Dashboard', icon: <LayoutDashboard className="h-5 w-5" />, end: true },
+    { to: '/jobs', label: 'Browse jobs', icon: <Compass className="h-5 w-5" /> },
+    { to: '/candidate/saved-jobs', label: 'Saved jobs', icon: <Bookmark className="h-5 w-5" /> },
+    { to: '/candidate/applications', label: 'My applications', icon: <FileText className="h-5 w-5" /> },
+    { to: '/candidate/interviews', label: 'My interviews', icon: <Calendar className="h-5 w-5" /> },
+    { to: '/candidate/onboarding', label: 'Onboarding', icon: <CheckSquare className="h-5 w-5" /> },
     {
       to: '/candidate/career',
       label: 'Career tools',
-      icon: <ClipboardList className="h-[18px] w-[18px]" />,
+      icon: <ClipboardList className="h-5 w-5" />,
     },
     {
       to: '/candidate/practice',
       label: 'Practice interview',
-      icon: <MessageSquare className="h-[18px] w-[18px]" />,
+      icon: <MessageSquare className="h-5 w-5" />,
     },
-    { to: '/candidate/profile', label: 'My profile', icon: <UserCheck className="h-[18px] w-[18px]" /> },
+    { to: '/candidate/profile', label: 'My profile', icon: <UserCheck className="h-5 w-5" /> },
   ];
 
   const quickSearchPages: QuickNavEntry[] =
@@ -310,8 +310,8 @@ function UnifiedShell({
         aria-label={isCollapsed ? item.label : undefined}
         onClick={() => setDrawerOpen(false)}
         className={({ isActive }) =>
-          `flex min-h-[40px] items-center rounded-[10px] text-[13px] font-medium transition-colors duration-150 ${
-            isCollapsed ? 'justify-center px-2' : 'gap-3 px-3'
+          `flex min-h-[44px] lg:min-h-[34px] items-center rounded-[10px] text-[13px] font-medium transition-colors duration-150 ${
+            isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5'
           } ${
             isActive
               ? 'text-white'
@@ -343,23 +343,32 @@ function UnifiedShell({
       className="flex h-full flex-col justify-between text-[var(--sidebar-text)]"
       style={{ background: 'var(--gradient-sidebar)' }}
     >
-      <div className={`flex-1 overflow-y-auto overflow-x-visible py-5 space-y-6 ${isCollapsed ? 'px-2.5' : 'px-4'}`}>
-        <div className={`flex items-start ${isCollapsed ? 'flex-col items-center gap-3' : 'justify-between gap-2'}`}>
+      <div
+        data-testid="sidebar-scroll-area"
+        className={`flex-1 overflow-y-auto overflow-x-visible py-3.5 space-y-3 ${isCollapsed ? 'px-2.5' : 'px-3'}`}
+      >
+        <div className={`flex ${isCollapsed ? 'flex-col items-center gap-2.5' : 'items-start justify-between gap-1.5'}`}>
           <Link
             to={mode === 'candidate' ? '/candidate' : user?.role === 'ADMIN' ? '/admin' : '/hr'}
             onClick={() => setDrawerOpen(false)}
-            className={`flex items-center ${isCollapsed ? 'justify-center p-1' : 'gap-3 p-1 min-w-0'}`}
+            className={`flex items-start ${isCollapsed ? 'justify-center p-0.5' : 'gap-2.5 min-w-0 flex-1'}`}
           >
             <BrandLogo
               alt={isCollapsed ? 'Smart Recruitment ATS' : ''}
               size={isCollapsed ? 'md' : 'lg'}
             />
             {!isCollapsed && (
-              <div className="min-w-0">
-                <p className="text-[14px] font-semibold leading-snug text-white">
+              <div className="min-w-0 flex-1 pt-0.5">
+                <p
+                  data-testid="sidebar-brand-title"
+                  className="text-[13.5px] font-semibold leading-[1.2] text-white"
+                >
                   Smart Recruitment ATS
                 </p>
-                <p className="mt-0.5 text-[11px] font-medium text-[var(--sidebar-text-muted)]">
+                <p
+                  data-testid="sidebar-brand-tagline"
+                  className="mt-1 whitespace-nowrap text-[11px] font-medium leading-[1.2] text-[var(--sidebar-text-muted)]"
+                >
                   Hire Smarter. Grow Faster.
                 </p>
               </div>
@@ -372,7 +381,7 @@ function UnifiedShell({
             aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-expanded={!isCollapsed}
             title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="hidden lg:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-white/15 text-[var(--sidebar-text-muted)] hover:bg-white/10 hover:text-white cursor-pointer"
+            className="hidden lg:inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-white/15 text-[var(--sidebar-text-muted)] hover:bg-white/10 hover:text-white cursor-pointer"
           >
             {isCollapsed ? (
               <PanelLeftOpen className="h-4 w-4" />
@@ -383,9 +392,30 @@ function UnifiedShell({
         </div>
 
         {mode === 'candidate' ? (
-          <nav aria-label="Candidate navigation" className="space-y-1">
-            {candidateNav.map((item) => renderNavLink(item, isCollapsed))}
-          </nav>
+          <>
+            <nav aria-label="Candidate navigation" className="space-y-0.5">
+              {candidateNav.map((item) => renderNavLink(item, isCollapsed))}
+            </nav>
+            {!isCollapsed && (
+              <div
+                data-testid="sidebar-career-card"
+                className="rounded-[12px] border border-white/15 bg-white/8 p-2.5 space-y-1.5"
+              >
+                <p className="text-[12.5px] font-semibold text-white">Grow your career</p>
+                <p className="text-[11px] leading-snug text-[var(--sidebar-text-muted)]">
+                  Skill gaps, roadmap and badges are in Career tools
+                </p>
+                <Link
+                  to="/candidate/career"
+                  onClick={() => setDrawerOpen(false)}
+                  className="inline-flex min-h-[28px] items-center rounded-[8px] px-2.5 py-1 text-[11.5px] font-medium text-white hover:opacity-95"
+                  style={{ background: 'var(--gradient-brand)' }}
+                >
+                  Explore now
+                </Link>
+              </div>
+            )}
+          </>
         ) : (
           <>
             <nav aria-label="Staff navigation" className="space-y-1">
@@ -408,7 +438,7 @@ function UnifiedShell({
       </div>
 
       {/* User card pinned at bottom with interactive menu & sign out */}
-      <div ref={sidebarMenuRef} className="relative border-t border-white/15 p-3">
+      <div ref={sidebarMenuRef} data-testid="sidebar-user-card" className="relative border-t border-white/15 p-2.5">
         {sidebarMenuOpen && (
           <div
             role="menu"
@@ -510,7 +540,7 @@ function UnifiedShell({
           onClick={handleLogout}
           title={isCollapsed ? 'Sign out' : undefined}
           aria-label="Sign out"
-          className={`mt-2 flex min-h-[36px] w-full items-center justify-center gap-2 rounded-[10px] border border-white/20 text-[12px] font-medium text-[var(--sidebar-text)] hover:bg-white/10 cursor-pointer ${
+          className={`mt-1.5 flex min-h-[44px] lg:min-h-[32px] w-full items-center justify-center gap-2 rounded-[10px] border border-white/20 text-[12px] font-medium text-[var(--sidebar-text)] hover:bg-white/10 cursor-pointer ${
             isCollapsed ? 'px-2' : 'px-3'
           }`}
         >
@@ -523,10 +553,10 @@ function UnifiedShell({
 
   return (
     <div className="min-h-screen bg-[var(--color-canvas)]">
-      {/* Desktop collapsible sidebar (248px expanded / 76px icon rail) */}
+      {/* Desktop collapsible sidebar (276px expanded / 76px icon rail) */}
       <aside
         className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:transition-[width] lg:duration-150 ${
-          sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[248px]'
+          sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[276px]'
         }`}
       >
         {renderSidebarContent(sidebarCollapsed)}
@@ -535,7 +565,7 @@ function UnifiedShell({
       {/* Mobile slide-over drawer below 1024px */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="h-full w-[260px] max-w-[82vw]">{renderSidebarContent(false)}</div>
+          <div className="h-full w-[280px] max-w-[85vw]">{renderSidebarContent(false)}</div>
           <button
             type="button"
             aria-label="Close navigation"
@@ -547,7 +577,7 @@ function UnifiedShell({
 
       <div
         className={`flex min-h-screen min-w-0 flex-1 flex-col lg:transition-[padding-left] lg:duration-150 ${
-          sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[248px]'
+          sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[276px]'
         }`}
       >
         <header className="sticky top-0 z-20 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 lg:px-8">

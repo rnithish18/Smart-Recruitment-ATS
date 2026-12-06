@@ -339,19 +339,14 @@ export function CandidateDashboardPage() {
               <StatTile
                 label="Pending offers"
                 value={data.pendingOffers.length}
-                sublabel={
-                  data.pendingOffers.length > 0
-                    ? 'Review reply'
-                    : `${data.savedJobsCount ?? 0} saved ${(data.savedJobsCount ?? 0) === 1 ? 'job' : 'jobs'}`
-                }
+                sublabel={data.pendingOffers.length > 0 ? 'Review offer' : 'View offers'}
                 tone="green"
                 icon={<Gift className="h-5 w-5" />}
                 to={
                   data.pendingOffers[0]
                     ? `/candidate/offers/${data.pendingOffers[0].id}`
-                    : '/candidate/saved-jobs'
+                    : '/candidate/applications'
                 }
-                trend={data.sparklines?.savedJobs}
               />
             </section>
 
