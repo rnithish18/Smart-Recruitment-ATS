@@ -37,6 +37,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { apiRequest } from '../../lib/api';
 import { BrandLogo, PersonAvatar } from '../ui';
+import { CareerAssistantWidget } from '../CareerAssistantWidget';
 import { QuickSearchDialog, type QuickActionEntry, type QuickNavEntry } from './QuickSearchDialog';
 
 interface NavItem {
@@ -814,7 +815,7 @@ function UnifiedShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-8">
+        <main className={`flex-1 p-4 lg:p-8 ${mode === 'candidate' ? 'pb-24 lg:pb-24' : ''}`}>
           <div
             key={location.pathname}
             className={`ats-page-transition ${fullWidth ? 'w-full' : 'mx-auto max-w-[1200px]'}`}
@@ -823,6 +824,8 @@ function UnifiedShell({
           </div>
         </main>
       </div>
+
+      {mode === 'candidate' && <CareerAssistantWidget />}
 
       <QuickSearchDialog
         open={quickSearchOpen}

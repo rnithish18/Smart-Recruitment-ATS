@@ -10,6 +10,7 @@ export * from './careerPath.js';
 export * from './careerRoadmap.js';
 export * from './achievements.js';
 export * from './practiceReport.js';
+export * from './assistant.js';
 export * from './cockpit.js';
 export * from './schemas/auth.js';
 export * from './schemas/jobs.js';
