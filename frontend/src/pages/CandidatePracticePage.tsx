@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { CheckSquare, Clock, History, MessageSquare, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, CheckSquare, Circle, Clock, History, MessageSquare, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  buildPracticeChecklistReport,
   buildPracticeQuestions,
   type PaginatedResponse,
   type PracticeDifficulty,
@@ -66,6 +67,7 @@ function formatTimerClock(seconds: number): string {
 
 export function CandidatePracticePage() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialJobId = searchParams.get('jobId') ?? 'GENERAL';
@@ -86,6 +88,7 @@ export function CandidatePracticePage() {
   const [history, setHistory] = useState<PracticeSessionRecord[]>(() =>
     readLocalJson<PracticeSessionRecord[]>(historyKey, []),
   );
+  const [activeReportQuestionId, setActiveReportQuestionId] = useState<string | null>(null);
 
   // Live timer state (seconds elapsed)
   const [timerSeconds, setTimerSeconds] = useState(0);
@@ -179,6 +182,17 @@ export function CandidatePracticePage() {
     });
   };
 
+  const practiceCounterMutation = useMutation({
+    mutationFn: () =>
+      apiRequest<{ practiceSessionsCount: number }>('/api/me/practice-sessions', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['candidate', 'achievements'] });
+    },
+  });
+
   const savePracticeEntry = (q: { id: string; prompt: string }) => {
     const entry: PracticeSessionRecord = {
       id: `${Date.now()}-${q.id}`,
@@ -193,8 +207,30 @@ export function CandidatePracticePage() {
       writeLocalJson(historyKey, next);
       return next;
     });
+    setActiveReportQuestionId(q.id);
+    practiceCounterMutation.mutate();
     showToast('Practice session saved locally in this browser');
   };
+
+  const reportQuestion = useMemo(() => {
+    if (activeReportQuestionId) {
+      return questions.find((q) => q.id === activeReportQuestionId) ?? questions[0] ?? null;
+    }
+    return questions[0] ?? null;
+  }, [activeReportQuestionId, questions]);
+
+  const performanceReport = useMemo(() => {
+    if (!reportQuestion) return null;
+    const checksMap = checksByQuestion[reportQuestion.id] ?? {};
+    const checkedIndices = Object.entries(checksMap)
+      .filter(([, v]) => Boolean(v))
+      .map(([k]) => Number(k));
+    return buildPracticeChecklistReport({
+      noteText: notesByQuestion[reportQuestion.id] ?? '',
+      checkedIndices,
+      durationSeconds: timerSeconds,
+    });
+  }, [reportQuestion, checksByQuestion, notesByQuestion, timerSeconds]);
 
   const clearHistory = () => {
     setHistory([]);
@@ -401,6 +437,64 @@ export function CandidatePracticePage() {
               );
             })}
           </div>
+        )}
+
+        {/* Interview performance checklist view (strictly local self-check, not an assessment) */}
+        {performanceReport && reportQuestion && (
+          <section
+            data-testid="practice-performance-view"
+            className="saas-card p-5 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                  Interview performance view
+                </h2>
+                <p className="text-[12px] text-[var(--color-text-muted)]">
+                  Evaluates your local STAR notes and self-check marks for: {reportQuestion.prompt}
+                </p>
+              </div>
+              <Badge tone="warning">{performanceReport.disclaimer}</Badge>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {performanceReport.dimensions.map((dim) => (
+                <div
+                  key={dim.key}
+                  className={`rounded-[12px] border p-3.5 space-y-1.5 ${
+                    dim.met
+                      ? 'border-[var(--color-success)]/35 bg-[var(--color-success-soft)]/25'
+                      : 'border-[var(--color-border)] bg-[var(--color-canvas)]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    {dim.met ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-success)]" />
+                    ) : (
+                      <Circle className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
+                    )}
+                    <p className="text-[13px] font-semibold text-[var(--color-text)]">
+                      {dim.label}
+                    </p>
+                  </div>
+                  <p className="text-[12px] text-[var(--color-text-muted)]">{dim.detail}</p>
+                </div>
+              ))}
+            </div>
+
+            {performanceReport.tips.length > 0 && (
+              <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 space-y-1.5">
+                <p className="text-[12px] font-semibold text-[var(--color-text)]">
+                  Improvement tips for next practice pass
+                </p>
+                <ul className="list-disc pl-5 space-y-1 text-[12px] text-[var(--color-text-muted)]">
+                  {performanceReport.tips.map((tip) => (
+                    <li key={tip}>{tip}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
         )}
 
         {/* Browser-only practice history */}

@@ -4,7 +4,11 @@ import {
   analyzeResumeText,
   buildCareerDnaAnalysis,
   buildCareerPathRecommendation,
+  buildCareerRoadmap,
   buildCoverLetterDraft,
+  classifySkillToDimension,
+  computeCandidateAchievements,
+  computeProfileStrength,
   getSkillSearchPhrase,
   getSkillSuggestion,
   type CoverLetterInput,
@@ -13,7 +17,7 @@ import {
 import { prisma } from '../db/prisma.js';
 import { notFound } from '../utils/errors.js';
 import { extractResumeTextInMemory } from '../utils/resumeParser.js';
-import { getUploadsRoot } from './candidateService.js';
+import { getUploadsRoot, hasAnyProfileLink } from './candidateService.js';
 import { generateResumeBuilderPdfBuffer } from './pdfService.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -337,4 +341,139 @@ export async function getCandidatePracticeContext(userId: string) {
     skills: profile?.skills ?? [],
     resumeGaps,
   };
+}
+
+export async function getCandidateCareerRoadmap(userId: string, requestedRoleKey?: string) {
+  const now = new Date();
+  const [profile, openJobs] = await Promise.all([
+    prisma.candidateProfile.findUnique({
+      where: { userId },
+      select: { headline: true, skills: true, yearsExperience: true },
+    }),
+    prisma.job.findMany({
+      where: {
+        status: 'PUBLISHED',
+        OR: [{ closingAt: null }, { closingAt: { gte: now } }],
+      },
+      select: { skills: true },
+    }),
+  ]);
+
+  const demand: Record<string, number> = {};
+  for (const job of openJobs) {
+    const seen = new Set<string>();
+    for (const sk of job.skills) {
+      const key = sk.trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      demand[key] = (demand[key] ?? 0) + 1;
+    }
+  }
+
+  let effectiveRoleKey = requestedRoleKey;
+  if (!effectiveRoleKey) {
+    const careerPath = buildCareerPathRecommendation({
+      headline: profile?.headline ?? null,
+      skills: profile?.skills ?? [],
+      yearsExperience: profile?.yearsExperience ?? 0,
+    });
+    const recTrack = careerPath.tracks.find((t) => t.id === careerPath.recommendedTrackId) ?? careerPath.tracks[0];
+    const targetStep =
+      recTrack?.steps.find((s) => s.isNext) ??
+      recTrack?.steps[Math.min((recTrack?.currentStepIndex ?? 0) + 1, (recTrack?.steps.length ?? 1) - 1)];
+    if (recTrack && targetStep) {
+      effectiveRoleKey = `${recTrack.id}:${targetStep.level}`;
+    }
+  }
+
+  const roadmap = buildCareerRoadmap({
+    roleKey: effectiveRoleKey,
+    candidateSkills: profile?.skills ?? [],
+    jobSkillDemand: demand,
+  });
+
+  const missingConstellationNodes = roadmap.steps
+    .filter((s) => !s.owned)
+    .map((s) => ({
+      skill: s.skill,
+      dimension: classifySkillToDimension(s.skill),
+      searchPhrase: s.searchPhrase,
+    }));
+
+  return {
+    ...roadmap,
+    missingConstellationNodes,
+  };
+}
+
+export async function getCandidateAchievements(userId: string) {
+  const [user, profile, resumeCount, applicationsCount, interviewsCount, acceptedOffersCount, onboardingTasks] =
+    await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { fullName: true, practiceSessionsCount: true },
+      }),
+      prisma.candidateProfile.findUnique({ where: { userId } }),
+      prisma.resume.count({ where: { candidateId: userId, deletedAt: null } }),
+      prisma.application.count({ where: { candidateId: userId } }),
+      prisma.interview.count({
+        where: { application: { candidateId: userId }, status: { in: ['SCHEDULED', 'COMPLETED'] } },
+      }),
+      prisma.offer.count({
+        where: { application: { candidateId: userId }, status: 'ACCEPTED' },
+      }),
+      prisma.onboardingTask.findMany({
+        where: { application: { candidateId: userId }, ownerType: 'CANDIDATE' },
+        select: { status: true },
+      }),
+    ]);
+
+  const hasPhoto = Boolean(profile?.photoKey);
+  const linksCount = [
+    profile?.linkedinUrl,
+    profile?.githubUrl,
+    profile?.leetcodeUrl,
+    profile?.hackerrankUrl,
+    profile?.kaggleUrl,
+    profile?.portfolioUrl,
+    profile?.otherLinkUrl,
+  ].filter(Boolean).length;
+
+  const strength = computeProfileStrength({
+    fullName: user?.fullName,
+    city: profile?.city,
+    headline: profile?.headline,
+    yearsExperience: profile?.yearsExperience,
+    skills: profile?.skills,
+    resumeCount,
+    hasPhoto,
+    hasAnyLink: hasAnyProfileLink(profile),
+  });
+
+  const onboardingTotalTasks = onboardingTasks.length;
+  const onboardingCompletedTasks = onboardingTasks.filter((t) => t.status === 'DONE').length;
+
+  return computeCandidateAchievements({
+    profileCompletedCount: strength.completedCount,
+    profileTotalCount: strength.totalCount,
+    resumeCount,
+    hasPhoto,
+    linksCount,
+    skillsCount: profile?.skills?.length ?? 0,
+    applicationsCount,
+    interviewsCount,
+    acceptedOffersCount,
+    onboardingCompletedTasks,
+    onboardingTotalTasks,
+    practiceSessionsCount: user?.practiceSessionsCount ?? 0,
+  });
+}
+
+export async function recordCandidatePracticeSession(userId: string) {
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { practiceSessionsCount: { increment: 1 } },
+    select: { practiceSessionsCount: true },
+  });
+  return { practiceSessionsCount: updated.practiceSessionsCount };
 }

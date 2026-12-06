@@ -1,6 +1,20 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, Compass, Download, FileText, GitBranch, Layers, Plus, Target, Trash2 } from 'lucide-react';
+import {
+  Award,
+  BarChart3,
+  CheckCircle2,
+  Compass,
+  Download,
+  FileText,
+  GitBranch,
+  Layers,
+  Map,
+  Plus,
+  Sparkles,
+  Target,
+  Trash2,
+} from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   PolarAngleAxis,
@@ -11,7 +25,14 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from 'recharts';
-import type { CareerDnaResult, CareerPathResult, PaginatedResponse } from '@ats/shared';
+import type {
+  CandidateAchievementsResult,
+  CareerDnaResult,
+  CareerPathResult,
+  CareerRoadmapResult,
+  PaginatedResponse,
+} from '@ats/shared';
+import type { MissingConstellationNode } from '../components/SkillConstellation';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -19,6 +40,7 @@ import {
   EmptyState,
   ErrorState,
   Input,
+  ProgressBar,
   Select,
   Skeleton,
   Table,
@@ -26,7 +48,10 @@ import {
   Textarea,
   useToast,
 } from '../components/ui';
+import { useAuth } from '../context/AuthContext';
 import { ApiClientError, apiRequest, getCsrfToken } from '../lib/api';
+
+const SkillConstellation = lazy(() => import('../components/SkillConstellation'));
 
 interface JobOption {
   id: string;
@@ -77,8 +102,14 @@ interface SkillGapsResponse {
   }>;
 }
 
+interface CareerRoadmapApiResponse extends CareerRoadmapResult {
+  missingConstellationNodes?: MissingConstellationNode[];
+}
+
 export type CareerTab =
   | 'dna'
+  | 'roadmap'
+  | 'achievements'
   | 'path'
   | 'skill-gap'
   | 'market-insights'
@@ -86,6 +117,7 @@ export type CareerTab =
   | 'resume-builder';
 
 export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get('tab') as CareerTab | null) ?? initialTab ?? 'dna';
   const queryClient = useQueryClient();
@@ -93,6 +125,10 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
 
   // #19 Career DNA state
   const [dnaTableView, setDnaTableView] = useState(false);
+
+  // Career Roadmap state
+  const [selectedRoadmapRoleKey, setSelectedRoadmapRoleKey] = useState<string>('');
+  const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<string[]>([]);
 
   // #20 Career Path state
   const [selectedTrackId, setSelectedTrackId] = useState<string>('');
@@ -163,6 +199,43 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
     queryKey: ['candidate', 'market-insights'],
     queryFn: () => apiRequest<MarketInsightsResponse>('/api/me/market-insights'),
   });
+
+  const roadmapQuery = useQuery({
+    queryKey: ['candidate', 'career-roadmap', selectedRoadmapRoleKey],
+    queryFn: () => {
+      const qs = selectedRoadmapRoleKey
+        ? `?roleKey=${encodeURIComponent(selectedRoadmapRoleKey)}`
+        : '';
+      return apiRequest<CareerRoadmapApiResponse>(`/api/me/career-roadmap${qs}`);
+    },
+  });
+
+  const achievementsQuery = useQuery({
+    queryKey: ['candidate', 'achievements'],
+    queryFn: () => apiRequest<CandidateAchievementsResult>('/api/me/achievements'),
+  });
+
+  useEffect(() => {
+    const badges = achievementsQuery.data?.badges;
+    if (!badges || !user?.id) return;
+    const seenKey = `ats:seen-badges:${user.id}`;
+    try {
+      const earnedIds = badges.filter((b) => b.earned).map((b) => b.id);
+      const raw = window.localStorage.getItem(seenKey);
+      if (raw) {
+        const prevSeen = new Set(JSON.parse(raw) as string[]);
+        const fresh = earnedIds.filter((id) => !prevSeen.has(id));
+        if (fresh.length > 0) {
+          setNewlyUnlockedIds(fresh);
+        }
+      }
+      window.localStorage.setItem(seenKey, JSON.stringify(earnedIds));
+    } catch {
+      // Storage unavailable in restricted context
+    }
+  }, [achievementsQuery.data, user?.id]);
+
+  const seenNewlyUnlocked = useMemo(() => new Set(newlyUnlockedIds), [newlyUnlockedIds]);
 
   useEffect(() => {
     if (pathQuery.data && !selectedTrackId) {
@@ -314,10 +387,24 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
   }> = [
     {
       tab: 'dna',
-      title: 'Career DNA',
-      description: 'Compare your saved skills against role benchmarks.',
+      title: 'Career DNA & Constellation',
+      description: 'Explore your skill constellation and compare against benchmarks.',
       icon: Compass,
       tone: 'bg-[var(--color-info-soft)] text-[var(--color-primary)]',
+    },
+    {
+      tab: 'roadmap',
+      title: 'Career roadmap',
+      description: 'Target-role skills ordered by open job demand and live progress.',
+      icon: Map,
+      tone: 'bg-[var(--color-violet-soft)] text-[var(--color-violet)]',
+    },
+    {
+      tab: 'achievements',
+      title: 'Achievements',
+      description: 'Earn profile, application, and practice readiness badges.',
+      icon: Award,
+      tone: 'bg-[var(--color-success-soft)] text-[var(--color-success)]',
     },
     {
       tab: 'path',
@@ -530,7 +617,251 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
                           {dnaQuery.data.disclaimer}
                         </p>
                       </section>
+
+                      <section className="saas-card p-5 space-y-4 lg:col-span-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                              Skill constellation
+                            </h2>
+                            <p className="text-[12px] text-[var(--color-text-muted)]">
+                              Lit nodes show skills you list; outlined nodes highlight target-role gaps from your roadmap.
+                            </p>
+                          </div>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setDnaTableView((v) => !v)}
+                          >
+                            {dnaTableView ? 'Constellation view' : 'Accessible table view'}
+                          </Button>
+                        </div>
+
+                        {dnaTableView ? (
+                          <Table
+                            data={dnaQuery.data.dimensions}
+                            rowKey={(r) => r.dimension}
+                            columns={[
+                              { key: 'dim', header: 'Skill group', render: (r) => r.dimension },
+                              {
+                                key: 'owned',
+                                header: 'Listed skills',
+                                render: (r) =>
+                                  r.matchedSkills.length > 0 ? r.matchedSkills.join(', ') : 'None yet',
+                              },
+                              {
+                                key: 'missing',
+                                header: 'Target gaps',
+                                render: (r) => {
+                                  const gaps = (roadmapQuery.data?.missingConstellationNodes ?? [])
+                                    .filter((m) => m.dimension === r.dimension)
+                                    .map((m) => m.skill);
+                                  return gaps.length > 0 ? gaps.join(', ') : 'Covered';
+                                },
+                              },
+                            ]}
+                          />
+                        ) : (
+                          <Suspense fallback={<Skeleton className="h-[320px] w-full" />}>
+                            <SkillConstellation
+                              dimensions={dnaQuery.data.dimensions}
+                              missingTargetSkills={roadmapQuery.data?.missingConstellationNodes ?? []}
+                            />
+                          </Suspense>
+                        )}
+                      </section>
                     </div>
+                  )}
+                </div>
+              ),
+            },
+            {
+              value: 'roadmap',
+              label: 'Career roadmap',
+              content: (
+                <div className="space-y-5">
+                  {roadmapQuery.isLoading && <Skeleton className="h-72 w-full" />}
+                  {roadmapQuery.isError && (
+                    <ErrorState
+                      message="Could not load career roadmap."
+                      onRetry={() => roadmapQuery.refetch()}
+                    />
+                  )}
+                  {roadmapQuery.data && (
+                    <>
+                      <section className="saas-card flex flex-wrap items-end justify-between gap-4 p-5">
+                        <div className="w-full max-w-[360px]">
+                          <Select
+                            label="Target role"
+                            value={roadmapQuery.data.selectedRoleKey}
+                            onValueChange={(value) => setSelectedRoadmapRoleKey(value)}
+                            options={roadmapQuery.data.roles.map((r) => ({
+                              value: r.roleKey,
+                              label: `${r.title} (${r.trackName} · ${r.minYears}+ yrs)`,
+                            }))}
+                          />
+                        </div>
+                        <div className="min-w-[240px] flex-1 space-y-2">
+                          <ProgressBar
+                            value={roadmapQuery.data.progressPercent}
+                            label={`${roadmapQuery.data.coveredSkills.length} of ${roadmapQuery.data.totalRequiredCount} skills listed (${roadmapQuery.data.progressPercent}%)`}
+                          />
+                          <p className="text-[12px] text-[var(--color-text-muted)]">
+                            {roadmapQuery.data.disclaimer}
+                          </p>
+                        </div>
+                      </section>
+
+                      <section className="saas-card p-5 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                            Ordered steps for {roadmapQuery.data.selectedRole.title}
+                          </h2>
+                          <Link
+                            to="/candidate/profile#profile-skills"
+                            className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
+                          >
+                            Update profile skills
+                          </Link>
+                        </div>
+                        <ol className="space-y-2.5">
+                          {roadmapQuery.data.steps.map((step) => (
+                            <li
+                              key={step.skill}
+                              className={`flex flex-wrap items-start justify-between gap-3 rounded-[12px] border p-3.5 ${
+                                step.owned
+                                  ? 'border-[var(--color-success)]/30 bg-[var(--color-success-soft)]/30'
+                                  : 'border-[var(--color-border)] bg-[var(--color-canvas)]'
+                              }`}
+                            >
+                              <div className="space-y-1 min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] text-[11px] font-semibold text-[var(--color-text)] tabular-nums">
+                                    {step.order}
+                                  </span>
+                                  <span className="font-semibold text-[var(--color-text)]">
+                                    {step.skill}
+                                  </span>
+                                  <Badge tone={step.owned ? 'success' : 'warning'}>
+                                    {step.owned ? 'Covered' : 'Missing'}
+                                  </Badge>
+                                  <Badge tone="outline" className="tabular-nums">
+                                    {step.openJobsCount} open {step.openJobsCount === 1 ? 'job' : 'jobs'}
+                                  </Badge>
+                                </div>
+                                <p className="text-[12px] text-[var(--color-text-muted)]">
+                                  {step.actionHint}
+                                </p>
+                                {!step.owned && (
+                                  <p className="text-[12px] font-medium text-[var(--color-primary)]">
+                                    {step.searchPhrase}
+                                  </p>
+                                )}
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      </section>
+                    </>
+                  )}
+                </div>
+              ),
+            },
+            {
+              value: 'achievements',
+              label: 'Achievements',
+              content: (
+                <div className="space-y-5">
+                  {achievementsQuery.isLoading && <Skeleton className="h-64 w-full" />}
+                  {achievementsQuery.isError && (
+                    <ErrorState
+                      message="Could not load candidate achievements."
+                      onRetry={() => achievementsQuery.refetch()}
+                    />
+                  )}
+                  {achievementsQuery.data && (
+                    <>
+                      <section className="saas-card flex flex-wrap items-center justify-between gap-4 p-5">
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[var(--color-accent-soft)] text-[var(--color-primary)]">
+                            <Award className="h-6 w-6" aria-hidden="true" />
+                          </span>
+                          <div>
+                            <h2 className="text-[17px] font-semibold text-[var(--color-text)]">
+                              Level {achievementsQuery.data.levelNumber}:{' '}
+                              {achievementsQuery.data.levelTitle}
+                            </h2>
+                            <p className="text-[13px] text-[var(--color-text-muted)] tabular-nums">
+                              {achievementsQuery.data.earnedCount} of{' '}
+                              {achievementsQuery.data.totalCount} personal milestone badges unlocked
+                            </p>
+                          </div>
+                        </div>
+                        <div className="w-full max-w-[260px]">
+                          <ProgressBar
+                            value={Math.round(
+                              (achievementsQuery.data.earnedCount /
+                                Math.max(1, achievementsQuery.data.totalCount)) *
+                                100,
+                            )}
+                            label={`${achievementsQuery.data.earnedCount} / ${achievementsQuery.data.totalCount} badges`}
+                          />
+                        </div>
+                      </section>
+
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {achievementsQuery.data.badges.map((badge) => {
+                          const isFresh = badge.earned && seenNewlyUnlocked.has(badge.id);
+                          return (
+                            <div
+                              key={badge.id}
+                              data-testid={`achievement-badge-${badge.id}`}
+                              className={`saas-card p-4 space-y-3 ${
+                                badge.earned
+                                  ? 'border-[var(--color-success)]/40 bg-[var(--color-success-soft)]/25'
+                                  : 'bg-[var(--color-surface)]'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {badge.earned ? (
+                                    <CheckCircle2
+                                      className="h-5 w-5 shrink-0 text-[var(--color-success)]"
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <Award
+                                      className="h-5 w-5 shrink-0 text-[var(--color-text-muted)]"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <h3 className="text-[14px] font-semibold text-[var(--color-text)]">
+                                    {badge.title}
+                                  </h3>
+                                </div>
+                                {isFresh ? (
+                                  <Badge tone="success">
+                                    <Sparkles className="mr-1 h-3 w-3" />
+                                    New
+                                  </Badge>
+                                ) : (
+                                  <Badge tone={badge.earned ? 'success' : 'neutral'}>
+                                    {badge.earned ? 'Earned' : 'Locked'}
+                                  </Badge>
+                                )}
+                              </div>
+                              <p className="text-[12px] text-[var(--color-text-muted)]">
+                                {badge.description}
+                              </p>
+                              <ProgressBar
+                                value={badge.progressPercent}
+                                label={`${badge.current} of ${badge.target}`}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
                   )}
                 </div>
               ),
