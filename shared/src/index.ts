@@ -7,6 +7,7 @@ export * from './candidateStrength.js';
 export * from './coverLetter.js';
 export * from './careerDna.js';
 export * from './careerPath.js';
+export * from './cockpit.js';
 export * from './schemas/auth.js';
 export * from './schemas/jobs.js';
 export * from './schemas/applications.js';

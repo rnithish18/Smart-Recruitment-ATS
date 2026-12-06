@@ -4,8 +4,10 @@ import path from 'node:path';
 import argon2 from 'argon2';
 import {
   analyzeResumeText,
+  buildApplicationJourneySteps,
   computeProfileStrength,
   computeSmartMatch,
+  type ApplicationStatus,
   type CandidateProfileInput,
   type JobAlertInput,
   type SubmitApplicationInput,
@@ -700,7 +702,8 @@ export async function listCandidateApplications(candidateId: string) {
         },
       },
       history: {
-        select: { toStatus: true },
+        select: { toStatus: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
       },
     },
     orderBy: { submittedAt: 'desc' },
@@ -739,8 +742,32 @@ export async function listCandidateApplications(candidateId: string) {
     };
   });
 
+  const latestRow =
+    rows.find((a) => a.status !== 'WITHDRAWN' && a.status !== 'REJECTED') ?? rows[0] ?? null;
+  const latestApplicationJourney = latestRow
+    ? {
+        id: latestRow.id,
+        jobTitle: latestRow.job.title,
+        jobSlug: latestRow.job.slug,
+        companyName: latestRow.job.company.name,
+        status: latestRow.status,
+        submittedAt: latestRow.submittedAt.toISOString(),
+        statusChangedAt: latestRow.statusChangedAt.toISOString(),
+        steps: buildApplicationJourneySteps(
+          latestRow.status as ApplicationStatus,
+          latestRow.submittedAt.toISOString(),
+          latestRow.statusChangedAt.toISOString(),
+          latestRow.history.map((h) => ({
+            toStatus: h.toStatus as ApplicationStatus,
+            createdAt: h.createdAt.toISOString(),
+          })),
+        ),
+      }
+    : null;
+
   return {
     data,
+    latestApplicationJourney,
     insights: {
       total: rows.length,
       activeCount,

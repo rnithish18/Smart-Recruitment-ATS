@@ -64,6 +64,57 @@
   animation: saasFadeSlide 150ms ease-out both;
 }
 
+@keyframes atsOrbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes atsFloatSlow {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.ats-hero-orbit {
+  box-shadow: 0 0 28px rgba(91, 63, 208, 0.42), 0 0 10px rgba(36, 87, 214, 0.35);
+  animation: atsOrbitSpin 22s linear infinite;
+}
+
+.ats-hero-float-a {
+  animation: atsFloatSlow 4.5s ease-in-out infinite;
+}
+
+.ats-hero-float-b {
+  animation: atsFloatSlow 5.4s ease-in-out 0.6s infinite;
+}
+
+.ats-hero-float-c {
+  animation: atsFloatSlow 6s ease-in-out 1.2s infinite;
+}
+
+@keyframes atsAssistantGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 18px rgba(36, 87, 214, 0.45), 0 0 32px rgba(91, 63, 208, 0.32);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(36, 87, 214, 0.65), 0 0 42px rgba(91, 63, 208, 0.48);
+  }
+}
+
+.ats-assistant-trigger {
+  box-shadow: 0 0 18px rgba(36, 87, 214, 0.45), 0 0 30px rgba(91, 63, 208, 0.32);
+  animation: atsAssistantGlow 3.6s ease-in-out infinite;
+}
+
 .saas-card {
   border-radius: var(--radius-card);
   border: 1px solid var(--color-border);
@@ -95,5 +146,16 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .ats-page-transition,
+  .saas-card,
+  .ats-hero-orbit,
+  .ats-hero-float-a,
+  .ats-hero-float-b,
+  .ats-hero-float-c,
+  .ats-assistant-trigger {
+    animation: none !important;
+    transition: none !important;
   }
 }

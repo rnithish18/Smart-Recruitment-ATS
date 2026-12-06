@@ -3,6 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { BarChart3, Download, Search } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { ApplicationStatus } from '@ats/shared';
+import {
+  ApplicationJourney,
+  type ApplicationJourneyModel,
+} from '../components/ApplicationJourney';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -72,13 +76,16 @@ export function CandidateApplicationsPage() {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['candidate', 'applications'],
     queryFn: () =>
-      apiRequest<{ data: CandidateApplicationRow[]; insights?: ApplicationInsights }>(
-        '/api/me/applications',
-      ),
+      apiRequest<{
+        data: CandidateApplicationRow[];
+        insights?: ApplicationInsights;
+        latestApplicationJourney?: ApplicationJourneyModel | null;
+      }>('/api/me/applications'),
   });
 
   const rows = useMemo(() => data?.data ?? [], [data]);
   const insights = data?.insights;
+  const latestJourney = data?.latestApplicationJourney ?? null;
 
   const counts = useMemo(() => {
     const map: Record<FilterTabKey, number> = {
@@ -174,6 +181,7 @@ export function CandidateApplicationsPage() {
 
         {data && rows.length > 0 && (
           <>
+            {latestJourney && <ApplicationJourney journey={latestJourney} />}
             {insights && (
               <section className="saas-card p-5 space-y-3">
                 <div className="flex items-center gap-2">

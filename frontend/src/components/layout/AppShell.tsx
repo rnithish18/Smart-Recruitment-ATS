@@ -37,7 +37,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { apiRequest } from '../../lib/api';
 import { BrandLogo, PersonAvatar } from '../ui';
-import { QuickSearchDialog, type QuickNavEntry } from './QuickSearchDialog';
+import { QuickSearchDialog, type QuickActionEntry, type QuickNavEntry } from './QuickSearchDialog';
 
 interface NavItem {
   to: string;
@@ -829,6 +829,49 @@ function UnifiedShell({
         onOpenChange={setQuickSearchOpen}
         role={user?.role}
         pages={quickSearchPages}
+        quickActions={
+          mode === 'candidate'
+            ? ([
+                {
+                  id: 'browse-jobs',
+                  label: 'Action: Browse jobs',
+                  subtitle: 'Open published job board filters',
+                  onSelect: () => navigate('/jobs'),
+                },
+                {
+                  id: 'update-profile',
+                  label: 'Action: Update profile',
+                  subtitle: 'Edit skills, resume, links, and photo',
+                  onSelect: () => navigate('/candidate/profile'),
+                },
+                {
+                  id: 'start-practice',
+                  label: 'Action: Start practice',
+                  subtitle: 'Open interview practice questions and STAR checklist',
+                  onSelect: () => navigate('/candidate/practice'),
+                },
+                {
+                  id: 'open-assistant',
+                  label: 'Action: Open Career assistant',
+                  subtitle: 'Ask rule-based questions about matches and applications',
+                  onSelect: () => window.dispatchEvent(new CustomEvent('ats:open-assistant')),
+                },
+                {
+                  id: 'toggle-theme',
+                  label: 'Action: Toggle theme',
+                  subtitle: `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`,
+                  onSelect: () => toggleTheme(),
+                },
+              ] satisfies QuickActionEntry[])
+            : ([
+                {
+                  id: 'toggle-theme',
+                  label: 'Action: Toggle theme',
+                  subtitle: `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`,
+                  onSelect: () => toggleTheme(),
+                },
+              ] satisfies QuickActionEntry[])
+        }
       />
     </div>
   );

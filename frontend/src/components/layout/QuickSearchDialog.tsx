@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Briefcase, Compass, Search, Users } from 'lucide-react';
+import { ArrowRight, Briefcase, Compass, Search, Sparkles, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { PaginatedResponse, RoleCode } from '@ats/shared';
 import { apiRequest } from '../../lib/api';
@@ -11,6 +11,13 @@ export interface QuickNavEntry {
   to: string;
   label: string;
   section: string;
+}
+
+export interface QuickActionEntry {
+  id: string;
+  label: string;
+  subtitle: string;
+  onSelect: () => void;
 }
 
 interface StaffCandidateHit {
@@ -25,11 +32,13 @@ export function QuickSearchDialog({
   onOpenChange,
   role,
   pages,
+  quickActions = [],
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   role: RoleCode | undefined;
   pages: QuickNavEntry[];
+  quickActions?: QuickActionEntry[];
 }) {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -83,6 +92,23 @@ export function QuickSearchDialog({
         title: p.label,
         subtitle: p.section,
         kind: 'page' as const,
+        onSelect: undefined as (() => void) | undefined,
+      }));
+
+    const matchedActions = quickActions
+      .filter(
+        (a) =>
+          !qLower ||
+          a.label.toLowerCase().includes(qLower) ||
+          a.subtitle.toLowerCase().includes(qLower),
+      )
+      .map((a) => ({
+        key: `action-${a.id}`,
+        to: '',
+        title: a.label,
+        subtitle: a.subtitle,
+        kind: 'action' as const,
+        onSelect: a.onSelect,
       }));
 
     const matchedJobs = (jobsQuery.data?.data ?? []).map((j) => ({
@@ -91,6 +117,7 @@ export function QuickSearchDialog({
       title: j.title,
       subtitle: `${j.companyName} · ${j.location}`,
       kind: 'job' as const,
+      onSelect: undefined as (() => void) | undefined,
     }));
 
     const matchedCandidates = (candidatesQuery.data?.data ?? []).map((c) => ({
@@ -99,18 +126,23 @@ export function QuickSearchDialog({
       title: c.fullName,
       subtitle: c.headline || c.latestApplication?.jobTitle || 'Applicant',
       kind: 'candidate' as const,
+      onSelect: undefined as (() => void) | undefined,
     }));
 
-    return [...matchedPages, ...matchedJobs, ...matchedCandidates];
-  }, [trimmed, pages, jobsQuery.data, candidatesQuery.data]);
+    return [...matchedPages, ...matchedActions, ...matchedJobs, ...matchedCandidates];
+  }, [trimmed, pages, quickActions, jobsQuery.data, candidatesQuery.data]);
 
   useEffect(() => {
     setActiveIndex(0);
   }, [trimmed, results.length]);
 
-  const selectResult = (to: string) => {
+  const selectResult = (item: { to: string; onSelect?: () => void }) => {
     onOpenChange(false);
-    navigate(to);
+    if (item.onSelect) {
+      item.onSelect();
+    } else if (item.to) {
+      navigate(item.to);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -124,7 +156,7 @@ export function QuickSearchDialog({
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const chosen = results[activeIndex] ?? results[0];
-      if (chosen) selectResult(chosen.to);
+      if (chosen) selectResult(chosen);
     }
   };
 
@@ -172,7 +204,7 @@ export function QuickSearchDialog({
                   role="option"
                   aria-selected={selected}
                   onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => selectResult(item.to)}
+                  onClick={() => selectResult(item)}
                   className={`flex w-full items-center justify-between gap-3 rounded-[10px] border px-3 py-2.5 text-left transition-colors cursor-pointer ${
                     selected
                       ? 'border-[var(--color-primary)] bg-[var(--color-accent-soft)]'
@@ -184,6 +216,8 @@ export function QuickSearchDialog({
                       <Briefcase className="h-4 w-4 shrink-0 text-[var(--color-primary)]" />
                     ) : item.kind === 'candidate' ? (
                       <Users className="h-4 w-4 shrink-0 text-[var(--color-violet)]" />
+                    ) : item.kind === 'action' ? (
+                      <Sparkles className="h-4 w-4 shrink-0 text-[var(--color-primary)]" />
                     ) : (
                       <Compass className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
                     )}
