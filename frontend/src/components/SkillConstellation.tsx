@@ -26,6 +26,9 @@ interface StarNode {
   searchPhrase?: string;
   x: number;
   y: number;
+  labelX: number;
+  labelY: number;
+  textAnchor: 'start' | 'middle' | 'end';
   hubX: number;
   hubY: number;
 }
@@ -40,9 +43,9 @@ export default function SkillConstellation({
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const { hubs, nodes } = useMemo(() => {
-    const cx = 320;
-    const cy = 190;
-    const hubRadius = 108;
+    const cx = 360;
+    const cy = 215;
+    const hubRadius = 114;
 
     const hubEntries = dimensions.map((dim, idx) => {
       const angle = (Math.PI * 2 * idx) / Math.max(1, dimensions.length) - Math.PI / 2;
@@ -81,11 +84,17 @@ export default function SkillConstellation({
 
       const combined = [...owned, ...missing].slice(0, 5);
       combined.forEach((entry, starIdx) => {
-        const spread = (starIdx - (combined.length - 1) / 2) * 0.42;
+        const spread = (starIdx - (combined.length - 1) / 2) * 0.58;
         const starAngle = hub.baseAngle + spread;
-        const dist = entry.owned ? 52 : 64;
-        const sx = Math.max(36, Math.min(604, Math.round(hub.x + Math.cos(starAngle) * dist)));
-        const sy = Math.max(28, Math.min(352, Math.round(hub.y + Math.sin(starAngle) * dist)));
+        const dist = (entry.owned ? 50 : 64) + (starIdx % 2 === 1 ? 18 : 0);
+        const sx = Math.max(64, Math.min(656, Math.round(hub.x + Math.cos(starAngle) * dist)));
+        const sy = Math.max(36, Math.min(394, Math.round(hub.y + Math.sin(starAngle) * dist)));
+        const cosA = Math.cos(starAngle);
+        const sinA = Math.sin(starAngle);
+        const textAnchor: 'start' | 'middle' | 'end' =
+          cosA > 0.32 ? 'start' : cosA < -0.32 ? 'end' : 'middle';
+        const labelX = Math.max(16, Math.min(704, Math.round(sx + cosA * 14)));
+        const labelY = Math.max(16, Math.min(410, Math.round(sy + sinA * 14 + (sinA >= 0 ? 4 : -2))));
         starNodes.push({
           id: `${hub.dimension}-${entry.skill}-${entry.owned ? 'owned' : 'missing'}`,
           label: entry.skill,
@@ -94,6 +103,9 @@ export default function SkillConstellation({
           searchPhrase: entry.searchPhrase,
           x: sx,
           y: sy,
+          labelX,
+          labelY,
+          textAnchor,
           hubX: hub.x,
           hubY: hub.y,
         });
@@ -126,17 +138,16 @@ export default function SkillConstellation({
 
       <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-2 overflow-hidden">
         <svg
-          viewBox="0 0 640 380"
-          role="img"
-          aria-label="Interactive skill constellation grouping listed skills and target role gaps"
-          className="w-full h-auto max-h-[340px]"
+          viewBox="0 0 720 420"
+          aria-hidden="true"
+          className="w-full h-auto max-h-[380px]"
         >
           {/* Spoke lines from center to 6 skill groups */}
           {hubs.map((hub) => (
             <line
               key={`spoke-${hub.dimension}`}
-              x1={320}
-              y1={190}
+              x1={360}
+              y1={215}
               x2={hub.x}
               y2={hub.y}
               stroke="var(--color-border)"
@@ -161,10 +172,10 @@ export default function SkillConstellation({
           ))}
 
           {/* Central node */}
-          <circle cx={320} cy={190} r={22} fill="#1B2A63" />
+          <circle cx={360} cy={215} r={22} fill="#1B2A63" />
           <text
-            x={320}
-            y={194}
+            x={360}
+            y={219}
             textAnchor="middle"
             fill="#FFFFFF"
             fontSize="10"
@@ -207,26 +218,15 @@ export default function SkillConstellation({
             </g>
           ))}
 
-          {/* Interactive skill nodes */}
+          {/* Visual skill nodes */}
           {nodes.map((node) => {
             const isSelected = activeNode?.id === node.id;
             return (
               <g
                 key={node.id}
-                role="button"
-                tabIndex={0}
-                aria-label={`${node.label} (${node.dimension}, ${node.owned ? 'owned skill' : 'missing target skill'})`}
-                aria-pressed={isSelected}
                 onMouseEnter={() => setSelectedId(node.id)}
-                onFocus={() => setSelectedId(node.id)}
                 onClick={() => setSelectedId(node.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setSelectedId(node.id);
-                  }
-                }}
-                className="cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
+                className="cursor-pointer"
               >
                 <circle
                   cx={node.x}
@@ -238,11 +238,11 @@ export default function SkillConstellation({
                   strokeDasharray={node.owned ? undefined : '2.5 2'}
                 />
                 <text
-                  x={node.x}
-                  y={node.y - 12}
-                  textAnchor="middle"
+                  x={node.labelX}
+                  y={node.labelY}
+                  textAnchor={node.textAnchor}
                   fill={node.owned ? 'var(--color-text)' : 'var(--color-text-muted)'}
-                  fontSize="9.5"
+                  fontSize="10"
                   fontWeight={node.owned ? '600' : '400'}
                 >
                   {node.label}
@@ -251,6 +251,35 @@ export default function SkillConstellation({
             );
           })}
         </svg>
+      </div>
+
+      {/* Keyboard-accessible node selector controls (synchronized with SVG canvas) */}
+      <div
+        role="group"
+        aria-label="Inspect constellation skill nodes"
+        className="flex flex-wrap gap-1.5"
+      >
+        {nodes.map((node) => {
+          const isSelected = activeNode?.id === node.id;
+          return (
+            <button
+              key={`btn-${node.id}`}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => setSelectedId(node.id)}
+              onFocus={() => setSelectedId(node.id)}
+              className={`inline-flex min-h-[36px] items-center rounded-full border px-3 text-[12px] font-medium cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-primary)] ${
+                isSelected
+                  ? 'border-[var(--color-primary)] bg-[var(--color-accent-soft)] text-[var(--color-primary)]'
+                  : node.owned
+                    ? 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] hover:border-[var(--color-primary)]'
+                    : 'border-dashed border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-text-muted)] hover:border-[var(--color-primary)]'
+              }`}
+            >
+              {node.label}
+            </button>
+          );
+        })}
       </div>
 
       {activeNode && (

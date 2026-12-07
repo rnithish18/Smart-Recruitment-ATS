@@ -139,7 +139,7 @@ export function QuickSearchDialog({
   const selectResult = (item: { to: string; onSelect?: () => void }) => {
     onOpenChange(false);
     if (item.onSelect) {
-      item.onSelect();
+      window.setTimeout(() => item.onSelect?.(), 0);
     } else if (item.to) {
       navigate(item.to);
     }

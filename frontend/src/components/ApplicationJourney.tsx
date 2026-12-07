@@ -57,7 +57,12 @@ export function ApplicationJourney({
         </div>
       </div>
 
-      <div className="overflow-x-auto pb-1">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label={`${heading} timeline steps`}
+        className="overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-[var(--color-primary)] rounded-[8px]"
+      >
         <ol className="flex min-w-[540px] items-start justify-between gap-2">
           {journey.steps.map((step, index) => {
             const isLast = index === journey.steps.length - 1;

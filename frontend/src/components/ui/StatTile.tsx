@@ -83,7 +83,10 @@ export function StatTile({ label, value, sublabel, tone, icon, to, linkLabel, tr
   const renderedValue = typeof value === 'number' ? <CountUpNumber value={value} /> : value;
   const hasRealDelta = Boolean(trend && trend.previousCount >= 5 && trend.delta !== null && trend.percent !== null);
   const hasNonZeroSparkline = Boolean(
-    trend && trend.series.length === 7 && trend.series.some((point) => point > 0),
+    trend &&
+      trend.series.length === 7 &&
+      trend.series.filter((point) => point > 0).length >= 2 &&
+      new Set(trend.series).size > 1,
   );
 
   const inner = (

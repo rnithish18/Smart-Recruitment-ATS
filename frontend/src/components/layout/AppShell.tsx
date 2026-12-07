@@ -553,7 +553,7 @@ function UnifiedShell({
   );
 
   return (
-    <div className="min-h-screen bg-[var(--color-canvas)]">
+    <div className="min-h-screen w-full overflow-x-clip bg-[var(--color-canvas)]">
       {/* Desktop collapsible sidebar (276px expanded / 76px icon rail) */}
       <aside
         className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:transition-[width] lg:duration-150 ${
@@ -815,7 +815,7 @@ function UnifiedShell({
           </div>
         </header>
 
-        <main className={`flex-1 p-4 lg:p-8 ${mode === 'candidate' ? 'pb-24 lg:pb-24' : ''}`}>
+        <main className={`min-w-0 flex-1 overflow-x-clip p-4 lg:p-8 ${mode === 'candidate' ? 'pb-24 lg:pb-24' : ''}`}>
           <div
             key={location.pathname}
             className={`ats-page-transition ${fullWidth ? 'w-full' : 'mx-auto max-w-[1200px]'}`}

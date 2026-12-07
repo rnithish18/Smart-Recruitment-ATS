@@ -444,7 +444,9 @@ export function CandidateDashboardPage() {
                 tone="amber"
                 icon={<Calendar className="h-5 w-5" />}
                 to="/candidate/interviews"
-                trend={data.sparklines?.interviews}
+                trend={
+                  data.upcomingInterviews.length > 0 ? data.sparklines?.interviews : undefined
+                }
               />
               <StatTile
                 label="Pending offers"
@@ -566,14 +568,14 @@ export function CandidateDashboardPage() {
                             key={job.id}
                             className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 space-y-3"
                           >
-                            <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
                               <div className="flex items-start gap-3 min-w-0 flex-1">
                                 <CompanyTile name={job.companyName} size="md" />
-                                <div className="min-w-0 space-y-1">
+                                <div className="min-w-0 space-y-1.5">
                                   <div className="flex flex-wrap items-center gap-2">
                                     <Link
                                       to={`/jobs/${job.slug}`}
-                                      className="text-[15px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)]"
+                                      className="inline-flex min-h-[28px] items-center text-[15px] font-semibold leading-snug text-[var(--color-text)] hover:text-[var(--color-primary)]"
                                     >
                                       {job.title}
                                     </Link>
