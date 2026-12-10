@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type { RequestHandler } from 'express';
 import {
   ApplicationStatusSchema,
@@ -7,7 +5,7 @@ import {
   reportApplicationMessageSchema,
   transitionApplicationSchema,
 } from '@ats/shared';
-import * as candidateService from '../services/candidateService.js';
+import { readStoredFileBuffer } from '../services/fileStorageService.js';
 import * as messageService from '../services/messageService.js';
 import * as pipelineService from '../services/pipelineService.js';
 import { notFound } from '../utils/errors.js';
@@ -86,8 +84,8 @@ export const downloadApplicationResume: RequestHandler = async (req, res, next) 
       req.currentUser!.companyId,
       String(req.params.id),
     );
-    const fullPath = path.join(candidateService.getUploadsRoot(), resume.storageKey);
-    if (!fs.existsSync(fullPath)) {
+    const buffer = await readStoredFileBuffer(resume.storageKey);
+    if (!buffer) {
       throw notFound('Resume file not found');
     }
 
@@ -98,7 +96,7 @@ export const downloadApplicationResume: RequestHandler = async (req, res, next) 
     );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
-    fs.createReadStream(fullPath).pipe(res);
+    res.send(buffer);
   } catch (err) {
     next(err);
   }
@@ -160,14 +158,14 @@ export const compareApplications: RequestHandler = async (req, res, next) => {
 
 export const getCandidatePhoto: RequestHandler = async (req, res, next) => {
   try {
-    const fullPath = await pipelineService.getApplicantPhotoForStaff(
+    const buffer = await pipelineService.getApplicantPhotoForStaff(
       req.currentUser!.companyId,
       String(req.params.id),
     );
     res.setHeader('Content-Type', 'image/webp');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
-    fs.createReadStream(fullPath).pipe(res);
+    res.send(buffer);
   } catch (err) {
     next(err);
   }

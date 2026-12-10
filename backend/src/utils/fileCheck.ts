@@ -161,7 +161,11 @@ export function validateOnboardingDocBuffer(
     return { ok: false, status: 400, reason: 'Uploaded document is empty' };
   }
   if (buffer.length > maxBytes) {
-    return { ok: false, status: 413, reason: 'Document exceeds maximum size of 5 MB' };
+    return {
+      ok: false,
+      status: 413,
+      reason: `Document exceeds maximum size of ${Math.round(maxBytes / (1024 * 1024))} MB`,
+    };
   }
 
   const ext = path.extname(originalName).toLowerCase();

@@ -1,9 +1,7 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { format } from 'date-fns';
 import { prisma } from '../db/prisma.js';
-import { getUploadsRoot } from './candidateService.js';
+import { saveStoredFile } from './fileStorageService.js';
 import { generateOfferPdfBuffer } from './pdfService.js';
 import { conflict, forbidden, notFound } from '../utils/errors.js';
 
@@ -356,10 +354,8 @@ export async function issueOffer(companyId: string | null, actorId: string, offe
     letterText: letterSnapshot,
   });
 
-  const offersDir = path.join(getUploadsRoot(), 'offers');
-  fs.mkdirSync(offersDir, { recursive: true });
   const pdfKey = `offers/offer-${existing.id}-${crypto.randomBytes(4).toString('hex')}.pdf`;
-  fs.writeFileSync(path.join(getUploadsRoot(), pdfKey), pdfBuffer);
+  await saveStoredFile(pdfKey, pdfBuffer, 'application/pdf');
 
   return prisma.$transaction(async (tx) => {
     const updatedOffer = await tx.offer.update({

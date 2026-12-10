@@ -1,11 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import type { OnboardingDocumentType, OnboardingOwnerType, OnboardingTaskStatus } from '@ats/shared';
+import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
 import { AppError, conflict, forbidden, notFound } from '../utils/errors.js';
-import { MAX_ONBOARDING_DOC_BYTES, validateOnboardingDocBuffer } from '../utils/fileCheck.js';
-import { getUploadsRoot } from './candidateService.js';
+import { validateOnboardingDocBuffer } from '../utils/fileCheck.js';
+import { deleteStoredFile, readStoredFileBuffer, saveStoredFile } from './fileStorageService.js';
 import { generateOnboardingCertificatePdfBuffer } from './pdfService.js';
 
 const UUID_REGEX =
@@ -448,23 +447,22 @@ export async function uploadCandidateOnboardingDocument(
     throw notFound('Hired application not found');
   }
 
+  const maxOnboardingBytes = Math.min(5, env.MAX_UPLOAD_MB) * 1024 * 1024;
   const checked = validateOnboardingDocBuffer(
     file.originalname,
     file.mimetype,
     file.buffer,
-    MAX_ONBOARDING_DOC_BYTES,
+    maxOnboardingBytes,
   );
   if (!checked.ok) {
     const code = checked.status === 413 ? 'FILE_TOO_LARGE' : 'UNSUPPORTED_MEDIA_TYPE';
     throw new AppError(checked.status, code, checked.reason);
   }
 
-  const root = getUploadsRoot();
   const storageKey = `onboarding/${crypto.randomUUID()}${checked.extension}`;
-  const fullPath = path.join(root, storageKey);
   const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
 
-  await fs.promises.writeFile(fullPath, file.buffer);
+  await saveStoredFile(storageKey, file.buffer, checked.mimeType);
 
   const previousDoc = app.onboardingDocs[0];
   const saved = await prisma.onboardingDocument.upsert({
@@ -494,10 +492,7 @@ export async function uploadCandidateOnboardingDocument(
   });
 
   if (previousDoc && previousDoc.storageKey !== storageKey) {
-    const oldPath = path.resolve(root, previousDoc.storageKey);
-    if (oldPath.startsWith(root + path.sep) && fs.existsSync(oldPath)) {
-      fs.unlinkSync(oldPath);
-    }
+    await deleteStoredFile(previousDoc.storageKey);
   }
 
   return {
@@ -520,12 +515,11 @@ export async function getCandidateOnboardingDocRecord(candidateId: string, docId
   });
   if (!doc) throw notFound('Document not found');
 
-  const root = path.resolve(getUploadsRoot());
-  const fullPath = path.resolve(root, doc.storageKey);
-  if (!fullPath.startsWith(root + path.sep) || !fs.existsSync(fullPath)) {
+  const buffer = await readStoredFileBuffer(doc.storageKey);
+  if (!buffer) {
     throw notFound('Document file missing');
   }
-  return { doc, fullPath };
+  return { doc, buffer };
 }
 
 export async function getStaffOnboardingDocRecord(companyId: string | null, docId: string) {
@@ -536,12 +530,11 @@ export async function getStaffOnboardingDocRecord(companyId: string | null, docI
   });
   if (!doc) throw notFound('Document not found');
 
-  const root = path.resolve(getUploadsRoot());
-  const fullPath = path.resolve(root, doc.storageKey);
-  if (!fullPath.startsWith(root + path.sep) || !fs.existsSync(fullPath)) {
+  const buffer = await readStoredFileBuffer(doc.storageKey);
+  if (!buffer) {
     throw notFound('Document file missing');
   }
-  return { doc, fullPath };
+  return { doc, buffer };
 }
 
 export async function reviewOnboardingDocument(

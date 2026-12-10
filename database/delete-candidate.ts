@@ -20,27 +20,24 @@ async function deleteCandidateData(emailArg: string | undefined) {
     process.exit(1);
   }
 
+  const storageKeysToDelete = [
+    ...user.resumes.map((r) => r.storageKey),
+    ...user.onboardingDocs.map((d) => d.storageKey),
+    ...(user.candidateProfile?.photoKey ? [user.candidateProfile.photoKey] : []),
+  ];
+
   const uploadRoot = path.resolve(process.cwd(), process.env.UPLOAD_DIR || './uploads');
-  for (const r of user.resumes) {
-    const filePath = path.join(uploadRoot, r.storageKey);
+  for (const key of storageKeysToDelete) {
+    const filePath = path.join(uploadRoot, key);
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
     }
   }
-  for (const d of user.onboardingDocs) {
-    const docPath = path.join(uploadRoot, d.storageKey);
-    if (fs.existsSync(docPath)) {
-      fs.unlinkSync(docPath);
-    }
-  }
-  if (user.candidateProfile?.photoKey) {
-    const photoPath = path.join(uploadRoot, user.candidateProfile.photoKey);
-    if (fs.existsSync(photoPath)) {
-      fs.unlinkSync(photoPath);
-    }
-  }
 
   await prisma.$transaction(async (tx) => {
+    if (storageKeysToDelete.length > 0) {
+      await tx.storedFile.deleteMany({ where: { storageKey: { in: storageKeysToDelete } } });
+    }
     await tx.resume.updateMany({
       where: { candidateId: user.id },
       data: { originalName: 'deleted-resume.pdf', label: null, isDefault: false, deletedAt: new Date() },

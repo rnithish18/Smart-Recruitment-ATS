@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type { RequestHandler } from 'express';
 import {
   OnboardingDocumentTypeSchema,
@@ -14,7 +12,8 @@ import {
   updateOfferTemplateSchema,
   updateOnboardingTaskSchema,
 } from '@ats/shared';
-import { getUploadsRoot } from '../services/candidateService.js';
+import { env } from '../config/env.js';
+import { readStoredFileBuffer } from '../services/fileStorageService.js';
 import * as offerService from '../services/offerService.js';
 import * as onboardingService from '../services/onboardingService.js';
 import { badRequest, notFound } from '../utils/errors.js';
@@ -134,16 +133,20 @@ export const issueOffer: RequestHandler = async (req, res, next) => {
   }
 };
 
-function sendOfferPdf(res: Parameters<RequestHandler>[1], pdfKey: string | null, offerId: string) {
+async function sendOfferPdf(
+  res: Parameters<RequestHandler>[1],
+  pdfKey: string | null,
+  offerId: string,
+) {
   if (!pdfKey) throw notFound('Offer PDF not generated yet');
-  const fullPath = path.join(getUploadsRoot(), pdfKey);
-  if (!fs.existsSync(fullPath)) throw notFound('Offer PDF file missing');
+  const buffer = await readStoredFileBuffer(pdfKey);
+  if (!buffer) throw notFound('Offer PDF file missing');
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="offer-${offerId}.pdf"`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'private, no-store');
-  fs.createReadStream(fullPath).pipe(res);
+  res.send(buffer);
 }
 
 export const downloadCompanyOfferPdf: RequestHandler = async (req, res, next) => {
@@ -152,7 +155,7 @@ export const downloadCompanyOfferPdf: RequestHandler = async (req, res, next) =>
       req.currentUser!.companyId,
       String(req.params.id),
     );
-    sendOfferPdf(res, offer.pdfKey, offer.id);
+    await sendOfferPdf(res, offer.pdfKey, offer.id);
   } catch (err) {
     next(err);
   }
@@ -185,7 +188,7 @@ export const downloadMyOfferPdf: RequestHandler = async (req, res, next) => {
       req.currentUser!.id,
       String(req.params.id),
     );
-    sendOfferPdf(res, offer.pdfKey, offer.id);
+    await sendOfferPdf(res, offer.pdfKey, offer.id);
   } catch (err) {
     next(err);
   }
@@ -293,7 +296,7 @@ export const completeMyOnboardingTask: RequestHandler = async (req, res, next) =
 export const uploadMyOnboardingDocument: RequestHandler = async (req, res, next) => {
   try {
     if (!req.file) {
-      throw badRequest('Attach a PDF, JPG, or PNG document (max 5 MB)');
+      throw badRequest(`Attach a PDF, JPG, or PNG document (max ${env.MAX_UPLOAD_MB} MB)`);
     }
     const parsedType = OnboardingDocumentTypeSchema.safeParse(req.params.docType);
     if (!parsedType.success) {
@@ -313,7 +316,7 @@ export const uploadMyOnboardingDocument: RequestHandler = async (req, res, next)
 
 export const downloadMyOnboardingDocument: RequestHandler = async (req, res, next) => {
   try {
-    const { doc, fullPath } = await onboardingService.getCandidateOnboardingDocRecord(
+    const { doc, buffer } = await onboardingService.getCandidateOnboardingDocRecord(
       req.currentUser!.id,
       String(req.params.id),
     );
@@ -324,7 +327,7 @@ export const downloadMyOnboardingDocument: RequestHandler = async (req, res, nex
     );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
-    fs.createReadStream(fullPath).pipe(res);
+    res.send(buffer);
   } catch (err) {
     next(err);
   }
@@ -332,7 +335,7 @@ export const downloadMyOnboardingDocument: RequestHandler = async (req, res, nex
 
 export const downloadStaffOnboardingDocument: RequestHandler = async (req, res, next) => {
   try {
-    const { doc, fullPath } = await onboardingService.getStaffOnboardingDocRecord(
+    const { doc, buffer } = await onboardingService.getStaffOnboardingDocRecord(
       req.currentUser!.companyId,
       String(req.params.id),
     );
@@ -343,7 +346,7 @@ export const downloadStaffOnboardingDocument: RequestHandler = async (req, res, 
     );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
-    fs.createReadStream(fullPath).pipe(res);
+    res.send(buffer);
   } catch (err) {
     next(err);
   }

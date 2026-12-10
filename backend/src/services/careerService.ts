@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   analyzeResumeText,
   buildCareerDnaAnalysis,
@@ -17,7 +15,8 @@ import {
 import { prisma } from '../db/prisma.js';
 import { notFound } from '../utils/errors.js';
 import { extractResumeTextInMemory } from '../utils/resumeParser.js';
-import { getUploadsRoot, hasAnyProfileLink } from './candidateService.js';
+import { hasAnyProfileLink } from './candidateService.js';
+import { readStoredFileBuffer } from './fileStorageService.js';
 import { generateResumeBuilderPdfBuffer } from './pdfService.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -322,17 +321,15 @@ export async function getCandidatePracticeContext(userId: string) {
 
   let resumeGaps: string[] = [];
   if (primaryResume) {
-    const uploadsRoot = path.resolve(getUploadsRoot());
-    const fullPath = path.resolve(uploadsRoot, primaryResume.storageKey);
-    if (fullPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(fullPath)) {
-      try {
-        const buf = await fs.promises.readFile(fullPath);
+    try {
+      const buf = await readStoredFileBuffer(primaryResume.storageKey);
+      if (buf) {
         const text = await extractResumeTextInMemory(buf, primaryResume.mimeType);
         const analysis = analyzeResumeText(text, { profileSkills: profile?.skills ?? [] });
         resumeGaps = analysis.checks.filter((c) => !c.passed).map((c) => c.label);
-      } catch {
-        resumeGaps = [];
       }
+    } catch {
+      resumeGaps = [];
     }
   }
 
