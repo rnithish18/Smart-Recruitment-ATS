@@ -21,7 +21,7 @@ import {
 } from '@ats/shared';
 import { env } from '../config/env.js';
 import * as candidateController from '../controllers/candidateController.js';
-import { messageRateLimiter, requireRole } from '../middleware/auth.js';
+import { messageRateLimiter, requireRole, uploadRateLimiter } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 
 const upload = multer({
@@ -37,19 +37,6 @@ const photoUpload = multer({
   limits: {
     fileSize: 6 * 1024 * 1024,
     files: 1,
-  },
-});
-
-const uploadRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: env.NODE_ENV === 'test' ? 200 : 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    error: {
-      code: 'RATE_LIMITED',
-      message: 'Too many upload requests. Try again later.',
-    },
   },
 });
 

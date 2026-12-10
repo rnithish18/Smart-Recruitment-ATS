@@ -6,7 +6,7 @@ import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { pgPool } from './db/prisma.js';
-import { csrfSynchronisedProtection } from './middleware/csrf.js';
+import { csrfOriginCheck, csrfSynchronisedProtection } from './middleware/csrf.js';
 import { loadSessionUser } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { adminRouter } from './routes/adminRoutes.js';
@@ -15,7 +15,7 @@ import { assistantRouter } from './routes/assistantRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
 import { candidateRouter } from './routes/candidateRoutes.js';
 import { dashboardRouter } from './routes/dashboardRoutes.js';
-import { healthRouter } from './routes/healthRoutes.js';
+import { healthRouter, publicConfigHandler } from './routes/healthRoutes.js';
 import { interviewRouter } from './routes/interviewRoutes.js';
 import { jobRouter } from './routes/jobRoutes.js';
 import { offerRouter } from './routes/offerRoutes.js';
@@ -28,19 +28,22 @@ const PgStore = connectPgSimple(session);
 export function createApp() {
   const app = express();
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.TRUST_PROXY);
 
   app.use(
     helmet({
+      strictTransportSecurity: {
+        maxAge: 63072000,
+        includeSubDomains: true,
+        preload: true,
+      },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      frameguard: { action: 'deny' },
       contentSecurityPolicy: {
         directives: {
-          defaultSrc: ["'self'"],
-          scriptSrc: ["'self'"],
-          styleSrc: ["'self'", "'unsafe-inline'"],
-          imgSrc: ["'self'", 'data:'],
-          connectSrc: ["'self'"],
-          fontSrc: ["'self'"],
-          objectSrc: ["'none'"],
+          defaultSrc: ["'none'"],
+          baseUri: ["'none'"],
+          formAction: ["'none'"],
           frameAncestors: ["'none'"],
         },
       },
@@ -48,7 +51,21 @@ export function createApp() {
   );
 
   if (env.NODE_ENV !== 'test') {
-    app.use(pinoHttp({ logger }));
+    app.use(
+      pinoHttp({
+        logger,
+        serializers: {
+          req: (req) => ({
+            id: req.id,
+            method: req.method,
+            url: typeof req.url === 'string' ? req.url.split('?')[0] : '',
+          }),
+          res: (res) => ({
+            statusCode: res.statusCode,
+          }),
+        },
+      }),
+    );
   }
 
   app.use(express.json({ limit: '1mb' }));
@@ -64,6 +81,7 @@ export function createApp() {
       secret: env.SESSION_SECRET,
       resave: false,
       saveUninitialized: false,
+      proxy: env.TRUST_PROXY > 0,
       cookie: {
         httpOnly: true,
         sameSite: 'lax',
@@ -75,13 +93,16 @@ export function createApp() {
 
   app.use(loadSessionUser);
 
-  // Public SEO endpoints (no auth/CSRF required; only exposes open published job slugs)
+  // Root health and public SEO endpoints (no auth/CSRF required)
+  app.use('/', healthRouter);
   app.use('/', seoRouter);
 
-  // Health check before CSRF (GET only anyway)
+  // Health and public runtime config before CSRF (GET only)
   app.use('/api', healthRouter);
+  app.get('/api/public/config', publicConfigHandler);
 
-  // CSRF protection on all state-changing requests under /api
+  // Origin check and CSRF protection on all state-changing requests under /api
+  app.use('/api', csrfOriginCheck);
   app.use('/api', csrfSynchronisedProtection);
 
   app.use('/api/auth', authRouter);

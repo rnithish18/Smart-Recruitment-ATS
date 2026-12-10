@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type { Prisma } from '@prisma/client';
 import {
   REJECTION_REASON_LABELS,
@@ -12,7 +10,8 @@ import {
 import { prisma } from '../db/prisma.js';
 import { buildCsv } from '../utils/csv.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
-import { getUploadsRoot, pickProfileLinks } from './candidateService.js';
+import { pickProfileLinks } from './candidateService.js';
+import { readStoredFileBuffer } from './fileStorageService.js';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -497,13 +496,12 @@ export async function getApplicantPhotoForStaff(companyId: string | null, candid
     throw notFound('Candidate photo not found');
   }
 
-  const root = path.resolve(getUploadsRoot());
-  const fullPath = path.resolve(root, candidate.candidateProfile.photoKey);
-  if (!fullPath.startsWith(root + path.sep) || !fs.existsSync(fullPath)) {
+  const buffer = await readStoredFileBuffer(candidate.candidateProfile.photoKey);
+  if (!buffer) {
     throw notFound('Candidate photo not found');
   }
 
-  return fullPath;
+  return buffer;
 }
 
 export async function exportCompanyApplicationsCsv(

@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type { RequestHandler } from 'express';
 import {
   analyzeResumeSchema,
@@ -23,6 +21,7 @@ import { env } from '../config/env.js';
 import * as candidateAssistService from '../services/candidateAssistService.js';
 import * as candidateService from '../services/candidateService.js';
 import * as careerService from '../services/careerService.js';
+import { readStoredFileBuffer } from '../services/fileStorageService.js';
 import * as messageService from '../services/messageService.js';
 import * as pipelineService from '../services/pipelineService.js';
 import { AppError, badRequest, notFound } from '../utils/errors.js';
@@ -103,8 +102,8 @@ export const downloadMyResume: RequestHandler = async (req, res, next) => {
       req.currentUser!.id,
       String(req.params.id),
     );
-    const fullPath = path.join(candidateService.getUploadsRoot(), resume.storageKey);
-    if (!fs.existsSync(fullPath)) {
+    const buffer = await readStoredFileBuffer(resume.storageKey);
+    if (!buffer) {
       throw notFound('Resume file not found');
     }
 
@@ -121,7 +120,7 @@ export const downloadMyResume: RequestHandler = async (req, res, next) => {
     }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
-    fs.createReadStream(fullPath).pipe(res);
+    res.send(buffer);
   } catch (err) {
     next(err);
   }
@@ -237,11 +236,11 @@ export const analyzeResume: RequestHandler = async (req, res, next) => {
 
 export const getMyPhoto: RequestHandler = async (req, res, next) => {
   try {
-    const fullPath = await candidateService.getCandidatePhotoRecord(req.currentUser!.id);
+    const buffer = await candidateService.getCandidatePhotoRecord(req.currentUser!.id);
     res.setHeader('Content-Type', 'image/webp');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
-    fs.createReadStream(fullPath).pipe(res);
+    res.send(buffer);
   } catch (err) {
     next(err);
   }

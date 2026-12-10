@@ -11,7 +11,7 @@ function escapeXml(value: string): string {
 }
 
 function getBaseUrl(): string {
-  return env.APP_URL.replace(/\/+$/, '');
+  return env.PUBLIC_URL.replace(/\/+$/, '');
 }
 
 export function buildRobotsTxt(): string {

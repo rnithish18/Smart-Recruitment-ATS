@@ -1,10 +1,8 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { analyzeResumeText, computeSmartMatch } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
 import { notFound } from '../utils/errors.js';
 import { extractResumeTextInMemory } from '../utils/resumeParser.js';
-import { getUploadsRoot } from './candidateService.js';
+import { readStoredFileBuffer } from './fileStorageService.js';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -143,14 +141,8 @@ export async function analyzeCandidateResume(
     throw notFound('Resume not found');
   }
 
-  const uploadsRoot = path.resolve(getUploadsRoot());
-  const fullPath = path.resolve(uploadsRoot, resume.storageKey);
-  if (!fullPath.startsWith(uploadsRoot + path.sep) || !fs.existsSync(fullPath)) {
-    throw notFound('Resume file not found');
-  }
-
   const [fileBuffer, profile, targetJob] = await Promise.all([
-    fs.promises.readFile(fullPath),
+    readStoredFileBuffer(resume.storageKey),
     prisma.candidateProfile.findUnique({
       where: { userId: candidateId },
       select: { skills: true },
@@ -162,6 +154,10 @@ export async function analyzeCandidateResume(
         })
       : Promise.resolve(null),
   ]);
+
+  if (!fileBuffer) {
+    throw notFound('Resume file not found');
+  }
 
   if (jobId && !targetJob) {
     throw notFound('Target job not found');

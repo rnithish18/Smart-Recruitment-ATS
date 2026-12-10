@@ -119,14 +119,38 @@ const CANDIDATES = [
 ];
 
 async function main() {
-  const seedPassword = process.env.SEED_PASSWORD;
-  if (!seedPassword || seedPassword.length < 10) {
-    throw new Error('SEED_PASSWORD must be set in .env and be at least 10 characters');
+  const isProductionSeed =
+    process.argv.includes('--prod') || process.env.NODE_ENV === 'production';
+
+  let seedPassword: string | undefined;
+  if (isProductionSeed) {
+    const demoPassword = process.env.DEMO_PASSWORD;
+    if (
+      !demoPassword ||
+      demoPassword.length < 10 ||
+      demoPassword.toLowerCase().includes('replace-with') ||
+      demoPassword.toLowerCase().includes('change_me')
+    ) {
+      throw new Error(
+        'Production seed refused: DEMO_PASSWORD must be set in the environment and be at least 10 characters.',
+      );
+    }
+    seedPassword = demoPassword;
+  } else {
+    seedPassword = process.env.SEED_PASSWORD || process.env.DEMO_PASSWORD;
+    if (!seedPassword || seedPassword.length < 10) {
+      throw new Error(
+        'SEED_PASSWORD (or DEMO_PASSWORD) must be set in .env and be at least 10 characters',
+      );
+    }
   }
 
+  const uploadDriver = process.env.UPLOAD_DRIVER === 'database' ? 'database' : 'local';
   const uploadDir = path.resolve(process.cwd(), process.env.UPLOAD_DIR || './uploads');
-  const resumeDir = path.join(uploadDir, 'resumes');
-  fs.mkdirSync(resumeDir, { recursive: true });
+  if (uploadDriver === 'local') {
+    const resumeDir = path.join(uploadDir, 'resumes');
+    fs.mkdirSync(resumeDir, { recursive: true });
+  }
 
   // Clear existing data safely in dependency order if re-seeding? No: upsert or skip if already seeded!
   // Let's make seed truly idempotent: check if companies already exist; if yes, ensure roles exist and return cleanly.
@@ -311,7 +335,15 @@ async function main() {
 
     const pdfBuf = buildSamplePdfBuffer(c.name, email, phone, c.headline, c.skills);
     const storageKey = `resumes/seed-${user.id}.pdf`;
-    fs.writeFileSync(path.join(uploadDir, storageKey), pdfBuf);
+    if (uploadDriver === 'database') {
+      await prisma.storedFile.upsert({
+        where: { storageKey },
+        update: { mimeType: 'application/pdf', sizeBytes: pdfBuf.length, data: pdfBuf },
+        create: { storageKey, mimeType: 'application/pdf', sizeBytes: pdfBuf.length, data: pdfBuf },
+      });
+    } else {
+      fs.writeFileSync(path.join(uploadDir, storageKey), pdfBuf);
+    }
     const sha256 = crypto.createHash('sha256').update(pdfBuf).digest('hex');
 
     const resume = await prisma.resume.create({

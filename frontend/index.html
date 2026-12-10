@@ -262,33 +262,7 @@
 
     <div id="root"></div>
 
-    <script>
-      (function () {
-        var el = document.getElementById('ats-preloader');
-        if (!el) return;
-        var reloadBtn = document.getElementById('ats-reload-btn');
-        if (reloadBtn) {
-          reloadBtn.addEventListener('click', function () {
-            window.location.reload();
-          });
-        }
-        var slowTimer = window.setTimeout(function () {
-          var slow = el.querySelector('.ats-slow');
-          if (slow) slow.hidden = false;
-        }, 12000);
-        window.atsHidePreloader = function () {
-          if (el.classList.contains('is-done')) return;
-          window.clearTimeout(slowTimer);
-          el.classList.add('is-done');
-          window.setTimeout(function () {
-            if (el.parentNode) el.parentNode.removeChild(el);
-          }, 450);
-        };
-        window.addEventListener('load', function () {
-          window.setTimeout(window.atsHidePreloader, 8000);
-        });
-      })();
-    </script>
+    <script>(function(){var el=document.getElementById('ats-preloader');if(!el)return;var reloadBtn=document.getElementById('ats-reload-btn');if(reloadBtn){reloadBtn.addEventListener('click',function(){window.location.reload();});}var slowTimer=window.setTimeout(function(){var slow=el.querySelector('.ats-slow');if(slow)slow.hidden=false;},12000);window.atsHidePreloader=function(){if(el.classList.contains('is-done'))return;window.clearTimeout(slowTimer);el.classList.add('is-done');window.setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el);},450);};window.addEventListener('load',function(){window.setTimeout(window.atsHidePreloader,8000);});})();</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

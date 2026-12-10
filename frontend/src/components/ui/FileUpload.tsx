@@ -1,5 +1,6 @@
 import React, { useId, useRef } from 'react';
 import { Upload } from 'lucide-react';
+import { useRuntimeConfig } from '../../context/RuntimeContext';
 import { Button } from './Button';
 
 export interface FileUploadProps {
@@ -15,12 +16,14 @@ export interface FileUploadProps {
 export function FileUpload({
   label,
   accept = '.pdf,.docx',
-  hint = 'PDF or DOCX up to 5 MB',
+  hint,
   error,
   fileName,
   disabled,
   onFileSelect,
 }: FileUploadProps) {
+  const { maxUploadMb } = useRuntimeConfig();
+  const resolvedHint = hint ?? `PDF or DOCX up to ${maxUploadMb} MB`;
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
 
@@ -45,7 +48,7 @@ export function FileUpload({
           <p className="truncate text-[14px] text-[var(--color-text)]">
             {fileName ?? 'No file selected'}
           </p>
-          <p className="text-[12px] text-[var(--color-text-muted)]">{hint}</p>
+          <p className="text-[12px] text-[var(--color-text-muted)]">{resolvedHint}</p>
         </div>
         <input
           ref={inputRef}

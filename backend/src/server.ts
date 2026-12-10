@@ -8,7 +8,17 @@ const app = createApp();
 const stopWorker = startNotificationWorker(10_000);
 
 const server = app.listen(env.PORT, () => {
-  logger.info({ port: env.PORT, mailMode: env.MAIL_MODE }, 'ATS API listening');
+  logger.info(
+    {
+      port: env.PORT,
+      mailMode: env.MAIL_MODE,
+      uploadDriver: env.UPLOAD_DRIVER,
+      trustProxy: env.TRUST_PROXY,
+      maxUploadMb: env.MAX_UPLOAD_MB,
+      demoMode: env.DEMO_MODE,
+    },
+    'ATS API listening',
+  );
 });
 
 async function shutdown() {

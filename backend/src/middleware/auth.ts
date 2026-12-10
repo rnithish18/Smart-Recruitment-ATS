@@ -123,13 +123,26 @@ export const loginRateLimiter = rateLimit({
 
 export const registerRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: env.NODE_ENV === 'test' ? 200 : 10,
+  max: env.NODE_ENV === 'test' ? 200 : env.NODE_ENV === 'production' ? 5 : 10,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     error: {
       code: 'RATE_LIMITED',
       message: 'Too many registration requests. Try again later.',
+    },
+  },
+});
+
+export const uploadRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 200 : env.NODE_ENV === 'production' ? 10 : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many upload requests. Try again later.',
     },
   },
 });

@@ -846,3 +846,14 @@ model AssistantMessage {
   @@index([userId, createdAt])
   @@map("assistant_messages")
 }
+
+model StoredFile {
+  storageKey String   @id @map("storage_key") @db.VarChar(255)
+  mimeType   String   @map("mime_type") @db.VarChar(128)
+  sizeBytes  Int      @map("size_bytes")
+  data       Bytes
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("stored_files")
+}

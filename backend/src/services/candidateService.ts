@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import argon2 from 'argon2';
 import {
@@ -18,17 +17,20 @@ import { prisma } from '../db/prisma.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import { validateAndNormalizePhotoBuffer, validateResumeBuffer } from '../utils/fileCheck.js';
 import { extractResumeTextInMemory } from '../utils/resumeParser.js';
+import {
+  deleteStoredFile,
+  deleteStoredFiles,
+  getUploadsRoot as getStorageUploadsRoot,
+  readStoredFileBuffer,
+  saveStoredFile,
+} from './fileStorageService.js';
 import { generateApplicationDetailsPdfBuffer } from './pdfService.js';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function getUploadsRoot(): string {
-  const root = path.resolve(process.cwd(), env.UPLOAD_DIR);
-  fs.mkdirSync(path.join(root, 'resumes'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'photos'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'onboarding'), { recursive: true });
-  return root;
+  return getStorageUploadsRoot();
 }
 
 export function pickProfileLinks(profile: {
@@ -151,20 +153,18 @@ export async function getCandidateProfile(userId: string) {
   let resumeTotalChecks = 8;
   const primaryResume = resumes[0] ?? null;
   if (primaryResume) {
-    const uploadsRoot = path.resolve(getUploadsRoot());
-    const fullPath = path.resolve(uploadsRoot, primaryResume.storageKey);
-    if (fullPath.startsWith(uploadsRoot + path.sep) && fs.existsSync(fullPath)) {
-      try {
-        const buf = await fs.promises.readFile(fullPath);
+    try {
+      const buf = await readStoredFileBuffer(primaryResume.storageKey);
+      if (buf) {
         const text = await extractResumeTextInMemory(buf, primaryResume.mimeType);
         const analysis = analyzeResumeText(text, { profileSkills: candidateSkills });
         resumeTotalChecks = analysis.checks.length;
         resumePassedChecks = analysis.checks.filter((c) => c.passed).length;
         resumeCheckPercent =
           resumeTotalChecks > 0 ? Math.round((resumePassedChecks / resumeTotalChecks) * 100) : 0;
-      } catch {
-        resumeCheckPercent = 0;
       }
+    } catch {
+      resumeCheckPercent = 0;
     }
   }
 
@@ -313,16 +313,14 @@ export async function saveCandidatePhoto(
     throw new AppError(checked.status, code, checked.reason);
   }
 
-  const root = getUploadsRoot();
   const storageKey = `photos/${crypto.randomUUID()}.webp`;
-  const fullPath = path.join(root, storageKey);
 
   const existingProfile = await prisma.candidateProfile.findUnique({
     where: { userId: candidateId },
     select: { photoKey: true },
   });
 
-  await fs.promises.writeFile(fullPath, checked.webpBuffer);
+  await saveStoredFile(storageKey, checked.webpBuffer, 'image/webp');
 
   const updated = await prisma.candidateProfile.upsert({
     where: { userId: candidateId },
@@ -331,10 +329,7 @@ export async function saveCandidatePhoto(
   });
 
   if (existingProfile?.photoKey && existingProfile.photoKey !== storageKey) {
-    const oldPath = path.resolve(root, existingProfile.photoKey);
-    if (oldPath.startsWith(root + path.sep) && fs.existsSync(oldPath)) {
-      fs.unlinkSync(oldPath);
-    }
+    await deleteStoredFile(existingProfile.photoKey);
   }
 
   return {
@@ -344,7 +339,7 @@ export async function saveCandidatePhoto(
   };
 }
 
-export async function getCandidatePhotoRecord(candidateId: string) {
+export async function getCandidatePhotoRecord(candidateId: string): Promise<Buffer> {
   const profile = await prisma.candidateProfile.findUnique({
     where: { userId: candidateId },
     select: { photoKey: true },
@@ -352,12 +347,11 @@ export async function getCandidatePhotoRecord(candidateId: string) {
   if (!profile?.photoKey) {
     throw notFound('Profile photo not found');
   }
-  const root = path.resolve(getUploadsRoot());
-  const fullPath = path.resolve(root, profile.photoKey);
-  if (!fullPath.startsWith(root + path.sep) || !fs.existsSync(fullPath)) {
+  const buffer = await readStoredFileBuffer(profile.photoKey);
+  if (!buffer) {
     throw notFound('Profile photo not found');
   }
-  return fullPath;
+  return buffer;
 }
 
 export async function deleteCandidatePhoto(candidateId: string) {
@@ -373,11 +367,7 @@ export async function deleteCandidatePhoto(candidateId: string) {
   });
 
   if (profile.photoKey) {
-    const root = path.resolve(getUploadsRoot());
-    const oldPath = path.resolve(root, profile.photoKey);
-    if (oldPath.startsWith(root + path.sep) && fs.existsSync(oldPath)) {
-      fs.unlinkSync(oldPath);
-    }
+    await deleteStoredFile(profile.photoKey);
   }
 }
 
@@ -439,10 +429,8 @@ export async function saveCandidateResume(
     prisma.resume.count({ where: { candidateId, deletedAt: null } }),
   ]);
 
-  const root = getUploadsRoot();
   const storageKey = `resumes/${crypto.randomUUID()}${check.extension}`;
-  const fullPath = path.join(root, storageKey);
-  fs.writeFileSync(fullPath, file.buffer);
+  await saveStoredFile(storageKey, file.buffer, file.mimetype);
 
   const cleanLabel = label && label.trim().length > 0 ? label.trim().slice(0, 80) : null;
   const created = await prisma.resume.create({
@@ -549,10 +537,7 @@ export async function deleteCandidateResume(candidateId: string, resumeId: strin
     data: { deletedAt: new Date() },
   });
 
-  const fullPath = path.join(getUploadsRoot(), resume.storageKey);
-  if (fs.existsSync(fullPath)) {
-    fs.unlinkSync(fullPath);
-  }
+  await deleteStoredFile(resume.storageKey);
 }
 
 export async function recordApplicationStart(candidateId: string, jobId: string) {
@@ -1121,27 +1106,16 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
     throw badRequest('Incorrect password', { password: 'Enter your current password to confirm' });
   }
 
-  const root = path.resolve(getUploadsRoot());
-  for (const r of user.resumes) {
-    const filePath = path.resolve(root, r.storageKey);
-    if (filePath.startsWith(root + path.sep) && fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
-  }
-  for (const d of user.onboardingDocs) {
-    const docPath = path.resolve(root, d.storageKey);
-    if (docPath.startsWith(root + path.sep) && fs.existsSync(docPath)) {
-      fs.unlinkSync(docPath);
-    }
-  }
-  if (user.candidateProfile?.photoKey) {
-    const photoPath = path.resolve(root, user.candidateProfile.photoKey);
-    if (photoPath.startsWith(root + path.sep) && fs.existsSync(photoPath)) {
-      fs.unlinkSync(photoPath);
-    }
-  }
+  const keysToDelete = [
+    ...user.resumes.map((r) => r.storageKey),
+    ...user.onboardingDocs.map((d) => d.storageKey),
+    ...(user.candidateProfile?.photoKey ? [user.candidateProfile.photoKey] : []),
+  ];
 
   await prisma.$transaction(async (tx) => {
+    if (keysToDelete.length > 0) {
+      await tx.storedFile.deleteMany({ where: { storageKey: { in: keysToDelete } } });
+    }
     await tx.resume.updateMany({
       where: { candidateId: user.id },
       data: { originalName: 'deleted-resume.pdf', label: null, isDefault: false, deletedAt: new Date() },
@@ -1182,6 +1156,8 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
     });
     await tx.$executeRaw`DELETE FROM sessions WHERE sess::jsonb ->> 'userId' = ${user.id}`;
   });
+
+  await deleteStoredFiles(keysToDelete);
 
   return {
     deleted: true,

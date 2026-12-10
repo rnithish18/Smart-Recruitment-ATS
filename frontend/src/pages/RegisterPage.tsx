@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { ShieldAlert } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { registerSchema, type RegisterInput } from '@ats/shared';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import { Button, ErrorState, Input } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useRuntimeConfig } from '../context/RuntimeContext';
 import { ApiClientError } from '../lib/api';
 
 export function RegisterPage() {
   const { register: registerCandidate } = useAuth();
+  const { demoMode } = useRuntimeConfig();
   const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -72,6 +75,17 @@ export function RegisterPage() {
           </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            {demoMode && (
+              <div
+                role="note"
+                className="flex items-start gap-2.5 rounded-[10px] border border-[var(--color-warning)]/30 bg-[var(--color-warning-soft)] px-3.5 py-2.5 text-[12px] text-[var(--color-warning)]"
+              >
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Demo environment: register using synthetic details only. Do not enter real personal information or upload real documents.
+                </span>
+              </div>
+            )}
             {formError && <ErrorState message={formError} />}
 
             <Input

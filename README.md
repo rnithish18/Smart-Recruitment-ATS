@@ -74,10 +74,18 @@ All seeded accounts share the password configured in `SEED_PASSWORD` in `.env` (
 
 - `npm run lint` — run ESLint across all workspaces
 - `npm run typecheck` — run TypeScript type checking across `shared`, `backend`, and `frontend`
-- `npm run build` — build `shared`, `backend`, and `frontend`
+- `npm run build` — build `shared`, `backend` (including Prisma generate), and `frontend`
 - `npm test` — run unit and API integration tests (uses `TEST_DATABASE_URL` / `ats_test`)
 - `npm run test:e2e` — run Playwright end-to-end tests on isolated servers (ports `3002`/`5174`, `ats_test`)
 - `npm run check:integrity` — verify database invariants
+- `npm run db:seed:prod` — seed synthetic demo data using `DEMO_PASSWORD` (required in production)
+- `npm run smoke -- <base-url>` — run end-to-end deployment smoke checks against a Vercel/proxy URL
+
+## Deployment (Vercel + Render + PostgreSQL)
+
+See [docs/deployment.md](docs/deployment.md) for the complete click-by-click setup guide:
+- **Frontend (`vercel.json`):** Static Vite bundle on Vercel with strict Content-Security-Policy (`connect-src 'self'`), cache headers, SPA fallback, and rewrites for `/api/*`, `/sitemap.xml`, `/robots.txt`, and `/healthz` to the Render backend.
+- **Backend (`render.yaml`):** Native Node.js service on Render running migrations on start, `TRUST_PROXY=2`, `ALLOWED_ORIGINS=PUBLIC_URL` CSRF origin verification, `UPLOAD_DRIVER=database` (PostgreSQL `stored_files` table), `MAX_UPLOAD_MB=4`, `/healthz` + `/readyz` checks, and `DEMO_MODE=true` synthetic-data protection.
 
 ## Candidate Features (Rule-Based)
 
