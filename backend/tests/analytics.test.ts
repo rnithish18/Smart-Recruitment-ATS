@@ -4,6 +4,7 @@ import {
   computeAverage,
   computeMedian,
   makeRate,
+  resolveDateRangeInZone,
 } from '../src/services/analyticsService.js';
 
 describe('Hiring analytics calculations', () => {
@@ -157,5 +158,11 @@ describe('Hiring analytics calculations', () => {
     expect(res.stageBreakdown.find((s) => s.status === 'APPLIED')?.percentage).toBe(50);
     expect(res.topSkills[0]).toEqual({ skill: 'Node.js', count: 2, percentage: 100 });
     expect(res.interviewRatings).toEqual({ averageRating: 4.5, ratingCount: 2 });
+  });
+
+  it('resolves analytics date boundaries in company timezone regardless of host TZ', () => {
+    const range = resolveDateRangeInZone('2026-01-01', '2026-12-31', 'Asia/Kolkata');
+    expect(range.start.toISOString()).toBe('2025-12-31T18:30:00.000Z');
+    expect(range.end.toISOString()).toBe('2026-12-31T18:29:59.999Z');
   });
 });

@@ -48,6 +48,17 @@ export function computeAverage(values: number[]): number | null {
   return Math.round((sum / values.length) * 10) / 10;
 }
 
+function buildZonedDayBound(dateStr: string, endOfDay: boolean, timeZone: string): Date {
+  const parts = dateStr.split('-').map((v) => Number(v));
+  const year = parts[0] ?? 1970;
+  const month = parts[1] ?? 1;
+  const day = parts[2] ?? 1;
+  const zoned = endOfDay
+    ? new TZDate(year, month - 1, day, 23, 59, 59, 999, timeZone)
+    : new TZDate(year, month - 1, day, 0, 0, 0, 0, timeZone);
+  return new Date(zoned.getTime());
+}
+
 export function resolveDateRangeInZone(
   dateFrom: string | undefined,
   dateTo: string | undefined,
@@ -66,14 +77,10 @@ export function resolveDateRangeInZone(
     defaultStartStr = format(new TZDate(new Date(nowInZone.getTime() - 90 * 24 * 60 * 60 * 1000), timeZone), 'yyyy-MM-dd');
   }
 
-  const start = dateFrom
-    ? new TZDate(`${dateFrom}T00:00:00`, timeZone)
-    : new TZDate(`${defaultStartStr}T00:00:00`, timeZone);
-  const end = dateTo
-    ? new TZDate(`${dateTo}T23:59:59.999`, timeZone)
-    : new TZDate(`${todayStr}T23:59:59.999`, timeZone);
+  const start = buildZonedDayBound(dateFrom ?? defaultStartStr, false, timeZone);
+  const end = buildZonedDayBound(dateTo ?? todayStr, true, timeZone);
 
-  return { start: new Date(start.getTime()), end: new Date(end.getTime()) };
+  return { start, end };
 }
 
 const ALL_STATUSES_ORDER: readonly ApplicationStatus[] = [
