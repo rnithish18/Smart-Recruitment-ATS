@@ -1,8 +1,12 @@
 import { TZDate } from '@date-fns/tz';
 import {
+  buildApplicationJourneySteps,
+  buildProfileChecklistGroups,
   computeNextBestStep,
   computeProfileStrength,
+  computeTodaysFocus,
   formatClosingCountdown,
+  type ApplicationStatus,
   type StatTrendData,
 } from '@ats/shared';
 import { endOfWeek, startOfWeek } from 'date-fns';
@@ -71,6 +75,7 @@ function buildLatestApplicationProgress(
     submittedAt: Date;
     statusChangedAt: Date;
     job: { slug: string; title: string; company: { name: string } };
+    history: Array<{ toStatus: string; createdAt: Date }>;
   } | null,
 ) {
   if (!app) return null;
@@ -89,6 +94,15 @@ function buildLatestApplicationProgress(
     submittedAt: app.submittedAt.toISOString(),
     statusChangedAt: app.statusChangedAt.toISOString(),
     progressPercent,
+    journeySteps: buildApplicationJourneySteps(
+      app.status as ApplicationStatus,
+      app.submittedAt.toISOString(),
+      app.statusChangedAt.toISOString(),
+      app.history.map((h) => ({
+        toStatus: h.toStatus as ApplicationStatus,
+        createdAt: h.createdAt.toISOString(),
+      })),
+    ),
     stages: APP_STAGE_PIPELINE.map((stage, idx) => {
       let state: 'done' | 'current' | 'upcoming' | 'stopped' = 'upcoming';
       if (app.status === 'REJECTED' || app.status === 'WITHDRAWN') {
@@ -105,6 +119,7 @@ function buildLatestApplicationProgress(
 
 export async function getCandidateOverview(candidateId: string) {
   const now = new Date();
+  const sevenDaysAgo = new Date(now.getTime() - 7 * DAY_MS);
   const fourteenDaysAgo = new Date(now.getTime() - 14 * DAY_MS);
 
   const [
@@ -118,6 +133,7 @@ export async function getCandidateOverview(candidateId: string) {
     recentHistory,
     upcomingInterviews,
     candidateInterviews,
+    completedInterviewsLast7d,
     pendingOffers,
     onboardingTasks,
     recommendedResult,
@@ -128,8 +144,8 @@ export async function getCandidateOverview(candidateId: string) {
     prisma.resume.count({ where: { candidateId, deletedAt: null } }),
     prisma.resume.findMany({
       where: { candidateId, deletedAt: null },
-      select: { id: true, originalName: true, createdAt: true },
-      orderBy: { createdAt: 'desc' },
+      select: { id: true, originalName: true, isDefault: true, createdAt: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
       take: 4,
     }),
     prisma.job.count({ where: { status: 'PUBLISHED' } }),
@@ -148,6 +164,10 @@ export async function getCandidateOverview(candidateId: string) {
             location: true,
             company: { select: { name: true } },
           },
+        },
+        history: {
+          select: { toStatus: true, createdAt: true },
+          orderBy: { createdAt: 'asc' },
         },
       },
       orderBy: { statusChangedAt: 'desc' },
@@ -185,6 +205,13 @@ export async function getCandidateOverview(candidateId: string) {
     prisma.interview.findMany({
       where: { application: { candidateId }, createdAt: { gte: fourteenDaysAgo } },
       select: { createdAt: true },
+    }),
+    prisma.interview.count({
+      where: {
+        application: { candidateId },
+        status: 'COMPLETED',
+        startsAt: { gte: sevenDaysAgo, lte: now },
+      },
     }),
     prisma.offer.findMany({
       where: {
@@ -375,55 +402,53 @@ export async function getCandidateOverview(candidateId: string) {
     ...onboardingReminders,
   ];
 
-  // Persist closing-soon, 14-day no-update, and 24h/1h interview reminders cleanly in InAppNotification
-  for (const item of interviewReminderNotifications) {
-    const existing = await prisma.inAppNotification.findFirst({
-      where: { userId: candidateId, kind: 'INTERVIEW', title: item.title, href: item.href },
-      select: { id: true },
+  // Batch-sync closing-soon, 14-day no-update, and 24h/1h interview reminders cleanly in InAppNotification
+  const candidateReminderCandidates = [
+    ...interviewReminderNotifications.map((item) => ({
+      kind: 'INTERVIEW' as const,
+      title: item.title,
+      detail: item.detail,
+      href: item.href,
+    })),
+    ...closingSoonNotifications.map((item) => ({
+      kind: 'CLOSING_SOON' as const,
+      title: item.title,
+      detail: item.detail,
+      href: item.href,
+    })),
+    ...staleApplicationReminders.map((item) => ({
+      kind: 'APPLICATION' as const,
+      title: item.title,
+      detail: item.detail,
+      href: item.href,
+    })),
+  ];
+
+  if (candidateReminderCandidates.length > 0) {
+    const existingReminders = await prisma.inAppNotification.findMany({
+      where: {
+        userId: candidateId,
+        kind: { in: ['INTERVIEW', 'CLOSING_SOON', 'APPLICATION'] },
+      },
+      select: { kind: true, title: true, href: true },
     });
-    if (!existing) {
-      await prisma.inAppNotification.create({
-        data: {
+    const toCreate = candidateReminderCandidates.filter((item) => {
+      if (item.kind === 'CLOSING_SOON') {
+        return !existingReminders.some((e) => e.kind === 'CLOSING_SOON' && e.href === item.href);
+      }
+      return !existingReminders.some(
+        (e) => e.kind === item.kind && e.href === item.href && e.title === item.title,
+      );
+    });
+    if (toCreate.length > 0) {
+      await prisma.inAppNotification.createMany({
+        data: toCreate.map((item) => ({
           userId: candidateId,
-          kind: 'INTERVIEW',
+          kind: item.kind,
           title: item.title,
           detail: item.detail,
           href: item.href,
-        },
-      });
-    }
-  }
-  for (const item of closingSoonNotifications) {
-    const existing = await prisma.inAppNotification.findFirst({
-      where: { userId: candidateId, kind: 'CLOSING_SOON', href: item.href },
-      select: { id: true },
-    });
-    if (!existing) {
-      await prisma.inAppNotification.create({
-        data: {
-          userId: candidateId,
-          kind: 'CLOSING_SOON',
-          title: item.title,
-          detail: item.detail,
-          href: item.href,
-        },
-      });
-    }
-  }
-  for (const item of staleApplicationReminders) {
-    const existing = await prisma.inAppNotification.findFirst({
-      where: { userId: candidateId, kind: 'APPLICATION', href: item.href, title: item.title },
-      select: { id: true },
-    });
-    if (!existing) {
-      await prisma.inAppNotification.create({
-        data: {
-          userId: candidateId,
-          kind: 'APPLICATION',
-          title: item.title,
-          detail: item.detail,
-          href: item.href,
-        },
+        })),
       });
     }
   }
@@ -525,11 +550,74 @@ export async function getCandidateOverview(candidateId: string) {
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
     .slice(0, 8);
 
+  const profileChecklistGroups = buildProfileChecklistGroups(profileStrength);
+  const missingOptionalItems = profileStrength.items
+    .filter((i) => i.optional && !i.complete)
+    .map((i) => i.label);
+  const savedJobsClosingSoon = mappedSavedJobs.filter((s) => {
+    if (s.alreadyApplied || !s.closingAt) return false;
+    const countdown = formatClosingCountdown(s.closingAt);
+    return Boolean(countdown && !countdown.isExpired && countdown.isClosingSoon);
+  });
+  const strongUnappliedMatches = openNonExpiredRecommended
+    .filter((r) => !r.alreadyApplied && r.match.score >= 60)
+    .map((r) => ({
+      slug: r.job.slug,
+      title: r.job.title,
+      companyName: r.job.companyName,
+      score: r.match.score,
+    }));
+
+  const todaysFocus = computeTodaysFocus({
+    now,
+    missingCoreItems: profileStrength.missingCoreItems,
+    missingOptionalItems,
+    hasSkills: candidateHasSkills,
+    resumeCount,
+    pendingOffers: mappedOffers,
+    upcomingInterviews: mappedInterviews,
+    pendingOnboardingTasks: pendingTasks,
+    savedJobsClosingSoon,
+    strongUnappliedMatches,
+  });
+
+  const applicationsSent7d = applications.filter(
+    (a) => a.submittedAt.getTime() >= sevenDaysAgo.getTime(),
+  ).length;
+  const resumesUploaded7d = recentResumes.filter(
+    (r) => r.createdAt.getTime() >= sevenDaysAgo.getTime(),
+  ).length;
+  const profileUpdatedThisWeek =
+    profile && profile.updatedAt.getTime() >= sevenDaysAgo.getTime() ? 1 : 0;
+  const profileUpdates7d = profileUpdatedThisWeek + resumesUploaded7d;
+  const yourWeek = {
+    applicationsSent: applicationsSent7d,
+    interviewsAttended: completedInterviewsLast7d,
+    profileUpdates: profileUpdates7d,
+    hasActivity: applicationsSent7d > 0 || completedInterviewsLast7d > 0 || profileUpdates7d > 0,
+  };
+
+  const upcomingIn7dCount = mappedInterviews.filter((iv) => {
+    const startMs = new Date(iv.startsAt).getTime();
+    return startMs >= now.getTime() && startMs <= now.getTime() + 7 * DAY_MS;
+  }).length;
+  const heroContextLine =
+    upcomingIn7dCount > 0
+      ? `You have ${upcomingIn7dCount} ${upcomingIn7dCount === 1 ? 'interview' : 'interviews'} scheduled this week.`
+      : mappedOffers.length > 0
+        ? `You have ${mappedOffers.length} pending ${mappedOffers.length === 1 ? 'offer' : 'offers'} waiting for your reply.`
+        : `Your profile is ${profileStrength.percent}% complete across ${profileStrength.totalCount} readiness checks.`;
+
+  const defaultResume = recentResumes[0]
+    ? { id: recentResumes[0].id, originalName: recentResumes[0].originalName }
+    : null;
+
   return {
     profileComplete: profileStrength.coreComplete,
     profileCompletionPercent: profileStrength.percent,
     missingProfileFields: profileStrength.missingItems,
     profileStrength,
+    profileChecklistGroups,
     profileSummary: {
       fullName: user?.fullName ?? '',
       email: user?.email ?? '',
@@ -543,8 +631,12 @@ export async function getCandidateOverview(candidateId: string) {
           ? `/api/me/photo?v=${encodeURIComponent(profile.updatedAt.toISOString())}`
           : null,
       linksCount,
+      defaultResume,
     },
     nextBestStep,
+    todaysFocus,
+    yourWeek,
+    heroContextLine,
     openJobsCount,
     savedJobsCount: mappedSavedJobs.length,
     savedJobs: mappedSavedJobs.slice(0, 5),

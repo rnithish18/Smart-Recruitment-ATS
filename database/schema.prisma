@@ -145,6 +145,11 @@ enum OnboardingFormStatus {
   CHANGES_REQUESTED
 }
 
+enum AssistantRole {
+  USER
+  ASSISTANT
+}
+
 model Role {
   code  String @id @db.VarChar(32)
   label String @db.VarChar(64)
@@ -185,6 +190,7 @@ model User {
   emailVerifiedAt        DateTime?               @map("email_verified_at") @db.Timestamptz(6)
   themePreference        ThemePreference         @default(light) @map("theme_preference")
   sidebarCollapsed       Boolean                 @default(false) @map("sidebar_collapsed")
+  practiceSessionsCount  Int                     @default(0) @map("practice_sessions_count")
   lastLoginAt            DateTime?               @map("last_login_at") @db.Timestamptz(6)
   createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -223,6 +229,7 @@ model User {
   experiences            CandidateExperience[]
   projects               CandidateProject[]
   certifications         CandidateCertification[]
+  assistantMessages      AssistantMessage[]
 
   @@index([companyId])
   @@index([roleCode])
@@ -824,4 +831,18 @@ model CandidateCertification {
 
   @@index([userId, issuedYear])
   @@map("candidate_certifications")
+}
+
+model AssistantMessage {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        AssistantRole
+  content     String        @db.Text
+  actionsJson Json?         @map("actions_json")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("assistant_messages")
 }

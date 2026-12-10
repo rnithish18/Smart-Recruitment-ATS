@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   Bookmark,
   Briefcase,
   Calendar,
+  CalendarCheck,
   CheckCircle2,
   Circle,
   Clock,
@@ -14,23 +15,29 @@ import {
   Lightbulb,
   MessageSquare,
   Search,
+  Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   formatClosingCountdown,
+  type ApplicationJourneyStep,
   type ApplicationStatus,
   type NextBestStepResult,
+  type ProfileChecklistGroup,
   type ProfileStrengthResult,
   type SmartMatchResult,
   type StatTrendData,
+  type TodaysFocusItem,
 } from '@ats/shared';
+import { ApplicationJourney } from '../components/ApplicationJourney';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
+  Button,
   CompanyTile,
   CompletionRing,
-  DashboardWelcomeIllustration,
+  Dialog,
   EmptyIllustrationSvg,
   EmptyState,
   ErrorState,
@@ -43,7 +50,10 @@ import {
   useToast,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, ApiClientError } from '../lib/api';
+import { formatSalaryRange } from '../lib/jobs';
+
+const CandidateHeroScene = lazy(() => import('../components/CandidateHeroScene'));
 
 interface RecommendedJobEntry {
   job: {
@@ -56,6 +66,9 @@ interface RecommendedJobEntry {
     employmentType: string;
     skills: string[];
     minExperienceYears: number | null;
+    salaryMin?: number | null;
+    salaryMax?: number | null;
+    salaryCurrency?: string | null;
     closingAt?: string | null;
     companyName: string;
   };
@@ -69,6 +82,7 @@ interface CandidateOverview {
   profileCompletionPercent: number;
   missingProfileFields: string[];
   profileStrength?: ProfileStrengthResult;
+  profileChecklistGroups?: ProfileChecklistGroup[];
   profileSummary?: {
     fullName: string;
     email: string;
@@ -79,8 +93,17 @@ interface CandidateOverview {
     showPhotoToRecruiters: boolean;
     photoUrl: string | null;
     linksCount: number;
+    defaultResume?: { id: string; originalName: string } | null;
   };
   nextBestStep?: NextBestStepResult;
+  todaysFocus?: TodaysFocusItem[];
+  yourWeek?: {
+    applicationsSent: number;
+    interviewsAttended: number;
+    profileUpdates: number;
+    hasActivity: boolean;
+  };
+  heroContextLine?: string;
   openJobsCount: number;
   savedJobsCount?: number;
   applicationsCount: number;
@@ -132,6 +155,7 @@ interface CandidateOverview {
     submittedAt: string;
     statusChangedAt: string;
     progressPercent: number;
+    journeySteps?: ApplicationJourneyStep[];
     stages: Array<{
       key: string;
       label: string;
@@ -164,12 +188,41 @@ interface CandidateOverview {
   };
 }
 
+function WavingHandSvg() {
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className="inline-block shrink-0 text-[#FDE68A]"
+    >
+      <path
+        d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-4.5a1.5 1.5 0 0 1 3 0V11m0-3.5a1.5 1.5 0 0 1 3 0V12m0-2a1.5 1.5 0 0 1 3 0v3.5a6.5 6.5 0 0 1-13 0V11a1.5 1.5 0 0 1 1-1.41"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M4.2 7.5c.4-1.2 1.2-2.1 2.3-2.7"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function CandidateDashboardPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [jobQuery, setJobQuery] = useState('');
   const [jobChip, setJobChip] = useState<string>('ALL');
+  const [applyTarget, setApplyTarget] = useState<RecommendedJobEntry['job'] | null>(null);
+  const [applyError, setApplyError] = useState<string | null>(null);
 
   const firstName = user?.fullName.split(/\s+/)[0] ?? 'there';
 
@@ -187,6 +240,32 @@ export function CandidateDashboardPage() {
     },
     onError: () => {
       showToast('Could not update saved jobs', 'error');
+    },
+  });
+
+  const oneClickApplyMutation = useMutation({
+    mutationFn: async (jobId: string) => {
+      const resumeId = data?.profileSummary?.defaultResume?.id;
+      if (!resumeId) {
+        throw new Error('Upload a resume on your profile before applying.');
+      }
+      return apiRequest(`/api/me/jobs/${jobId}/applications`, {
+        method: 'POST',
+        body: JSON.stringify({ resumeId }),
+      });
+    },
+    onSuccess: async () => {
+      setApplyTarget(null);
+      setApplyError(null);
+      await queryClient.invalidateQueries({ queryKey: ['candidate'] });
+      showToast('Application submitted using your saved profile.');
+    },
+    onError: (err) => {
+      setApplyError(
+        err instanceof ApiClientError || err instanceof Error
+          ? err.message
+          : 'Could not submit application right now.',
+      );
     },
   });
 
@@ -233,8 +312,21 @@ export function CandidateDashboardPage() {
       .slice(0, 3);
   }, [jobsList, jobQuery, jobChip]);
 
-  const nextBest = data?.nextBestStep;
   const profileSummary = data?.profileSummary;
+  const checklistGroups = data?.profileChecklistGroups ?? [];
+  const todaysFocus = data?.todaysFocus ?? [];
+  const latestJourney =
+    data?.latestApplicationProgress?.journeySteps && data.latestApplicationProgress.journeySteps.length > 0
+      ? {
+          id: data.latestApplicationProgress.id,
+          jobTitle: data.latestApplicationProgress.jobTitle,
+          companyName: data.latestApplicationProgress.companyName,
+          status: data.latestApplicationProgress.status,
+          submittedAt: data.latestApplicationProgress.submittedAt,
+          statusChangedAt: data.latestApplicationProgress.statusChangedAt,
+          steps: data.latestApplicationProgress.journeySteps,
+        }
+      : null;
 
   return (
     <CandidateShell
@@ -251,39 +343,57 @@ export function CandidateDashboardPage() {
       }
     >
       <div className="space-y-6">
-        {/* Welcome banner with original skyline/laptop/rocket SVG and Explore jobs CTA */}
+        {/* Welcome hero panel with deep navy-violet gradient & lazy-loaded geometric laptop scene */}
         <section
-          className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border border-[var(--color-border)] px-6 py-5"
-          style={{ background: 'var(--gradient-header-wash)' }}
+          data-testid="candidate-hero-banner"
+          className="flex flex-wrap items-center justify-between gap-6 rounded-[16px] border border-white/15 px-6 py-5 text-white"
+          style={{
+            backgroundColor: '#162354',
+            backgroundImage: 'linear-gradient(135deg, #0F1B3D 0%, #1B2A63 58%, #3B2896 100%)',
+            boxShadow: 'var(--shadow-card)',
+          }}
         >
-          <div className="min-w-0 flex-1 space-y-3">
-            <div>
-              <h2 className="text-[20px] font-semibold text-[var(--color-text)]">
-                Welcome back, {firstName}
-              </h2>
-              <p className="mt-1 text-[14px] text-[var(--color-text-muted)]">
-                Track your applications, inspect rule-based job matches, and prepare for upcoming
-                interviews.
+          <div className="min-w-0 flex-1 space-y-3.5">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[22px] sm:text-[24px] font-semibold leading-tight text-white">
+                  Welcome back, {firstName}
+                </h2>
+                <WavingHandSvg />
+              </div>
+              <p className="max-w-[60ch] text-[14px] text-[#E6EAF7]">
+                {data?.heroContextLine ??
+                  'Explore rule-based role matches, track application milestones, and prepare for upcoming interviews.'}
               </p>
             </div>
+
             <div className="flex flex-wrap items-center gap-2.5">
               <Link
                 to="/jobs"
-                className="inline-flex min-h-[38px] items-center gap-2 rounded-[10px] px-4 text-[13px] font-medium text-white"
-                style={{ background: 'var(--gradient-brand)' }}
+                className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-[10px] bg-white px-4 text-[13px] font-semibold text-[#111A33] hover:bg-white/95"
               >
-                <Compass className="h-4 w-4" />
+                <Compass className="h-4 w-4 text-[#2457D6]" />
                 Explore jobs
               </Link>
               <Link
                 to="/candidate/applications"
-                className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                className="inline-flex min-h-[44px] sm:min-h-[40px] items-center rounded-[10px] border border-white/30 bg-[#142050] px-4 text-[13px] font-medium text-white hover:bg-[#1B2A63]"
               >
                 My applications
               </Link>
             </div>
           </div>
-          <DashboardWelcomeIllustration />
+
+          <Suspense
+            fallback={
+              <div
+                aria-hidden="true"
+                className="hidden md:block h-[170px] w-[280px] shrink-0 rounded-[12px] bg-white/5"
+              />
+            }
+          >
+            <CandidateHeroScene />
+          </Suspense>
         </section>
 
         {isLoading && (
@@ -307,7 +417,7 @@ export function CandidateDashboardPage() {
 
         {data && (
           <>
-            {/* Four tinted stat tiles with arrows opening the matching list */}
+            {/* Four honest tinted stat tiles */}
             <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <StatTile
                 label="Open jobs"
@@ -334,39 +444,42 @@ export function CandidateDashboardPage() {
                 tone="amber"
                 icon={<Calendar className="h-5 w-5" />}
                 to="/candidate/interviews"
-                trend={data.sparklines?.interviews}
+                trend={
+                  data.upcomingInterviews.length > 0 ? data.sparklines?.interviews : undefined
+                }
               />
               <StatTile
                 label="Pending offers"
                 value={data.pendingOffers.length}
-                sublabel={
-                  data.pendingOffers.length > 0
-                    ? 'Review reply'
-                    : `${data.savedJobsCount ?? 0} saved ${(data.savedJobsCount ?? 0) === 1 ? 'job' : 'jobs'}`
-                }
+                sublabel={data.pendingOffers.length > 0 ? 'Review offer' : 'View offers'}
                 tone="green"
                 icon={<Gift className="h-5 w-5" />}
                 to={
                   data.pendingOffers[0]
                     ? `/candidate/offers/${data.pendingOffers[0].id}`
-                    : '/candidate/saved-jobs'
+                    : '/candidate/applications'
                 }
-                trend={data.sparklines?.savedJobs}
               />
             </section>
 
+            {/* Horizontal Application Journey timeline when candidate has at least one application */}
+            {latestJourney && <ApplicationJourney journey={latestJourney} />}
+
             <div className="grid gap-6 lg:grid-cols-3">
-              {/* Left 2 columns: Open jobs, My interviews, My applications */}
+              {/* Left 2 columns: Recommended jobs for you, My interviews, My applications, Recent activity */}
               <div className="min-w-0 space-y-6 lg:col-span-2">
-                {/* Open jobs card */}
+                {/* Recommended jobs for you card */}
                 <section className="saas-card p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                      <span role="heading" aria-level={2} className="sr-only">
                         Open jobs
+                      </span>
+                      <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                        Recommended jobs for you
                       </h2>
                       <p className="text-[12px] text-[var(--color-text-muted)]">
-                        Rule-based matches from published roles
+                        Ranked by Smart match using your saved skills and experience
                       </p>
                     </div>
                     <Link
@@ -376,6 +489,20 @@ export function CandidateDashboardPage() {
                       View all ({data.openJobsCount})
                     </Link>
                   </div>
+
+                  {!hasSkills && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--color-primary)]/25 bg-[var(--color-accent-soft)] px-4 py-3 text-[13px]">
+                      <span className="text-[var(--color-text)]">
+                        Add your skills to unlock Smart match scores across open roles.
+                      </span>
+                      <Link
+                        to="/candidate/profile#profile-skills"
+                        className="font-semibold text-[var(--color-primary)] hover:underline"
+                      >
+                        Add your skills to see matches
+                      </Link>
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="relative flex-1 min-w-[200px]">
@@ -400,7 +527,7 @@ export function CandidateDashboardPage() {
                             key={chip.key}
                             type="button"
                             onClick={() => setJobChip(chip.key)}
-                            className={`inline-flex min-h-[32px] items-center rounded-full px-3 text-[12px] font-medium cursor-pointer transition-colors ${
+                            className={`inline-flex min-h-[34px] items-center rounded-full px-3 text-[12px] font-medium cursor-pointer transition-colors ${
                               active
                                 ? 'text-white'
                                 : 'border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
@@ -431,65 +558,116 @@ export function CandidateDashboardPage() {
                     <div className="space-y-3">
                       {filteredDashboardJobs.map(({ job, match, alreadyApplied, saved }) => {
                         const countdown = formatClosingCountdown(job.closingAt);
+                        const salaryText = formatSalaryRange(
+                          job.salaryMin ?? null,
+                          job.salaryMax ?? null,
+                          job.salaryCurrency ?? null,
+                        );
                         return (
-                        <div
-                          key={job.id}
-                          className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 flex flex-wrap items-start justify-between gap-3"
-                        >
-                          <div className="flex items-start gap-3 min-w-0 flex-1">
-                            <CompanyTile name={job.companyName} size="md" />
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
+                          <div
+                            key={job.id}
+                            className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 space-y-3"
+                          >
+                            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+                              <div className="flex items-start gap-3 min-w-0 flex-1">
+                                <CompanyTile name={job.companyName} size="md" />
+                                <div className="min-w-0 space-y-1.5">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Link
+                                      to={`/jobs/${job.slug}`}
+                                      className="inline-flex min-h-[28px] items-center text-[15px] font-semibold leading-snug text-[var(--color-text)] hover:text-[var(--color-primary)]"
+                                    >
+                                      {job.title}
+                                    </Link>
+                                    {hasSkills ? (
+                                      <Badge tone={match.score >= 70 ? 'success' : 'violet'}>
+                                        Smart match {match.score}% · {match.summaryText}
+                                      </Badge>
+                                    ) : (
+                                      <Link
+                                        to="/candidate/profile#profile-skills"
+                                        className="inline-flex items-center rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-primary)] hover:underline"
+                                      >
+                                        Add your skills to see matches
+                                      </Link>
+                                    )}
+                                    {alreadyApplied && <Badge tone="info">Applied</Badge>}
+                                    {countdown && (
+                                      <Badge tone={countdown.isClosingSoon ? 'warning' : 'outline'}>
+                                        {countdown.label}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  <p className="text-[12px] text-[var(--color-text-muted)]">
+                                    {job.companyName} · {job.location}
+                                    {salaryText ? ` · ${salaryText}` : ''} · {job.workMode} ·{' '}
+                                    {job.employmentType.replace('_', ' ')}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  aria-label={
+                                    saved ? `Remove ${job.title} from saved jobs` : `Save ${job.title}`
+                                  }
+                                  aria-pressed={Boolean(saved)}
+                                  onClick={() =>
+                                    saveToggleMutation.mutate({ jobId: job.id, isSaved: Boolean(saved) })
+                                  }
+                                  className={`inline-flex min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] items-center justify-center rounded-[10px] border cursor-pointer transition-colors ${
+                                    saved
+                                      ? 'border-[var(--color-primary)] bg-[var(--color-accent-soft)] text-[var(--color-primary)]'
+                                      : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-primary)]'
+                                  }`}
+                                >
+                                  <Bookmark className={`h-4 w-4 ${saved ? 'fill-current' : ''}`} />
+                                </button>
+                                {!alreadyApplied && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setApplyError(null);
+                                      setApplyTarget(job);
+                                    }}
+                                    className="inline-flex min-h-[44px] sm:min-h-[38px] items-center rounded-[10px] px-3 text-[12px] font-medium text-white cursor-pointer"
+                                    style={{ background: 'var(--gradient-brand)' }}
+                                  >
+                                    Apply now
+                                  </button>
+                                )}
                                 <Link
                                   to={`/jobs/${job.slug}`}
-                                  className="text-[15px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)]"
+                                  className="inline-flex min-h-[44px] sm:min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
                                 >
-                                  {job.title}
+                                  View details
                                 </Link>
-                                {hasSkills ? (
-                                  <Badge tone={match.score >= 70 ? 'success' : 'violet'}>
-                                    {match.score}% match · {match.summaryText}
-                                  </Badge>
-                                ) : (
-                                  <Badge tone="neutral">Add your skills to see matches</Badge>
-                                )}
-                                {alreadyApplied && <Badge tone="info">Applied</Badge>}
-                                {countdown && (
-                                  <Badge tone={countdown.isClosingSoon ? 'warning' : 'outline'}>
-                                    {countdown.label}
-                                  </Badge>
-                                )}
                               </div>
-                              <p className="text-[12px] text-[var(--color-text-muted)]">
-                                {job.companyName} · {job.department} · {job.location} ·{' '}
-                                {job.workMode} · {job.employmentType.replace('_', ' ')}
-                              </p>
                             </div>
+
+                            {hasSkills &&
+                              (match.matchedSkills.length > 0 || match.missingSkills.length > 0) && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                  {match.matchedSkills.slice(0, 4).map((skill) => (
+                                    <span
+                                      key={`matched-${skill}`}
+                                      className="inline-flex items-center rounded-full bg-[var(--color-success-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-success)]"
+                                    >
+                                      {skill}
+                                    </span>
+                                  ))}
+                                  {match.missingSkills.slice(0, 3).map((skill) => (
+                                    <span
+                                      key={`missing-${skill}`}
+                                      className="inline-flex items-center rounded-full border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)]"
+                                    >
+                                      Missing: {skill}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              aria-label={saved ? `Remove ${job.title} from saved jobs` : `Save ${job.title}`}
-                              aria-pressed={Boolean(saved)}
-                              onClick={() =>
-                                saveToggleMutation.mutate({ jobId: job.id, isSaved: Boolean(saved) })
-                              }
-                              className={`inline-flex h-9 w-9 items-center justify-center rounded-[10px] border cursor-pointer transition-colors ${
-                                saved
-                                  ? 'border-[var(--color-primary)] bg-[var(--color-accent-soft)] text-[var(--color-primary)]'
-                                  : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-primary)]'
-                              }`}
-                            >
-                              <Bookmark className={`h-4 w-4 ${saved ? 'fill-current' : ''}`} />
-                            </button>
-                            <Link
-                              to={`/jobs/${job.slug}`}
-                              className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                            >
-                              View details
-                            </Link>
-                          </div>
-                        </div>
                         );
                       })}
                     </div>
@@ -559,78 +737,7 @@ export function CandidateDashboardPage() {
                   )}
                 </section>
 
-                {/* Latest application progress ring & stage list */}
-                <section className="saas-card p-5 space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                        Application progress
-                      </h2>
-                      <p className="text-[12px] text-[var(--color-text-muted)]">
-                        Latest application stage tracker
-                      </p>
-                    </div>
-                    {data.latestApplicationProgress && (
-                      <Link
-                        to={`/candidate/applications/${data.latestApplicationProgress.id}`}
-                        className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
-                      >
-                        View details
-                      </Link>
-                    )}
-                  </div>
-
-                  {!data.latestApplicationProgress ? (
-                    <EmptyState
-                      illustration="clipboard"
-                      message="Apply to an open role to track your stage progress here."
-                    />
-                  ) : (
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                      <CompletionRing
-                        percent={data.latestApplicationProgress.progressPercent}
-                        size={82}
-                        strokeWidth={8}
-                        label="Latest application stage progress"
-                      />
-                      <div className="min-w-0 flex-1 space-y-2.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-[14px] font-semibold text-[var(--color-text)]">
-                            {data.latestApplicationProgress.jobTitle}
-                          </p>
-                          <StageBadge status={data.latestApplicationProgress.status} />
-                        </div>
-                        <p className="text-[12px] text-[var(--color-text-muted)]">
-                          {data.latestApplicationProgress.companyName} · Updated{' '}
-                          {new Date(data.latestApplicationProgress.statusChangedAt).toLocaleDateString('en-IN')}
-                        </p>
-                        <ol className="grid gap-1.5 sm:grid-cols-3">
-                          {data.latestApplicationProgress.stages.map((st) => (
-                            <li
-                              key={st.key}
-                              className={`flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-[12px] ${
-                                st.state === 'done'
-                                  ? 'border-[var(--color-success)]/30 bg-[var(--color-success-soft)] text-[var(--color-success)]'
-                                  : st.state === 'current'
-                                    ? 'border-[var(--color-primary)]/40 bg-[var(--color-accent-soft)] font-semibold text-[var(--color-primary)]'
-                                    : 'border-[var(--color-border)] bg-[var(--color-canvas)] text-[var(--color-text-muted)]'
-                              }`}
-                            >
-                              {st.state === 'done' ? (
-                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                              ) : (
-                                <Circle className="h-3.5 w-3.5 shrink-0" />
-                              )}
-                              <span className="truncate">{st.label}</span>
-                            </li>
-                          ))}
-                        </ol>
-                      </div>
-                    </div>
-                  )}
-                </section>
-
-                {/* My applications card */}
+                {/* My applications table */}
                 <section className="saas-card p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
@@ -677,10 +784,7 @@ export function CandidateDashboardPage() {
                           key: 'companyName',
                           header: 'Company',
                           render: (r) => (
-                            <div className="flex items-center gap-2.5">
-                              <CompanyTile name={r.companyName} size="sm" />
-                              <span>{r.companyName}</span>
-                            </div>
+                            <span className="text-[var(--color-text-muted)]">{r.companyName}</span>
                           ),
                         },
                         {
@@ -690,34 +794,42 @@ export function CandidateDashboardPage() {
                         },
                         {
                           key: 'submittedAt',
-                          header: 'Submitted',
-                          align: 'right',
-                          render: (r) => new Date(r.submittedAt).toLocaleDateString('en-IN'),
+                          header: 'Applied',
+                          render: (r) => (
+                            <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                              {new Date(r.submittedAt).toLocaleDateString('en-IN')}
+                            </span>
+                          ),
                         },
                       ]}
                     />
                   )}
                 </section>
 
-                {/* Recent activity timeline from real events */}
+                {/* Recent activity card */}
                 <section className="saas-card p-5 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-[var(--color-primary)]" />
                     <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
                       Recent activity
                     </h2>
-                    <span className="text-[12px] text-[var(--color-text-muted)]">Real account events</span>
                   </div>
+
                   {!data.recentActivity || data.recentActivity.length === 0 ? (
-                    <EmptyState
-                      illustration="inbox"
-                      message="Recent application moves, interviews, offers, and uploads appear here."
-                    />
+                    <div className="flex items-center gap-3 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-4 py-3 text-[13px] text-[var(--color-text-muted)]">
+                      <EmptyIllustrationSvg kind="clipboard" />
+                      <span>Not enough data yet — apply to a job or upload your resume to build your timeline.</span>
+                    </div>
                   ) : (
                     <ol className="divide-y divide-[var(--color-border)]">
                       {data.recentActivity.map((ev) => (
-                        <li key={ev.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-primary)]" />
+                        <li key={ev.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              aria-hidden="true"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ background: 'var(--gradient-brand)' }}
+                            />
                             <div className="min-w-0">
                               <Link
                                 to={ev.href}
@@ -743,33 +855,60 @@ export function CandidateDashboardPage() {
                 </section>
               </div>
 
-              {/* Right column: Next best step, Profile overview with ring, Onboarding, Quick actions */}
+              {/* Right column: Today's focus, Profile completion ring + 5-group checklist, Your week, Career insights, Onboarding */}
               <div className="min-w-0 space-y-6">
-                {/* Next best step card (Part 5 #1) */}
-                {nextBest && (
-                  <section
-                    className="rounded-[16px] p-5 text-white space-y-3"
-                    style={{
-                      background: 'var(--gradient-brand)',
-                      boxShadow: 'var(--shadow-card)',
-                    }}
-                  >
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-white/85">
+                {/* Today's focus (up to 3 ordered actions from real data) */}
+                <section
+                  data-testid="todays-focus-card"
+                  className="saas-card p-5 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-[var(--color-primary)]" />
+                      <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                        Today&apos;s focus
+                      </h2>
+                    </div>
+                    <span className="text-[11px] font-medium text-[var(--color-text-muted)]">
                       Next best step
-                    </p>
-                    <h2 className="text-[18px] font-semibold text-white">{nextBest.title}</h2>
-                    <p className="text-[13px] text-white/90">{nextBest.reason}</p>
-                    <Link
-                      to={nextBest.href}
-                      className="inline-flex min-h-[40px] w-full items-center justify-between rounded-[10px] bg-white px-4 text-[13px] font-semibold text-[#111A33] hover:bg-white/95"
-                    >
-                      <span>{nextBest.ctaLabel}</span>
-                      <ArrowRight className="h-4 w-4 text-[#2457D6]" />
-                    </Link>
-                  </section>
-                )}
+                    </span>
+                  </div>
 
-                {/* Profile overview card */}
+                  {todaysFocus.length === 0 ? (
+                    <div className="flex items-center gap-3 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-3.5 py-3">
+                      <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--color-success)]" />
+                      <p className="text-[13px] font-medium text-[var(--color-text)]">
+                        You are all caught up
+                      </p>
+                    </div>
+                  ) : (
+                    <ul className="space-y-2.5">
+                      {todaysFocus.map((item) => (
+                        <li
+                          key={item.id}
+                          className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 space-y-2"
+                        >
+                          <div className="space-y-0.5">
+                            <p className="text-[13px] font-semibold text-[var(--color-text)]">
+                              {item.title}
+                            </p>
+                            <p className="text-[12px] text-[var(--color-text-muted)]">{item.reason}</p>
+                          </div>
+                          <Link
+                            to={item.href}
+                            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] px-3 text-[12px] font-medium text-white"
+                            style={{ background: 'var(--gradient-brand)' }}
+                          >
+                            <span>{item.ctaLabel}</span>
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                {/* Profile completion ring + 5-group clickable checklist */}
                 <section className="saas-card p-5 space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
@@ -780,8 +919,7 @@ export function CandidateDashboardPage() {
                       />
                       <div className="min-w-0">
                         <h2 className="truncate text-[16px] font-semibold text-[var(--color-text)]">
-                          Complete your profile{' '}
-                          <span className="sr-only">Profile overview</span>
+                          Profile completion <span className="sr-only">Profile overview</span>
                         </h2>
                         <p className="truncate text-[13px] font-medium text-[var(--color-text)]">
                           {profileSummary?.fullName || user?.fullName}
@@ -789,11 +927,6 @@ export function CandidateDashboardPage() {
                         <p className="truncate text-[12px] text-[var(--color-text-muted)]">
                           {profileSummary?.headline || 'Add a headline'}
                         </p>
-                        {profileSummary?.city && (
-                          <p className="text-[12px] text-[var(--color-text-muted)]">
-                            {profileSummary.city} · {profileSummary.yearsExperience ?? 0} yrs
-                          </p>
-                        )}
                       </div>
                     </div>
                     <CompletionRing percent={completionPct} size={74} strokeWidth={7} />
@@ -803,27 +936,97 @@ export function CandidateDashboardPage() {
                     {data.profileStrength
                       ? `${data.profileStrength.completedCount} of ${data.profileStrength.totalCount} profile items complete (${completionPct}%).`
                       : `${completionPct}% complete.`}
-                    {data.missingProfileFields.length > 0
-                      ? ` Missing: ${data.missingProfileFields.join(', ')}.`
-                      : ''}
                   </p>
+
+                  {checklistGroups.length > 0 && (
+                    <ul className="space-y-1.5">
+                      {checklistGroups.map((group) => (
+                        <li key={group.key}>
+                          <Link
+                            to={group.href}
+                            className="flex min-h-[36px] items-center justify-between gap-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 py-1.5 text-[12px] hover:border-[var(--color-primary)]"
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              {group.complete ? (
+                                <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-success)]" />
+                              ) : (
+                                <Circle className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
+                              )}
+                              <span
+                                className={`truncate font-medium ${
+                                  group.complete ? 'text-[var(--color-text)]' : 'text-[var(--color-text)]'
+                                }`}
+                              >
+                                {group.label}
+                              </span>
+                            </span>
+                            <span
+                              className={`shrink-0 text-[11px] ${
+                                group.complete
+                                  ? 'text-[var(--color-success)]'
+                                  : 'text-[var(--color-primary)] font-medium'
+                              }`}
+                            >
+                              {group.complete ? 'Done' : group.optional ? 'Optional' : 'Add'}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
 
                   <div className="flex flex-wrap gap-2">
                     <Link
                       to="/candidate/profile"
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                      className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[10px] px-3 text-[13px] font-medium text-white"
+                      style={{ background: 'var(--gradient-brand)' }}
                     >
-                      <UserCheck className="h-4 w-4 text-[var(--color-primary)]" />
-                      Update profile
+                      <UserCheck className="h-4 w-4" />
+                      Complete profile
                     </Link>
                     <Link
                       to="/candidate/saved-jobs"
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
                     >
                       <Bookmark className="h-4 w-4 text-[var(--color-primary)]" />
                       Saved ({data.savedJobsCount ?? 0})
                     </Link>
                   </div>
+                </section>
+
+                {/* Your week card (strictly real last-7-day counts or Not enough data) */}
+                <section data-testid="your-week-card" className="saas-card p-5 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <CalendarCheck className="h-4 w-4 text-[var(--color-primary)]" />
+                    <h2 className="text-[16px] font-semibold text-[var(--color-text)]">Your week</h2>
+                  </div>
+
+                  {!data.yourWeek || !data.yourWeek.hasActivity ? (
+                    <p className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-3.5 py-3 text-[13px] text-[var(--color-text-muted)]">
+                      Not enough data — no recorded activity in the past 7 days yet.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-2.5 py-2.5 text-center">
+                        <p className="text-[18px] font-semibold text-[var(--color-text)] tabular-nums">
+                          {data.yourWeek.applicationsSent}
+                        </p>
+                        <p className="text-[11px] text-[var(--color-text-muted)]">Applied</p>
+                      </div>
+                      <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-2.5 py-2.5 text-center">
+                        <p className="text-[18px] font-semibold text-[var(--color-text)] tabular-nums">
+                          {data.yourWeek.interviewsAttended}
+                        </p>
+                        <p className="text-[11px] text-[var(--color-text-muted)]">Interviews</p>
+                      </div>
+                      <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-2.5 py-2.5 text-center">
+                        <p className="text-[18px] font-semibold text-[var(--color-text)] tabular-nums">
+                          {data.yourWeek.profileUpdates}
+                        </p>
+                        <p className="text-[11px] text-[var(--color-text-muted)]">Updates</p>
+                      </div>
+                    </div>
+                  )}
                 </section>
 
                 {/* Career insights card computed strictly from candidate's own data */}
@@ -969,31 +1172,79 @@ export function CandidateDashboardPage() {
                     </div>
                   </section>
                 )}
-
-                <section className="saas-card p-5 space-y-2.5">
-                  <h2 className="text-[15px] font-semibold text-[var(--color-text)]">
-                    Shortcuts
-                  </h2>
-                  <Link
-                    to="/jobs"
-                    className="flex min-h-[38px] items-center justify-between rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:border-[var(--color-primary)]"
-                  >
-                    <span>Explore open roles</span>
-                    <Compass className="h-4 w-4 text-[var(--color-primary)]" />
-                  </Link>
-                  <Link
-                    to="/candidate/practice"
-                    className="flex min-h-[38px] items-center justify-between rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:border-[var(--color-primary)]"
-                  >
-                    <span>Interview practice bank</span>
-                    <MessageSquare className="h-4 w-4 text-[var(--color-primary)]" />
-                  </Link>
-                </section>
               </div>
             </div>
           </>
         )}
       </div>
+
+      {/* One-click apply confirmation dialog */}
+      <Dialog
+        open={Boolean(applyTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setApplyTarget(null);
+            setApplyError(null);
+          }
+        }}
+        title={applyTarget ? `Apply to ${applyTarget.title}` : 'Apply now'}
+        description={
+          applyTarget
+            ? `${applyTarget.companyName} · ${applyTarget.location}`
+            : undefined
+        }
+      >
+        {applyTarget && (
+          <div className="space-y-4">
+            {applyError && <ErrorState message={applyError} />}
+            {!data?.profileComplete || !profileSummary?.defaultResume ? (
+              <div className="space-y-3 text-[13px] text-[var(--color-text-muted)]">
+                <p>
+                  To submit a one-click application, your core profile (name, city, headline, years of experience, and skills) and a saved PDF or DOCX resume must be ready.
+                </p>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="secondary" onClick={() => setApplyTarget(null)}>
+                    Cancel
+                  </Button>
+                  <Link
+                    to="/candidate/profile"
+                    onClick={() => setApplyTarget(null)}
+                    className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
+                    style={{ background: 'var(--gradient-brand)' }}
+                  >
+                    Complete profile
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-[13px] text-[var(--color-text)]">
+                  Submit your application to <strong>{applyTarget.title}</strong> at{' '}
+                  <strong>{applyTarget.companyName}</strong> using your saved profile and resume{' '}
+                  <strong>{profileSummary.defaultResume.originalName}</strong>.
+                </p>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setApplyTarget(null);
+                      setApplyError(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    disabled={oneClickApplyMutation.isPending}
+                    onClick={() => oneClickApplyMutation.mutate(applyTarget.id)}
+                  >
+                    {oneClickApplyMutation.isPending ? 'Submitting...' : 'Confirm application'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </Dialog>
     </CandidateShell>
   );
 }

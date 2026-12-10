@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellPlus, Bookmark, Clock, GitCompare, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatClosingCountdown, type SmartMatchResult, type WorkMode } from '@ats/shared';
+import { CandidatePageBanner } from '../components/CandidatePageBanner';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -190,6 +191,20 @@ export function CandidateSavedJobsPage() {
         </Link>
       }
     >
+      <div className="space-y-5 max-w-[960px]">
+        <CandidatePageBanner
+          icon={<Bookmark className="h-5 w-5" />}
+          title="Saved roles and alerts"
+          description="Keep track of deadlines on bookmarked positions, compare Smart match skills side by side, and configure role alerts."
+          rightSlot={
+            rows.length > 0 ? (
+              <Badge tone="info" className="tabular-nums">
+                {rows.length} saved
+              </Badge>
+            ) : undefined
+          }
+        />
+
       {savedQuery.isLoading && <TableSkeleton rows={4} />}
       {savedQuery.isError && (
         <ErrorState
@@ -213,7 +228,7 @@ export function CandidateSavedJobsPage() {
       )}
 
       {rows.length > 0 && (
-        <div className="space-y-5 max-w-[960px]">
+        <div className="space-y-5">
           <div className="saas-card grid gap-3 p-4 sm:grid-cols-3">
             <Select
               label="Filter by department"
@@ -589,6 +604,7 @@ export function CandidateSavedJobsPage() {
           </div>
         )}
       </section>
+      </div>
     </CandidateShell>
   );
 }

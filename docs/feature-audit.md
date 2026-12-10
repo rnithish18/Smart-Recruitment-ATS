@@ -104,3 +104,18 @@ All baseline gaps from **Parts 1–9** were implemented, unit/integration tested
 | **Part 9 — SEO & Perf** | Public `<title>`, `<meta description>`, canonical URL, Open Graph, JSON-LD `JobPosting` (open published only) | **Done** | `frontend/src/lib/seo.ts`, `PublicHomePage.tsx`, `PublicJobsPage.tsx`, `PublicJobDetailPage.tsx`, `LoginPage.tsx` (`roadmap-complete.spec.ts`). |
 | Part 9 | Backend `GET /sitemap.xml` & `GET /robots.txt` with zero private data | **Done** | `seoService.ts`, `seoController.ts`, `seoRoutes.ts`, `app.ts`, `vite.config.ts` (`roadmapComplete.test.ts`, `roadmap-complete.spec.ts`). |
 | Part 9 | `EXPLAIN` query index audit + Prisma migration, universal pagination, `1440px`/`390px` light+dark axe scans | **Done** | Migration `20261204151228_add_roadmap_complete_tables_and_indexes` (Index Scans verified), `<Pagination>` on list pages, `roadmap-complete.spec.ts` light+dark scans. |
+
+---
+
+## Candidate Career Cockpit & Rule-Based Assistant (Parts 0–6 — Completed)
+
+All candidate cockpit visualizations, rule engines, and assistant responses execute locally with deterministic logic; no external AI model is connected yet.
+
+| Part | Requirement | Status | Proof / Implemented Coverage |
+|---|---|---|---|
+| **Part 0 — Fixes** | Sidebar `<= 2` line title / `1` line tagline, fits at `900px` & `768px` without inner scroll clipping `My profile`, empty sparklines hidden, `"Pending offers"` copy fixed | **Done** | `AppShell.tsx` (`276px` sidebar + compact rhythm + pinned user card), `StatTile.tsx` (`>= 2` non-zero point sparkline gate + `>= 5` prior delta), `CandidateDashboardPage.tsx`, `cockpit-part0.spec.ts`. |
+| **Part 1 — Shell & Hero** | Candidate `"Grow your career"` shortcut card, `Ctrl+K` quick actions, deep gradient hero with lazy geometric laptop SVG scene (`logo-v2.png`) + orbit | **Done** | `AppShell.tsx`, `QuickSearchDialog.tsx`, `CandidateHeroScene.tsx` (`2.91 kB` chunk), `.ats-hero-orbit` reduced-motion guard. |
+| **Part 2 — Dashboard** | Recommended jobs (salary, chips, bookmark, one-click Apply dialog, empty-skills CTA), `Today's focus`, `Your week`, 5-group completion ring, horizontal `Application journey` | **Done** | `shared/src/cockpit.ts`, `dashboardService.ts`, `candidateService.ts`, `ApplicationJourney.tsx`, `CandidateDashboardPage.tsx`, `CandidateApplicationsPage.tsx`. |
+| **Part 3 — Career Tools** | `Career roadmap` (job-demand ordered, no URLs), interactive SVG `Skill constellation` + table toggle, 10-badge `Achievements` + `practice_sessions_count`, STAR `Interview performance view` | **Done** | `careerRoadmap.ts`, `achievements.ts`, `practiceReport.ts`, `careerService.ts`, `SkillConstellation.tsx`, `CandidateCareerPage.tsx`, `CandidatePracticePage.tsx`, `careerCockpit.test.ts`. |
+| **Part 4 — Assistant** | Floating circular robot button + glowing ring + session bubble + lazy persisted chat drawer (`Delete all`, `Escape` focus return, `aria-live`), offline `assistantBrain`, route whitelist, rate limit | **Done** | Migration `20261206014157_add_assistant_and_practice_counter`, `shared/src/assistant.ts`, `backend/src/assistant/`, `assistantRoutes.ts`, `CareerAssistantWidget.tsx`, `CareerAssistantDrawer.tsx`, `careerCockpit.test.ts`, `cockpit-full.spec.ts`. |
+| **Part 5 — Cohesive Pages** | Unified `CandidatePageBanner` wash headers & mobile responsiveness (`1440`, `1024`, `768`, `390px`) across Saved Jobs, Onboarding, Career Tools, and Practice | **Done** | `CandidatePageBanner.tsx`, updated candidate workspace pages, `cockpit-full.spec.ts` light+dark `axe-core` & overflow checks. |

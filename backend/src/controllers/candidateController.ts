@@ -671,3 +671,31 @@ export const deleteMyCertification: RequestHandler = async (req, res, next) => {
     next(err);
   }
 };
+
+export const getCareerRoadmap: RequestHandler = async (req, res, next) => {
+  try {
+    const roleKey = typeof req.query.roleKey === 'string' && req.query.roleKey ? req.query.roleKey : undefined;
+    const data = await careerService.getCandidateCareerRoadmap(req.currentUser!.id, roleKey);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getAchievements: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await careerService.getCandidateAchievements(req.currentUser!.id);
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const recordPracticeSession: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await careerService.recordCandidatePracticeSession(req.currentUser!.id);
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+};

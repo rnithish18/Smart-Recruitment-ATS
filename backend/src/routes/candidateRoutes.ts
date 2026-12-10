@@ -66,6 +66,19 @@ const analyzeRateLimiter = rateLimit({
   },
 });
 
+const practiceRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 200 : 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many practice session updates. Try again later.',
+    },
+  },
+});
+
 export const candidateRouter = Router();
 
 candidateRouter.get('/me/profile', requireRole('CANDIDATE'), candidateController.getProfile);
@@ -196,6 +209,14 @@ candidateRouter.post(
 
 candidateRouter.get('/me/career-dna', requireRole('CANDIDATE'), candidateController.getCareerDna);
 candidateRouter.get('/me/career-path', requireRole('CANDIDATE'), candidateController.getCareerPath);
+candidateRouter.get('/me/career-roadmap', requireRole('CANDIDATE'), candidateController.getCareerRoadmap);
+candidateRouter.get('/me/achievements', requireRole('CANDIDATE'), candidateController.getAchievements);
+candidateRouter.post(
+  '/me/practice-sessions',
+  requireRole('CANDIDATE'),
+  practiceRateLimiter,
+  candidateController.recordPracticeSession,
+);
 candidateRouter.get('/me/market-insights', requireRole('CANDIDATE'), candidateController.getMarketInsights);
 candidateRouter.get('/me/skill-gaps', requireRole('CANDIDATE'), candidateController.getSkillGaps);
 candidateRouter.get('/me/practice-context', requireRole('CANDIDATE'), candidateController.getPracticeContext);

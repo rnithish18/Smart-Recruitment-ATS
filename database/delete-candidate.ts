@@ -61,6 +61,7 @@ async function deleteCandidateData(emailArg: string | undefined) {
       data: { body: '[Message removed upon account deletion]' },
     });
     await tx.inAppNotification.deleteMany({ where: { userId: user.id } });
+    await tx.assistantMessage.deleteMany({ where: { userId: user.id } });
     await tx.userNotificationPreference.deleteMany({ where: { userId: user.id } });
     await tx.authToken.deleteMany({ where: { userId: user.id } });
     await tx.application.updateMany({
@@ -75,6 +76,7 @@ async function deleteCandidateData(emailArg: string | undefined) {
         passwordHash: 'ANONYMIZED',
         isActive: false,
         emailVerifiedAt: null,
+        practiceSessionsCount: 0,
       },
     });
     await tx.$executeRaw`DELETE FROM sessions WHERE sess::jsonb ->> 'userId' = ${user.id}`;

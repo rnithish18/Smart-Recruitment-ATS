@@ -10,7 +10,15 @@ const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
 
 async function checkA11yAndOverflow(page: Page, label: string) {
   await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((anim) => anim.finished.catch(() => undefined))),
+    Promise.all(
+      document.getAnimations().map((anim) => {
+        const timing = anim.effect?.getComputedTiming();
+        if (timing && timing.iterations === Infinity) {
+          return Promise.resolve();
+        }
+        return anim.finished.catch(() => undefined);
+      }),
+    ),
   );
   await page.waitForTimeout(100);
   const results = await new AxeBuilder({ page })

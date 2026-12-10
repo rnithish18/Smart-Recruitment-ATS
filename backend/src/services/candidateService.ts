@@ -4,8 +4,10 @@ import path from 'node:path';
 import argon2 from 'argon2';
 import {
   analyzeResumeText,
+  buildApplicationJourneySteps,
   computeProfileStrength,
   computeSmartMatch,
+  type ApplicationStatus,
   type CandidateProfileInput,
   type JobAlertInput,
   type SubmitApplicationInput,
@@ -700,7 +702,8 @@ export async function listCandidateApplications(candidateId: string) {
         },
       },
       history: {
-        select: { toStatus: true },
+        select: { toStatus: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
       },
     },
     orderBy: { submittedAt: 'desc' },
@@ -739,8 +742,32 @@ export async function listCandidateApplications(candidateId: string) {
     };
   });
 
+  const latestRow =
+    rows.find((a) => a.status !== 'WITHDRAWN' && a.status !== 'REJECTED') ?? rows[0] ?? null;
+  const latestApplicationJourney = latestRow
+    ? {
+        id: latestRow.id,
+        jobTitle: latestRow.job.title,
+        jobSlug: latestRow.job.slug,
+        companyName: latestRow.job.company.name,
+        status: latestRow.status,
+        submittedAt: latestRow.submittedAt.toISOString(),
+        statusChangedAt: latestRow.statusChangedAt.toISOString(),
+        steps: buildApplicationJourneySteps(
+          latestRow.status as ApplicationStatus,
+          latestRow.submittedAt.toISOString(),
+          latestRow.statusChangedAt.toISOString(),
+          latestRow.history.map((h) => ({
+            toStatus: h.toStatus as ApplicationStatus,
+            createdAt: h.createdAt.toISOString(),
+          })),
+        ),
+      }
+    : null;
+
   return {
     data,
+    latestApplicationJourney,
     insights: {
       total: rows.length,
       activeCount,
@@ -987,6 +1014,7 @@ export async function exportCandidateDataJson(candidateId: string) {
       },
       jobAlerts: { orderBy: { createdAt: 'desc' } },
       coverLetters: { orderBy: { updatedAt: 'desc' } },
+      assistantMessages: { orderBy: { createdAt: 'asc' } },
       notificationPrefs: true,
     },
   });
@@ -1002,6 +1030,7 @@ export async function exportCandidateDataJson(candidateId: string) {
       fullName: user.fullName,
       emailVerified: Boolean(user.emailVerifiedAt),
       themePreference: user.themePreference,
+      practiceSessionsCount: user.practiceSessionsCount,
       createdAt: user.createdAt.toISOString(),
     },
     profile: user.candidateProfile
@@ -1069,6 +1098,12 @@ export async function exportCandidateDataJson(candidateId: string) {
     experiences: user.experiences,
     projects: user.projects,
     certifications: user.certifications,
+    assistantMessages: user.assistantMessages.map((m) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+      createdAt: m.createdAt.toISOString(),
+    })),
   };
 }
 
@@ -1127,6 +1162,7 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
       data: { body: '[Message removed upon account deletion]' },
     });
     await tx.inAppNotification.deleteMany({ where: { userId: user.id } });
+    await tx.assistantMessage.deleteMany({ where: { userId: user.id } });
     await tx.userNotificationPreference.deleteMany({ where: { userId: user.id } });
     await tx.authToken.deleteMany({ where: { userId: user.id } });
     await tx.application.updateMany({
@@ -1141,6 +1177,7 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
         passwordHash: 'ANONYMIZED',
         isActive: false,
         emailVerifiedAt: null,
+        practiceSessionsCount: 0,
       },
     });
     await tx.$executeRaw`DELETE FROM sessions WHERE sess::jsonb ->> 'userId' = ${user.id}`;

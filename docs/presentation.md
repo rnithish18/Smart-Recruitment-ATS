@@ -98,11 +98,11 @@ Multi-Company Hiring Lifecycle Platform
 
 ---
 
-# Candidate Assistance & Privacy (Rule-Based)
+# Candidate Assistance & Career Cockpit (Rule-Based)
 
-- **Smart match (80% skills + 20% experience)**, **Skill gap**, **Career DNA radar**, **Smart career path ladders**, **Cover letter templates**, **2-template Resume PDF builder**, **Saved jobs**, **Job alerts**, **Next best step**, and **`Ctrl+K` quick search** run purely via deterministic local rules (not AI).
-- **Resume check** parses PDF (`unpdf`) / DOCX (`adm-zip`) in memory and outputs an `"Automated checklist, not a hiring decision"` without storing text.
-- **Profile photos & HTTPS links** are optional and private by default: photos are re-encoded via `sharp` to EXIF-stripped `256px` WebP (`showPhotoToRecruiters` defaults off); links are Zod-verified and never server-fetched.
+- **Candidate Cockpit & Cohesive Shell:** Fits `56px` logo + wordmark cleanly at `768px`–`900px` with `"Grow your career"` shortcut, `Ctrl+K` quick actions, lazy SVG laptop hero (`logo-v2.png`), `Today's focus`, `Your week`, horizontal `Application journey` from real history dates, and unified candidate page banners.
+- **Smart match (80% skills + 20% experience)**, **Career roadmap** (demand-ordered missing skills, no external links), interactive **Skill constellation**, **10-badge Achievements** + privacy-safe practice counter, **STAR practice checklist** (`"Practice checklist, not an assessment"`), and offline read-only persisted **Career assistant** (`assistant_messages`, strict route whitelist) run purely via deterministic local rules — no AI model is connected yet.
+- **Resume check & Privacy:** In-memory PDF (`unpdf`) / DOCX (`adm-zip`) `"Automated checklist, not a hiring decision"` without storing text; profile photos (`sharp` `256px` EXIF-stripped WebP) default private (`showPhotoToRecruiters = false`) and validated HTTPS links are never server-fetched.
 
 ---
 
