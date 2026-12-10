@@ -13,16 +13,41 @@ export class ApiClientError extends Error {
   }
 }
 
+export function isWakeupStatus(status: number): boolean {
+  return status === 0 || status === 502 || status === 503 || status === 504;
+}
+
 let cachedCsrfToken: string | null = null;
+
+async function safeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch {
+    throw new ApiClientError(0, {
+      error: {
+        code: 'SERVER_WAKING',
+        message: 'Could not reach the server. It may still be waking up. Please retry.',
+      },
+    });
+  }
+}
 
 export async function getCsrfToken(forceRefresh = false): Promise<string> {
   if (cachedCsrfToken && !forceRefresh) {
     return cachedCsrfToken;
   }
-  const res = await fetch('/api/auth/csrf', {
+  const res = await safeFetch('/api/auth/csrf', {
     credentials: 'include',
   });
   if (!res.ok) {
+    if (isWakeupStatus(res.status)) {
+      throw new ApiClientError(res.status, {
+        error: {
+          code: 'SERVER_WAKING',
+          message: 'Server is waking up. Please retry in a moment.',
+        },
+      });
+    }
     throw new ApiClientError(res.status);
   }
   const data = (await res.json()) as { csrfToken: string };
@@ -50,7 +75,7 @@ export async function apiRequest<T>(
     headers.set('x-csrf-token', token);
   }
 
-  let res = await fetch(path, {
+  let res = await safeFetch(path, {
     ...options,
     headers,
     credentials: 'include',
@@ -63,7 +88,7 @@ export async function apiRequest<T>(
     if (errBody?.error?.code === 'INVALID_CSRF') {
       const freshToken = await getCsrfToken(true);
       headers.set('x-csrf-token', freshToken);
-      res = await fetch(path, {
+      res = await safeFetch(path, {
         ...options,
         headers,
         credentials: 'include',
@@ -77,6 +102,14 @@ export async function apiRequest<T>(
 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
+    if (!data && isWakeupStatus(res.status)) {
+      throw new ApiClientError(res.status, {
+        error: {
+          code: 'SERVER_WAKING',
+          message: 'Server is waking up or temporarily unavailable. Please retry.',
+        },
+      });
+    }
     throw new ApiClientError(res.status, data as ApiErrorBody | undefined);
   }
 

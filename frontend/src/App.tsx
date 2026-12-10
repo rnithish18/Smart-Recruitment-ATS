@@ -1,10 +1,12 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Component, Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RoleCode } from '@ats/shared';
-import { Skeleton, ToastProvider } from './components/ui';
+import { ErrorState, Skeleton, ToastProvider } from './components/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { RuntimeProvider } from './context/RuntimeContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { GlobalStatusBanners } from './components/layout/GlobalStatusBanners';
 import { KeyboardShortcutsDialog } from './components/layout/KeyboardShortcutsDialog';
 
 const AdminActivityPage = lazy(() =>
@@ -163,12 +165,25 @@ function RequireRole({
   roles: RoleCode[];
   children: React.ReactNode;
 }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, isError, retryAuth } = useAuth();
 
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--color-canvas)] text-[14px] text-[var(--color-text-muted)]">
         Loading workspace...
+      </div>
+    );
+  }
+
+  if (isError && !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-canvas)] p-6">
+        <div className="w-full max-w-[460px]">
+          <ErrorState
+            message="Could not reach the server. It may still be waking up."
+            onRetry={retryAuth}
+          />
+        </div>
       </div>
     );
   }
@@ -189,11 +204,23 @@ function RequireRole({
 }
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, isError, retryAuth } = useAuth();
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--color-canvas)] text-[14px] text-[var(--color-text-muted)]">
         Loading...
+      </div>
+    );
+  }
+  if (isError && !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-canvas)] p-6">
+        <div className="w-full max-w-[460px]">
+          <ErrorState
+            message="Could not reach the server. It may still be waking up."
+            onRetry={retryAuth}
+          />
+        </div>
       </div>
     );
   }
@@ -203,16 +230,49 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+class AppErrorBoundary extends Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[var(--color-canvas)] p-6">
+          <div className="w-full max-w-[460px]">
+            <ErrorState
+              message="Could not load this view. Please retry."
+              onRetry={() => window.location.reload()}
+            />
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        <AuthProvider>
-          <ThemeProvider>
-            <BrowserRouter>
-              <KeyboardShortcutsDialog />
-              <Suspense fallback={<RouteLoadingFallback />}>
-                <Routes>
+        <RuntimeProvider>
+          <AuthProvider>
+            <ThemeProvider>
+              <BrowserRouter>
+                <GlobalStatusBanners />
+                <KeyboardShortcutsDialog />
+                <AppErrorBoundary>
+                  <Suspense fallback={<RouteLoadingFallback />}>
+                    <Routes>
                 <Route path="/" element={<PublicHomePage />} />
                 <Route path="/jobs" element={<PublicJobsPage />} />
                 <Route path="/jobs/:slug" element={<PublicJobDetailPage />} />
@@ -506,10 +566,12 @@ export function App() {
               <Route path="/404" element={<NotFoundPage />} />
               <Route path="*" element={<NotFoundPage />} />
                 </Routes>
-              </Suspense>
-          </BrowserRouter>
-          </ThemeProvider>
-        </AuthProvider>
+                  </Suspense>
+                </AppErrorBoundary>
+              </BrowserRouter>
+            </ThemeProvider>
+          </AuthProvider>
+        </RuntimeProvider>
       </ToastProvider>
     </QueryClientProvider>
   );

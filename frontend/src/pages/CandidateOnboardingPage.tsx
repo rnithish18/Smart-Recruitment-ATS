@@ -27,6 +27,7 @@ import {
   useToast,
   type BadgeTone,
 } from '../components/ui';
+import { useRuntimeConfig } from '../context/RuntimeContext';
 import { ApiClientError, apiRequest, clearCsrfToken, getCsrfToken } from '../lib/api';
 
 interface CandidateTaskItem {
@@ -86,14 +87,14 @@ interface OnboardingWorkflow {
   tasks: CandidateTaskItem[];
 }
 
-const DOC_LABELS: Record<OnboardingDocumentType, { title: string; hint: string }> = {
+const DOC_LABELS: Record<OnboardingDocumentType, { title: string; formatHint: string }> = {
   ID_PROOF: {
     title: 'Identity proof (sample)',
-    hint: 'Synthetic ID sample in PDF, JPG, or PNG format (max 5 MB).',
+    formatHint: 'Synthetic ID sample in PDF, JPG, or PNG format',
   },
   EDUCATION_CERTIFICATE: {
     title: 'Education certificate (sample)',
-    hint: 'Sample degree or diploma document in PDF, JPG, or PNG format (max 5 MB).',
+    formatHint: 'Sample degree or diploma document in PDF, JPG, or PNG format',
   },
 };
 
@@ -127,6 +128,8 @@ function OnboardingWorkflowCard({
   onRefresh: () => Promise<void>;
 }) {
   const { showToast } = useToast();
+  const { maxUploadMb } = useRuntimeConfig();
+  const maxDocLimitMb = Math.min(5, maxUploadMb);
   const [uploadingType, setUploadingType] = useState<OnboardingDocumentType | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -315,7 +318,7 @@ function OnboardingWorkflowCard({
               Verification documents
             </h3>
             <p className="text-[12px] text-[var(--color-text-muted)]">
-              Private upload (PDF, JPG, PNG · max 5 MB · server signature verification). Bank details are intentionally not collected here.
+              Private upload (PDF, JPG, PNG · max {maxDocLimitMb} MB · server signature verification). Bank details are intentionally not collected here.
             </p>
           </div>
         </div>
@@ -348,7 +351,9 @@ function OnboardingWorkflowCard({
                       <Badge tone="neutral">Not uploaded</Badge>
                     )}
                   </div>
-                  <p className="text-[12px] text-[var(--color-text-muted)]">{meta.hint}</p>
+                  <p className="text-[12px] text-[var(--color-text-muted)]">
+                    {meta.formatHint} (max {maxDocLimitMb} MB).
+                  </p>
 
                   {existing && (
                     <div className="pt-1 text-[12px] space-y-1">

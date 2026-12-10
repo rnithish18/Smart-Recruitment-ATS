@@ -6,6 +6,8 @@ import { ApiClientError, apiRequest, clearCsrfToken } from '../lib/api';
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
+  isError: boolean;
+  retryAuth: () => void;
   login: (input: LoginInput) => Promise<AuthUser>;
   register: (input: RegisterInput) => Promise<AuthUser>;
   logout: () => Promise<void>;
@@ -18,7 +20,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
 
-  const { data: user = null, isLoading } = useQuery<AuthUser | null>({
+  const {
+    data: user = null,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery<AuthUser | null>({
     queryKey: ['auth', 'me'],
     queryFn: async () => {
       try {
@@ -34,6 +41,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     retry: false,
     staleTime: 60_000,
   });
+
+  const retryAuth = () => {
+    void refetch();
+  };
 
   const login = async (input: LoginInput) => {
     const res = await apiRequest<{ user: AuthUser }>('/api/auth/login', {
@@ -84,7 +95,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, login, register, logout, changePassword, refreshUser }}
+      value={{
+        user,
+        isLoading,
+        isError,
+        retryAuth,
+        login,
+        register,
+        logout,
+        changePassword,
+        refreshUser,
+      }}
     >
       {children}
     </AuthContext.Provider>

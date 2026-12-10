@@ -115,7 +115,8 @@ export function usePageSeo({
   const jsonLdSerialized = jsonLd ? JSON.stringify(jsonLd) : null;
 
   useEffect(() => {
-    const cleanOrigin = window.location.origin.replace(/\/+$/, '');
+    const envPublicUrl = import.meta.env.VITE_PUBLIC_URL?.trim();
+    const cleanOrigin = (envPublicUrl || window.location.origin).replace(/\/+$/, '');
     const normalizedPath = canonicalPath
       ? canonicalPath.startsWith('/')
         ? canonicalPath
