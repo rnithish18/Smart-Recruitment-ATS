@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: smart-recruitment-ats-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build --workspace=shared && npm run build --workspace=backend
+    startCommand: npm run db:migrate && node backend/dist/server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        sync: false
+      - key: DATABASE_URL # Set by hand in Render dashboard
+        sync: false
+      - key: SESSION_SECRET # Set by hand in Render dashboard (min 32 random chars)
+        sync: false
+      - key: DEMO_PASSWORD # Set by hand in Render dashboard (used for npm run db:seed:prod)
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: TRUST_PROXY
+        sync: false
+      - key: UPLOAD_DRIVER
+        sync: false
+      - key: MAX_UPLOAD_MB
+        sync: false
+      - key: MAIL_MODE
+        sync: false
+      - key: DEMO_MODE
+        sync: false
+      - key: AI_PROVIDER
+        sync: false
