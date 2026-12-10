@@ -15,13 +15,15 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspace=shared && npm run typecheck --workspace=backend && npm run typecheck --workspace=frontend",
-    "test": "npm run test --workspace=shared && npm run test --workspace=backend && npm run test --workspace=frontend",
+    "test": "npm run build --workspace=shared && npm run test --workspace=shared && npm run test --workspace=backend && npm run test --workspace=frontend",
     "test:e2e": "playwright test",
     "db:generate": "prisma generate --schema=database/schema.prisma",
     "db:migrate": "prisma migrate deploy --schema=database/schema.prisma",
     "db:migrate:dev": "prisma migrate dev --schema=database/schema.prisma",
     "db:seed": "tsx database/seed/seed.ts",
-    "check:integrity": "tsx database/check-integrity.ts"
+    "db:seed:prod": "tsx database/seed/seed.ts --prod",
+    "check:integrity": "tsx database/check-integrity.ts",
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.1",

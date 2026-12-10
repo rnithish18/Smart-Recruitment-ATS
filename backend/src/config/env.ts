@@ -12,27 +12,107 @@ if (fs.existsSync(rootEnvPath)) {
   dotenv.config();
 }
 
-const envSchema = z.object({
+const KNOWN_DEV_SESSION_SECRETS = new Set([
+  'replace-with-at-least-32-character-random-secret',
+  'ci-session-secret-must-be-at-least-32-chars-long',
+  'dev-session-secret-change-in-production-now',
+]);
+
+export function isInsecureSessionSecret(secret: string): boolean {
+  const normalized = secret.trim().toLowerCase();
+  if (normalized.length < 32) return true;
+  if (KNOWN_DEV_SESSION_SECRETS.has(normalized)) return true;
+  if (/^(.)\1+$/.test(normalized)) return true;
+  if (
+    normalized.includes('replace-with') ||
+    normalized.includes('change_me') ||
+    normalized.includes('changeme') ||
+    normalized.includes('dev-secret') ||
+    normalized.includes('default-secret')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const booleanStringSchema = z
+  .union([z.boolean(), z.enum(['true', 'false', '1', '0', ''])])
+  .optional()
+  .transform((val) => val === true || val === 'true' || val === '1');
+
+const rawEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   TEST_DATABASE_URL: z.string().optional(),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
+  PUBLIC_URL: z.string().url('PUBLIC_URL must be a valid URL').optional(),
   APP_URL: z.string().url('APP_URL must be a valid URL').default('http://localhost:5173'),
+  ALLOWED_ORIGINS: z.string().optional(),
   PORT: z.coerce.number().int().positive().default(3001),
+  TRUST_PROXY: z.coerce.number().int().min(0).max(10).optional(),
+  UPLOAD_DRIVER: z.enum(['local', 'database']).default('local'),
   UPLOAD_DIR: z.string().min(1).default('./uploads'),
-  MAX_UPLOAD_MB: z.coerce.number().int().positive().max(25).default(5),
+  MAX_UPLOAD_MB: z.coerce.number().int().positive().max(25).optional(),
   MAIL_MODE: z.enum(['smtp', 'simulated']).default('simulated'),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
   MAIL_FROM: z.string().email().default('no-reply@tidewell-ats.local'),
+  DEMO_MODE: booleanStringSchema,
+  AI_PROVIDER: z.enum(['none']).default('none'),
 });
 
-const parsed = envSchema.safeParse(process.env);
-if (!parsed.success) {
-  console.error('Invalid environment configuration:', parsed.error.flatten().fieldErrors);
+export type AppEnv = ReturnType<typeof parseEnv>;
+
+export function parseEnv(rawInput: Record<string, string | undefined>) {
+  const parsed = rawEnvSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    const fieldErrors = parsed.error.flatten().fieldErrors;
+    throw new Error(`Invalid environment configuration: ${JSON.stringify(fieldErrors)}`);
+  }
+
+  const data = parsed.data;
+  if (data.NODE_ENV === 'production' && isInsecureSessionSecret(data.SESSION_SECRET)) {
+    throw new Error(
+      'Invalid environment configuration: SESSION_SECRET must not be a dev/placeholder default in production',
+    );
+  }
+
+  const publicUrl = (data.PUBLIC_URL ?? data.APP_URL).replace(/\/+$/, '');
+  const rawOrigins = data.ALLOWED_ORIGINS
+    ? data.ALLOWED_ORIGINS.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [publicUrl];
+
+  const allowedOrigins = rawOrigins.map((entry) => {
+    try {
+      return new URL(entry).origin;
+    } catch {
+      throw new Error(`Invalid ALLOWED_ORIGINS entry: "${entry}"`);
+    }
+  });
+
+  const trustProxy = data.TRUST_PROXY ?? (data.NODE_ENV === 'production' ? 2 : 1);
+  const maxUploadMb = data.MAX_UPLOAD_MB ?? (data.NODE_ENV === 'production' ? 4 : 5);
+
+  return {
+    ...data,
+    PUBLIC_URL: publicUrl,
+    APP_URL: publicUrl,
+    ALLOWED_ORIGINS: allowedOrigins,
+    TRUST_PROXY: trustProxy,
+    MAX_UPLOAD_MB: maxUploadMb,
+  };
+}
+
+let resolvedEnv: AppEnv;
+try {
+  resolvedEnv = parseEnv(process.env);
+} catch (err) {
+  console.error(err instanceof Error ? err.message : 'Invalid environment configuration');
   process.exit(1);
 }
 
-export const env = parsed.data;
+export const env = resolvedEnv;

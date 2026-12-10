@@ -12,14 +12,14 @@ import {
   updateOfferTemplateSchema,
   updateOnboardingTaskSchema,
 } from '@ats/shared';
+import { env } from '../config/env.js';
 import * as offerController from '../controllers/offerController.js';
-import { requireRole } from '../middleware/auth.js';
+import { requireRole, uploadRateLimiter } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
-import { MAX_ONBOARDING_DOC_BYTES } from '../utils/fileCheck.js';
 
 const onboardingUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_ONBOARDING_DOC_BYTES + 1024 * 1024, files: 1 },
+  limits: { fileSize: Math.min(5, env.MAX_UPLOAD_MB) * 1024 * 1024, files: 1 },
 });
 
 export const offerRouter = Router();
@@ -119,6 +119,7 @@ offerRouter.post(
 offerRouter.post(
   '/me/onboarding/:applicationId/documents/:docType',
   requireRole('CANDIDATE'),
+  uploadRateLimiter,
   onboardingUpload.single('file'),
   offerController.uploadMyOnboardingDocument,
 );
