@@ -6,19 +6,19 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://REPLACE-ME.onrender.com/api/:path*"
+      "destination": "https://smart-recruitment-ats-api.onrender.com/api/:path*"
     },
     {
       "source": "/sitemap.xml",
-      "destination": "https://REPLACE-ME.onrender.com/sitemap.xml"
+      "destination": "https://smart-recruitment-ats-api.onrender.com/sitemap.xml"
     },
     {
       "source": "/robots.txt",
-      "destination": "https://REPLACE-ME.onrender.com/robots.txt"
+      "destination": "https://smart-recruitment-ats-api.onrender.com/robots.txt"
     },
     {
       "source": "/healthz",
-      "destination": "https://REPLACE-ME.onrender.com/healthz"
+      "destination": "https://smart-recruitment-ats-api.onrender.com/healthz"
     },
     {
       "source": "/((?!api/|sitemap\\.xml$|robots\\.txt$|healthz$).*)",
