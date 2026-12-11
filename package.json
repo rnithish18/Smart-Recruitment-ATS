@@ -23,7 +23,11 @@
     "db:seed": "tsx database/seed/seed.ts",
     "db:seed:prod": "tsx database/seed/seed.ts --prod",
     "check:integrity": "tsx database/check-integrity.ts",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "verify:render-build": "node scripts/verify-render-build.mjs"
+  },
+  "dependencies": {
+    "prisma": "^6.5.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.1",
@@ -36,7 +40,6 @@
     "eslint-plugin-react-refresh": "^0.4.19",
     "globals": "^16.0.0",
     "prettier": "^3.5.3",
-    "prisma": "^6.5.0",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.26.1",

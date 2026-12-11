@@ -18,7 +18,7 @@ All browser traffic goes to the **Vercel** origin (`PUBLIC_URL`). Vercel serves 
 2. In the Render dashboard, click **New -> Blueprint** (or **Web Service**), connect your GitHub repository, and confirm it reads `render.yaml`:
    - **Runtime:** `Node`
    - **Plan:** `Free`
-   - **Build Command:** `npm ci && npm run build --workspace=shared && npm run build --workspace=backend` (runs `prisma generate` and compiles TypeScript)
+   - **Build Command:** `npm ci --include=dev && npm run build --workspace=shared && npm run build --workspace=backend` (runs `prisma generate` and compiles TypeScript)
    - **Start Command:** `npm run db:migrate && node backend/dist/server.js` (runs `prisma migrate deploy` idempotently before listening)
    - **Health Check Path:** `/healthz`
 
@@ -124,4 +124,10 @@ Check each provider's current pricing and free-tier docs when creating your acco
 - [ ] `UPLOAD_DRIVER=database` and `MAX_UPLOAD_MB=4` active so files survive restarts and fit Vercel limits
 - [ ] Only synthetic company and candidate data seeded; no real resumes, IDs, or personal details uploaded
 - [ ] Rate limits active on login, registration, uploads, password reset/verification tokens, and messaging
-- [ ] GitHub Actions CI (`lint`, `typecheck`, `build`, `test`, `check:integrity`) passing on every push
+- [ ] GitHub Actions CI (`lint`, `typecheck`, `build`, `test`, `check:integrity`, `prod-build`) passing on every push
+
+---
+
+## Troubleshooting
+
+- **Render build fails with `Cannot find module 'vitest'` or `Cannot find name 'URL'`:** Render sets `NODE_ENV=production` during the build phase, causing `npm ci` to skip `devDependencies`. Production builds in `shared/` and `backend/` now use `tsconfig.build.json` (excluding test files and test directories), `shared` includes the built-in `"DOM"` lib for `URL`, `prisma`, `typescript`, and backend runtime `@types/*` packages live in `dependencies` so `prisma migrate deploy` and `tsc` work without `devDependencies`, and `render.yaml` also passes `npm ci --include=dev` as a safety net. You can reproduce the Render build and `/healthz` startup locally with `npm run verify:render-build`.
