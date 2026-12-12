@@ -52,6 +52,12 @@ In Render -> your Web Service -> **Environment**, add these variables by hand (`
 | `GOOGLE_CALLBACK_URL` | Optional (`<PUBLIC_URL>/api/auth/google/callback`) | Optional override for Google OAuth callback URL (defaults to `PUBLIC_URL` + `/api/auth/google/callback` on Vercel so first-party session cookies apply) |
 | `SOCKET_PUBLIC_URL` | Optional (defaults to `RENDER_EXTERNAL_URL` on Render) | Optional public origin of the Render backend (`https://<your-render-service>.onrender.com`) for direct Socket.IO connections (Vercel rewrites do not proxy WebSockets; CORS stays locked to `ALLOWED_ORIGINS`) |
 
+Platform-injected and local-only variables (do **not** set manually on Render):
+- `PORT` and `RENDER_EXTERNAL_URL`: injected automatically by Render (`PORT` defaults to `3001` locally).
+- `APP_URL`: legacy local alias used only when `PUBLIC_URL` is omitted (`.env` / Vite dev).
+- `UPLOAD_DIR`: disk directory used only when `UPLOAD_DRIVER=local` (production uses `UPLOAD_DRIVER=database`).
+- `TEST_DATABASE_URL` and `SEED_PASSWORD`: used strictly for local automated tests and local `npm run db:seed`.
+
 Generate a cryptographically random `SESSION_SECRET` locally:
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
