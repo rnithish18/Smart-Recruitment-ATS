@@ -170,9 +170,22 @@ async function main() {
     create: { code: 'CANDIDATE', label: 'Candidate' },
   });
 
-  const existingCompanies = await prisma.company.count();
-  if (existingCompanies >= 2) {
-    console.warn('Seed data already present; skipping duplicate seed.');
+  const [existingCompanies, existingDemoUsers] = await Promise.all([
+    prisma.company.count(),
+    prisma.user.count({
+      where: {
+        email: {
+          in: [
+            'admin@tidewell.example.com',
+            'hr1@tidewell.example.com',
+            'candidate1@example.com',
+          ],
+        },
+      },
+    }),
+  ]);
+  if (existingCompanies >= 2 || existingDemoUsers > 0) {
+    console.warn('Seed data already present (existing demo users found); skipping duplicate seed.');
     return;
   }
 

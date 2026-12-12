@@ -209,23 +209,31 @@ describe('Production Readiness, Proxy Trust, Storage Drivers & Health', () => {
 
   it('rejects Vercel placeholder URL and passes when replaced with a real Render HTTPS URL', () => {
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-    const placeholderCheck = validateVercelConfig(repoRoot);
-    expect(placeholderCheck.ok).toBe(false);
-    if (!placeholderCheck.ok) {
-      expect(placeholderCheck.reason).toContain('REPLACE-ME.onrender.com');
-    }
+    const liveCheck = validateVercelConfig(repoRoot);
+    expect(liveCheck).toEqual({ ok: true });
 
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ats-vercel-check-'));
     try {
-      const realVercel = fs
+      const placeholderVercel = fs
         .readFileSync(path.join(repoRoot, 'vercel.json'), 'utf8')
-        .replaceAll('https://REPLACE-ME.onrender.com', 'https://ats-api.onrender.com');
-      fs.writeFileSync(path.join(tempDir, 'vercel.json'), realVercel);
+        .replaceAll('https://smart-recruitment-ats-api.onrender.com', 'https://REPLACE-ME.onrender.com');
+      fs.writeFileSync(path.join(tempDir, 'vercel.json'), placeholderVercel);
       fs.mkdirSync(path.join(tempDir, 'frontend'), { recursive: true });
       fs.copyFileSync(
         path.join(repoRoot, 'frontend', 'index.html'),
         path.join(tempDir, 'frontend', 'index.html'),
       );
+      const placeholderCheck = validateVercelConfig(tempDir);
+      expect(placeholderCheck.ok).toBe(false);
+      if (!placeholderCheck.ok) {
+        expect(placeholderCheck.reason).toContain('REPLACE-ME.onrender.com');
+      }
+
+      const validVercel = placeholderVercel.replaceAll(
+        'https://REPLACE-ME.onrender.com',
+        'https://ats-api.onrender.com',
+      );
+      fs.writeFileSync(path.join(tempDir, 'vercel.json'), validVercel);
       const validCheck = validateVercelConfig(tempDir);
       expect(validCheck).toEqual({ ok: true });
     } finally {

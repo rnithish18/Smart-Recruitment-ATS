@@ -48,11 +48,11 @@ Choose a strong `DEMO_PASSWORD` (at least 10 characters, mixed case, digits, and
 
 ### 4. Run the First Production Seed and Check `/healthz`
 1. Wait for the initial Render deploy to finish (migrations run automatically in the Start Command).
-2. Seed synthetic demo data **once** from a Render Shell (or locally pointing `DATABASE_URL` and `DEMO_PASSWORD` at your Neon/Render DB):
+2. Seed synthetic demo data **once** using the safe interactive helper (prompts for your remote database string and `DEMO_PASSWORD` with hidden input, strips `channel_binding=require` if present, requires `sslmode=require`, sets `NODE_ENV=production` and `UPLOAD_DRIVER=database` for the child process only, and never writes either value to disk or logs):
    ```bash
-   NODE_ENV=production UPLOAD_DRIVER=database DEMO_PASSWORD="<your-demo-password>" npm run db:seed:prod
+   npm run seed:remote
    ```
-   The seed script refuses to run unless `DEMO_PASSWORD` is set in the environment, never prints the password, creates only fictional companies (`Tidewell Labs`, `Marigold Freight`) and synthetic candidates, and stores sample resume PDFs inside `stored_files`.
+   You can also run the underlying production seed directly from a Render Shell (`NODE_ENV=production UPLOAD_DRIVER=database DEMO_PASSWORD="<your-demo-password>" npm run db:seed:prod`). The seed script refuses to run unless `DEMO_PASSWORD` is set in the environment (`>= 10` characters), never prints the password, skips duplicate runs if demo users already exist, creates only fictional companies (`Tidewell Labs`, `Marigold Freight`) and synthetic candidates, and stores sample resume PDFs inside `stored_files`.
 3. Open `https://<your-render-service>.onrender.com/healthz` and verify it returns:
    ```json
    {"status":"ok","database":"connected"}
