@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { BarChart3, CheckCircle2, Lock, MousePointerClick } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loginSchema, type LoginInput } from '@ats/shared';
+import { PublicFooter } from '../components/layout/PublicFooter';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import { BrandLogo, Button, ErrorState, Input } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
@@ -153,6 +154,7 @@ export function LoginPage() {
           </p>
         </div>
       </div>
+      <PublicFooter />
     </div>
   );
 }

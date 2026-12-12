@@ -3,11 +3,13 @@ import {
   companyVerificationSchema,
   createStaffUserSchema,
   jobApprovalDecisionSchema,
+  runRetentionCleanupSchema,
   updateCompanySchema,
   updateStaffUserSchema,
 } from '@ats/shared';
 import * as adminService from '../services/adminService.js';
 import { processPendingNotifications } from '../services/notificationWorker.js';
+import { runCompanyRetentionCleanup } from '../services/retentionService.js';
 
 export const listUsers: RequestHandler = async (req, res, next) => {
   try {
@@ -65,6 +67,20 @@ export const updateCompany: RequestHandler = async (req, res, next) => {
       input,
     );
     res.json({ company });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const runRetentionCleanup: RequestHandler = async (req, res, next) => {
+  try {
+    const input = runRetentionCleanupSchema.parse(req.body);
+    const result = await runCompanyRetentionCleanup(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      input,
+    );
+    res.json(result);
   } catch (err) {
     next(err);
   }

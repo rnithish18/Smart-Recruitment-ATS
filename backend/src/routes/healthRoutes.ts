@@ -45,5 +45,8 @@ export const publicConfigHandler: RequestHandler = (_req, res) => {
     maxUploadMb: env.MAX_UPLOAD_MB,
     demoMode: env.DEMO_MODE,
     aiProvider: env.AI_PROVIDER,
+    mailMode: env.MAIL_MODE,
+    dataRetentionDays: env.DATA_RETENTION_DAYS,
+    privacyContactEmail: env.PRIVACY_CONTACT_EMAIL,
   });
 };

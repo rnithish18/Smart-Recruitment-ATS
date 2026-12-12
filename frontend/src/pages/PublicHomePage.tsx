@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { BarChart3, CheckCircle2, Lock, MousePointerClick } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatClosingCountdown, type PaginatedResponse } from '@ats/shared';
+import { PublicFooter } from '../components/layout/PublicFooter';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import {
   Badge,
@@ -228,6 +229,7 @@ export function PublicHomePage() {
           </div>
         )}
       </main>
+      <PublicFooter />
     </div>
   );
 }

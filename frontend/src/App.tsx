@@ -117,6 +117,9 @@ const PublicJobDetailPage = lazy(() =>
 const PublicJobsPage = lazy(() =>
   import('./pages/PublicJobsPage').then((m) => ({ default: m.PublicJobsPage })),
 );
+const PrivacyNoticePage = lazy(() =>
+  import('./pages/PrivacyNoticePage').then((m) => ({ default: m.PrivacyNoticePage })),
+);
 const RegisterPage = lazy(() =>
   import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
 );
@@ -276,6 +279,7 @@ export function App() {
                 <Route path="/" element={<PublicHomePage />} />
                 <Route path="/jobs" element={<PublicJobsPage />} />
                 <Route path="/jobs/:slug" element={<PublicJobDetailPage />} />
+                <Route path="/privacy" element={<PrivacyNoticePage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />

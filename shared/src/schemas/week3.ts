@@ -186,8 +186,23 @@ export const updateCompanySchema = z
     name: z.string().trim().min(2).max(160),
     timeZone: z.string().trim().min(2).max(64),
     currency: z.string().trim().min(3).max(8),
+    dataRetentionDays: z
+      .number()
+      .int()
+      .min(30, 'Retention period must be at least 30 days')
+      .max(3650, 'Retention period cannot exceed 3650 days')
+      .nullable()
+      .optional(),
   })
   .strict();
+
+export const runRetentionCleanupSchema = z
+  .object({
+    dryRun: z.boolean().default(true),
+  })
+  .strict();
+
+export type RunRetentionCleanupInput = z.infer<typeof runRetentionCleanupSchema>;
 
 export const updateSidebarSchema = z
   .object({

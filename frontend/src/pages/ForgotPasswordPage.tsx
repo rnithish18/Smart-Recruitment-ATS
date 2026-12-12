@@ -72,7 +72,10 @@ export function ForgotPasswordPage() {
               </div>
               <p className="text-[14px] text-[var(--color-text)]">{result.message}</p>
               <p className="text-[12px] text-[var(--color-text-muted)]">
-                In simulated mode (`MAIL_MODE=simulated`), external email is never sent. Already have a reset token?{' '}
+                {result.simulated
+                  ? 'In simulated mode (MAIL_MODE=simulated), external email is not sent. '
+                  : 'Check your email inbox for the reset link. '}
+                Already have a reset token?{' '}
                 <Link
                   to="/reset-password"
                   className="font-medium text-[var(--color-primary)] hover:underline"

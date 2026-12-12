@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ShieldAlert } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { registerSchema, type RegisterInput } from '@ats/shared';
+import { PublicFooter } from '../components/layout/PublicFooter';
 import { PublicHeader } from '../components/layout/PublicHeader';
-import { Button, ErrorState, Input } from '../components/ui';
+import { Button, Checkbox, ErrorState, Input } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useRuntimeConfig } from '../context/RuntimeContext';
 import { ApiClientError } from '../lib/api';
@@ -18,11 +19,18 @@ export function RegisterPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
+    defaultValues: {
+      fullName: '',
+      email: '',
+      password: '',
+      privacyAccepted: false as unknown as true,
+    },
   });
 
   const onSubmit = async (values: RegisterInput) => {
@@ -34,7 +42,12 @@ export function RegisterPage() {
       if (err instanceof ApiClientError) {
         if (err.fields) {
           for (const [k, msg] of Object.entries(err.fields)) {
-            if (k === 'email' || k === 'password' || k === 'fullName') {
+            if (
+              k === 'email' ||
+              k === 'password' ||
+              k === 'fullName' ||
+              k === 'privacyAccepted'
+            ) {
               setError(k, { message: msg });
             }
           }
@@ -112,6 +125,42 @@ export function RegisterPage() {
               {...register('password')}
             />
 
+            <div className="space-y-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)]/70 px-3 py-2.5">
+              <div className="flex items-start gap-2.5">
+                <Controller
+                  name="privacyAccepted"
+                  control={control}
+                  render={({ field }) => (
+                    <Checkbox
+                      id="privacy-consent"
+                      label=""
+                      aria-label="I accept the Privacy notice and consent to recruitment data processing"
+                      checked={field.value === true}
+                      onCheckedChange={(checked) => field.onChange(checked)}
+                    />
+                  )}
+                />
+                <label
+                  htmlFor="privacy-consent"
+                  className="cursor-pointer pt-1 text-[13px] leading-snug text-[var(--color-text)]"
+                >
+                  I have read the{' '}
+                  <Link
+                    to="/privacy"
+                    className="font-medium text-[var(--color-primary)] underline-offset-2 hover:underline"
+                  >
+                    Privacy notice
+                  </Link>{' '}
+                  and consent to process my profile, resumes, and applications.
+                </label>
+              </div>
+              {errors.privacyAccepted?.message && (
+                <p role="alert" className="text-[12px] font-medium text-[var(--color-danger)]">
+                  {errors.privacyAccepted.message}
+                </p>
+              )}
+            </div>
+
             <Button
               type="submit"
               variant="primary"
@@ -131,6 +180,7 @@ export function RegisterPage() {
           </p>
         </div>
       </div>
+      <PublicFooter />
     </div>
   );
 }

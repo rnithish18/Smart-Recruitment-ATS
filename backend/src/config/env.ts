@@ -56,9 +56,15 @@ const rawEnvSchema = z.object({
   MAIL_MODE: z.enum(['smtp', 'simulated']).default('simulated'),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  SMTP_SECURE: booleanStringSchema,
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
   MAIL_FROM: z.string().email().default('no-reply@tidewell-ats.local'),
+  DATA_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
+  PRIVACY_CONTACT_EMAIL: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().email().default('privacy@tidewell-ats.local'),
+  ),
   DEMO_MODE: booleanStringSchema,
   AI_PROVIDER: z.enum(['none']).default('none'),
 });

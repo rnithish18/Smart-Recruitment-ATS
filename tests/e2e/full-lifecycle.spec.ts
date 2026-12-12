@@ -110,6 +110,7 @@ test.describe('Full Lifecycle E2E & Accessibility (Week 4)', () => {
     await page.getByLabel('Full name').fill('Lifecycle Candidate');
     await page.getByLabel('Email address').fill(candEmail);
     await page.getByLabel('Password').fill(SEED_PASSWORD);
+    await page.locator('#privacy-consent').click();
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page).toHaveURL(/\/candidate$/);
     await checkA11y(page, 'Candidate Overview (Mobile)');

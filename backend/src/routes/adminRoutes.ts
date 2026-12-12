@@ -3,6 +3,7 @@ import {
   companyVerificationSchema,
   createStaffUserSchema,
   jobApprovalDecisionSchema,
+  runRetentionCleanupSchema,
   updateCompanySchema,
   updateStaffUserSchema,
 } from '@ats/shared';
@@ -20,6 +21,11 @@ adminRouter.patch('/admin/users/:id', validateBody(updateStaffUserSchema), admin
 
 adminRouter.get('/admin/company', adminController.getCompany);
 adminRouter.patch('/admin/company', validateBody(updateCompanySchema), adminController.updateCompany);
+adminRouter.post(
+  '/admin/company/retention-cleanup',
+  validateBody(runRetentionCleanupSchema),
+  adminController.runRetentionCleanup,
+);
 adminRouter.patch(
   '/admin/company/verification',
   validateBody(companyVerificationSchema),

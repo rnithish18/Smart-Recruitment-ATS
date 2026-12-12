@@ -48,6 +48,7 @@ test.describe('Level 3 Harder Features E2E (#18–#24)', () => {
     await page.getByLabel('Full name').fill(candName);
     await page.getByLabel('Email address').fill(candEmail);
     await page.getByLabel('Password').fill(candPassword);
+    await page.locator('#privacy-consent').click();
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page).toHaveURL(/\/candidate$/);
 

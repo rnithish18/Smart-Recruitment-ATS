@@ -61,10 +61,13 @@ test.describe('Part 1 & Part 2 Logo v2 & Startup Preloader E2E', () => {
     // Verify logo-v2 is referenced as a file, not an inline data URI
     const preloaderLogo = preloader.locator('img');
     await expect(preloaderLogo).toHaveAttribute('src', '/brand/logo-v2.png');
-    const logoLoaded = await preloaderLogo.evaluate(
-      (img: HTMLImageElement) => img.complete && img.naturalWidth === 1536,
-    );
-    expect(logoLoaded).toBe(true);
+    await expect
+      .poll(() =>
+        preloaderLogo.evaluate(
+          (img: HTMLImageElement) => img.complete && img.naturalWidth === 1536,
+        ),
+      )
+      .toBe(true);
 
     // Check axe while preloader is visible, then save screenshot
     await checkSeriousA11y(page, 'Startup preloader active');

@@ -112,7 +112,22 @@ describe('Auth, CSRF, and Role Access (Week 1)', () => {
         email: candEmail,
         password: testPassword,
         fullName: 'Test Candidate',
+        privacyAccepted: true,
         roleCode: 'ADMIN',
+      });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects candidate registration without privacy notice consent', async () => {
+    const { agent, csrfToken } = await getAgentWithCsrf();
+    const res = await agent
+      .post('/api/auth/register')
+      .set('x-csrf-token', csrfToken)
+      .send({
+        email: candEmail,
+        password: testPassword,
+        fullName: 'Test Candidate',
+        privacyAccepted: false,
       });
     expect(res.status).toBe(400);
   });
@@ -126,6 +141,7 @@ describe('Auth, CSRF, and Role Access (Week 1)', () => {
         email: candEmail,
         password: testPassword,
         fullName: 'Test Candidate',
+        privacyAccepted: true,
       });
 
     expect(regRes.status).toBe(201);

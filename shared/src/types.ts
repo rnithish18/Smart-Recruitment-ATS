@@ -11,6 +11,17 @@ export interface AuthUser {
   emailVerified: boolean;
   themePreference: ThemePreference;
   sidebarCollapsed: boolean;
+  privacyAcceptedAt?: string | null;
+  privacyNoticeVersion?: string | null;
+}
+
+export interface PublicRuntimeConfig {
+  maxUploadMb: number;
+  demoMode: boolean;
+  aiProvider: 'none';
+  mailMode: 'simulated' | 'smtp';
+  dataRetentionDays: number;
+  privacyContactEmail: string;
 }
 
 export interface StatTrendData {
