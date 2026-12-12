@@ -126,6 +126,7 @@ test.describe('Level 1 Easy Features E2E (#1-#7)', () => {
     await page.getByLabel('Full name').fill(`Level1 Cand ${suffix}`);
     await page.getByLabel('Email address').fill(`l1-cand-${suffix}@example.com`);
     await page.getByLabel('Password').fill(SEED_PASSWORD);
+    await page.locator('#privacy-consent').click();
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page).toHaveURL(/\/candidate$/);
 

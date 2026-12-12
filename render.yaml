@@ -29,6 +29,22 @@ services:
         sync: false
       - key: MAIL_MODE
         sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_SECURE
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: DATA_RETENTION_DAYS
+        sync: false
+      - key: PRIVACY_CONTACT_EMAIL
+        sync: false
       - key: DEMO_MODE
         sync: false
       - key: AI_PROVIDER

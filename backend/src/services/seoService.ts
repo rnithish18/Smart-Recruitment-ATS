@@ -21,6 +21,7 @@ export function buildRobotsTxt(): string {
     'Allow: /',
     'Allow: /jobs',
     'Allow: /jobs/',
+    'Allow: /privacy',
     'Disallow: /admin',
     'Disallow: /hr',
     'Disallow: /candidate',
@@ -50,6 +51,7 @@ export async function buildSitemapXml(): Promise<string> {
   const urls: Array<{ loc: string; lastmod?: string; changefreq: string; priority: string }> = [
     { loc: `${baseUrl}/`, changefreq: 'daily', priority: '0.8' },
     { loc: `${baseUrl}/jobs`, changefreq: 'daily', priority: '0.9' },
+    { loc: `${baseUrl}/privacy`, changefreq: 'monthly', priority: '0.4' },
     ...openPublishedJobs.map((job) => ({
       loc: `${baseUrl}/jobs/${encodeURIComponent(job.slug)}`,
       lastmod: job.updatedAt.toISOString(),

@@ -1001,14 +1001,34 @@ export async function exportCandidateDataJson(candidateId: string) {
       coverLetters: { orderBy: { updatedAt: 'desc' } },
       assistantMessages: { orderBy: { createdAt: 'asc' } },
       notificationPrefs: true,
+      onboardingDocs: {
+        select: { id: true, docType: true, originalName: true, status: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+      },
+      onboardingForms: {
+        select: {
+          id: true,
+          status: true,
+          fullLegalName: true,
+          phone: true,
+          address: true,
+          city: true,
+          emergencyContactName: true,
+          emergencyContactRelation: true,
+          emergencyContactPhone: true,
+          createdAt: true,
+        },
+        orderBy: { updatedAt: 'desc' },
+      },
     },
   });
   if (!user) throw notFound('Candidate account not found');
 
   return {
     exportedAt: new Date().toISOString(),
+    retentionPolicyDays: env.DATA_RETENTION_DAYS,
     retentionNote:
-      'If you delete your account, personal profile data, links, uploaded resume/photo files, alerts, and credentials are erased immediately; de-identified application audit counts remain for employer hiring compliance.',
+      'If you delete your account, personal profile data, links, uploaded resume/photo/onboarding files, alerts, and credentials are erased immediately; de-identified application audit counts remain for employer hiring compliance.',
     account: {
       id: user.id,
       email: user.email,
@@ -1016,6 +1036,10 @@ export async function exportCandidateDataJson(candidateId: string) {
       emailVerified: Boolean(user.emailVerifiedAt),
       themePreference: user.themePreference,
       practiceSessionsCount: user.practiceSessionsCount,
+      privacyConsent: {
+        acceptedAt: user.privacyAcceptedAt?.toISOString() ?? null,
+        noticeVersion: user.privacyNoticeVersion ?? null,
+      },
       createdAt: user.createdAt.toISOString(),
     },
     profile: user.candidateProfile
@@ -1089,6 +1113,25 @@ export async function exportCandidateDataJson(candidateId: string) {
       content: m.content,
       createdAt: m.createdAt.toISOString(),
     })),
+    onboardingDocuments: user.onboardingDocs.map((d) => ({
+      id: d.id,
+      docType: d.docType,
+      originalName: d.originalName,
+      status: d.status,
+      createdAt: d.createdAt.toISOString(),
+    })),
+    onboardingForms: user.onboardingForms.map((f) => ({
+      id: f.id,
+      status: f.status,
+      fullLegalName: f.fullLegalName,
+      phone: f.phone,
+      address: f.address,
+      city: f.city,
+      emergencyContactName: f.emergencyContactName,
+      emergencyContactRelation: f.emergencyContactRelation,
+      emergencyContactPhone: f.emergencyContactPhone,
+      createdAt: f.createdAt.toISOString(),
+    })),
   };
 }
 
@@ -1152,6 +1195,8 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
         isActive: false,
         emailVerifiedAt: null,
         practiceSessionsCount: 0,
+        privacyAcceptedAt: null,
+        privacyNoticeVersion: null,
       },
     });
     await tx.$executeRaw`DELETE FROM sessions WHERE sess::jsonb ->> 'userId' = ${user.id}`;

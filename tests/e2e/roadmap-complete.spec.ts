@@ -277,7 +277,9 @@ test.describe('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1–9)', (
     });
 
     await page.goto('/candidate/onboarding');
-    await expect(page.getByText(/Simulated demo notice:/)).toBeVisible();
+    await expect(
+      page.getByText(/Simulated demo notice:|Verification documents are stored privately/),
+    ).toBeVisible();
     const syntheticPdf = {
       name: 'synthetic-sample.pdf',
       mimeType: 'application/pdf',

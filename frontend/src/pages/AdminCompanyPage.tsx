@@ -31,6 +31,20 @@ interface CompanyData {
   verificationStatus: CompanyVerificationStatus;
   verificationNote: string | null;
   verifiedAt: string | null;
+  dataRetentionDays: number | null;
+  defaultRetentionDays: number;
+  effectiveRetentionDays: number;
+}
+
+interface RetentionCleanupSummary {
+  dryRun: boolean;
+  companyName: string;
+  retentionDays: number;
+  defaultRetentionDays: number;
+  cutoffAt: string;
+  expiredCoverNotes: number;
+  expiredNotifications: number;
+  expiredAbandonedStarts: number;
 }
 
 interface AdminJobRow {
@@ -66,8 +80,11 @@ export function AdminCompanyPage() {
   const [name, setName] = useState('');
   const [timeZone, setTimeZone] = useState('');
   const [currency, setCurrency] = useState('');
+  const [retentionDaysInput, setRetentionDaysInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [retentionResult, setRetentionResult] = useState<RetentionCleanupSummary | null>(null);
+  const [confirmCleanupOpen, setConfirmCleanupOpen] = useState(false);
 
   const [verifStatus, setVerifStatus] = useState<CompanyVerificationStatus>('VERIFIED');
   const [verifNote, setVerifNote] = useState('');
@@ -94,6 +111,9 @@ export function AdminCompanyPage() {
       setName(data.company.name);
       setTimeZone(data.company.timeZone);
       setCurrency(data.company.currency);
+      setRetentionDaysInput(
+        data.company.dataRetentionDays ? String(data.company.dataRetentionDays) : '',
+      );
       setVerifStatus(data.company.verificationStatus ?? 'VERIFIED');
       setVerifNote(data.company.verificationNote ?? '');
     }
@@ -104,9 +124,15 @@ export function AdminCompanyPage() {
     setErrorMsg(null);
     setSaving(true);
     try {
+      const parsedRetention = retentionDaysInput.trim() ? Number(retentionDaysInput.trim()) : null;
       await apiRequest('/api/admin/company', {
         method: 'PATCH',
-        body: JSON.stringify({ name, timeZone, currency }),
+        body: JSON.stringify({
+          name,
+          timeZone,
+          currency,
+          dataRetentionDays: parsedRetention,
+        }),
       });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'company'] });
       await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
@@ -117,6 +143,28 @@ export function AdminCompanyPage() {
       setSaving(false);
     }
   };
+
+  const retentionMutation = useMutation({
+    mutationFn: (dryRun: boolean) =>
+      apiRequest<RetentionCleanupSummary>('/api/admin/company/retention-cleanup', {
+        method: 'POST',
+        body: JSON.stringify({ dryRun }),
+      }),
+    onSuccess: (summary) => {
+      setRetentionResult(summary);
+      setConfirmCleanupOpen(false);
+      showToast(
+        summary.dryRun ? 'Retention preview ready' : 'Retention cleanup completed',
+      );
+    },
+    onError: (err) => {
+      setConfirmCleanupOpen(false);
+      showToast(
+        err instanceof ApiClientError ? err.message : 'Retention check failed.',
+        'error',
+      );
+    },
+  });
 
   const verificationMutation = useMutation({
     mutationFn: () =>
@@ -187,6 +235,16 @@ export function AdminCompanyPage() {
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
               />
+              <Input
+                label="Data retention (days)"
+                type="number"
+                min={30}
+                max={3650}
+                placeholder={`Default (${data.company.defaultRetentionDays} days)`}
+                hint={`Leave blank to use server default (${data.company.defaultRetentionDays} days). Active policy: ${data.company.effectiveRetentionDays} days.`}
+                value={retentionDaysInput}
+                onChange={(e) => setRetentionDaysInput(e.target.value)}
+              />
               <Button type="submit" variant="primary" loading={saving} loadingText="Saving...">
                 Save settings
               </Button>
@@ -238,6 +296,57 @@ export function AdminCompanyPage() {
               </Button>
             </form>
           </div>
+        )}
+
+        {/* Data retention cleanup */}
+        {data && (
+          <section className="saas-card space-y-4 p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                  Data retention cleanup
+                </h2>
+                <p className="text-[12px] text-[var(--color-text-muted)]">
+                  Clear cover notes on closed applications, old outbound email logs, and abandoned drafts older than {data.company.effectiveRetentionDays} days. Runs only when triggered by an Admin.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={retentionMutation.isPending && retentionMutation.variables === true}
+                  onClick={() => retentionMutation.mutate(true)}
+                >
+                  Preview retention impact
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setConfirmCleanupOpen(true)}
+                >
+                  Apply retention cleanup
+                </Button>
+              </div>
+            </div>
+
+            {retentionResult && (
+              <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 text-[13px] space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={retentionResult.dryRun ? 'info' : 'warning'}>
+                    {retentionResult.dryRun ? 'Dry-run preview' : 'Cleanup applied'}
+                  </Badge>
+                  <span className="text-[12px] text-[var(--color-text-muted)]">
+                    Cutoff: {retentionResult.cutoffAt.slice(0, 10)} ({retentionResult.retentionDays} days)
+                  </span>
+                </div>
+                <p className="text-[var(--color-text)] tabular-nums">
+                  Closed application cover notes: {retentionResult.expiredCoverNotes} · Old outbound notifications: {retentionResult.expiredNotifications} · Abandoned drafts: {retentionResult.expiredAbandonedStarts}
+                </p>
+              </div>
+            )}
+          </section>
         )}
 
         {/* Job approval moderation queue (#23) */}
@@ -315,6 +424,34 @@ export function AdminCompanyPage() {
           )}
         </section>
       </div>
+
+      <Dialog
+        open={confirmCleanupOpen && Boolean(data?.company)}
+        onOpenChange={setConfirmCleanupOpen}
+        title={
+          data?.company
+            ? `Apply retention cleanup for "${data.company.name}"`
+            : 'Apply retention cleanup'
+        }
+        description={
+          data?.company
+            ? `This erases aged cover notes, notification logs, and abandoned application drafts older than ${data.company.effectiveRetentionDays} days. This cannot be undone.`
+            : undefined
+        }
+      >
+        <div className="flex justify-end gap-2">
+          <Button variant="quiet" onClick={() => setConfirmCleanupOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            loading={retentionMutation.isPending && retentionMutation.variables === false}
+            onClick={() => retentionMutation.mutate(false)}
+          >
+            Confirm retention cleanup
+          </Button>
+        </div>
+      </Dialog>
 
       <Dialog
         open={decisionTarget !== null}

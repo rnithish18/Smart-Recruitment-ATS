@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 import argon2 from 'argon2';
 import type { CompanyVerificationInput, JobApprovalDecisionInput } from '@ats/shared';
+import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
+import { resolveCompanyRetentionDays } from './retentionService.js';
 import { conflict, forbidden, notFound } from '../utils/errors.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -171,13 +173,17 @@ export async function getCompanySettings(companyId: string | null) {
   if (!companyId) throw forbidden();
   const company = await prisma.company.findUnique({ where: { id: companyId } });
   if (!company) throw notFound('Company not found');
-  return company;
+  return {
+    ...company,
+    defaultRetentionDays: env.DATA_RETENTION_DAYS,
+    effectiveRetentionDays: resolveCompanyRetentionDays(company.dataRetentionDays),
+  };
 }
 
 export async function updateCompanySettings(
   companyId: string | null,
   actorId: string,
-  input: { name: string; timeZone: string; currency: string },
+  input: { name: string; timeZone: string; currency: string; dataRetentionDays?: number | null },
 ) {
   if (!companyId) throw forbidden();
   return prisma.$transaction(async (tx) => {
@@ -187,6 +193,9 @@ export async function updateCompanySettings(
         name: input.name,
         timeZone: input.timeZone,
         currency: input.currency.toUpperCase(),
+        ...(input.dataRetentionDays !== undefined
+          ? { dataRetentionDays: input.dataRetentionDays }
+          : {}),
       },
     });
     await tx.activityLog.create({
@@ -199,7 +208,11 @@ export async function updateCompanySettings(
         details: input,
       },
     });
-    return updated;
+    return {
+      ...updated,
+      defaultRetentionDays: env.DATA_RETENTION_DAYS,
+      effectiveRetentionDays: resolveCompanyRetentionDays(updated.dataRetentionDays),
+    };
   });
 }
 

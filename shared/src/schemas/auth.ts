@@ -6,11 +6,16 @@ export const passwordSchema = z
   .min(10, 'Password must be at least 10 characters')
   .max(128, 'Password must be at most 128 characters');
 
+export const CURRENT_PRIVACY_NOTICE_VERSION = '2026-12-01';
+
 export const registerSchema = z
   .object({
     email: z.string().trim().email('Enter a valid email address').max(255),
     password: passwordSchema,
     fullName: z.string().trim().min(2, 'Enter your full name').max(120),
+    privacyAccepted: z.literal(true, {
+      errorMap: () => ({ message: 'Accept the privacy notice to create an account' }),
+    }),
   })
   .strict();
 

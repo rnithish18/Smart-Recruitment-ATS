@@ -33,6 +33,12 @@ export function PublicHeader() {
           >
             Jobs
           </Link>
+          <Link
+            to="/privacy"
+            className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap text-[13px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] sm:min-h-[38px]"
+          >
+            Privacy
+          </Link>
         </div>
         <div className="flex items-center gap-2.5">
           <button

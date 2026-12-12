@@ -4,6 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 export interface RuntimeConfig {
   maxUploadMb: number;
   demoMode: boolean;
+  mailMode: 'simulated' | 'smtp';
+  dataRetentionDays: number;
+  privacyContactEmail: string;
 }
 
 interface RuntimeContextValue extends RuntimeConfig {
@@ -13,6 +16,8 @@ interface RuntimeContextValue extends RuntimeConfig {
 }
 
 const DEFAULT_MAX_UPLOAD_MB = import.meta.env.PROD ? 4 : 5;
+const DEFAULT_RETENTION_DAYS = 365;
+const DEFAULT_PRIVACY_EMAIL = 'privacy@tidewell-ats.local';
 
 const RuntimeContext = createContext<RuntimeContextValue | null>(null);
 
@@ -23,6 +28,9 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<RuntimeConfig>({
     maxUploadMb: DEFAULT_MAX_UPLOAD_MB,
     demoMode: false,
+    mailMode: 'simulated',
+    dataRetentionDays: DEFAULT_RETENTION_DAYS,
+    privacyContactEmail: DEFAULT_PRIVACY_EMAIL,
   });
 
   const attemptRef = useRef(0);
@@ -44,6 +52,9 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
       const body = (await res.json()) as {
         maxUploadMb?: number;
         demoMode?: boolean;
+        mailMode?: string;
+        dataRetentionDays?: number;
+        privacyContactEmail?: string;
       };
       if (unmountedRef.current) return;
       setConfig({
@@ -52,6 +63,15 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
             ? body.maxUploadMb
             : DEFAULT_MAX_UPLOAD_MB,
         demoMode: Boolean(body.demoMode),
+        mailMode: body.mailMode === 'smtp' ? 'smtp' : 'simulated',
+        dataRetentionDays:
+          typeof body.dataRetentionDays === 'number' && body.dataRetentionDays >= 30
+            ? body.dataRetentionDays
+            : DEFAULT_RETENTION_DAYS,
+        privacyContactEmail:
+          typeof body.privacyContactEmail === 'string' && body.privacyContactEmail.includes('@')
+            ? body.privacyContactEmail
+            : DEFAULT_PRIVACY_EMAIL,
       });
     } catch {
       // Non-fatal: defaults remain active if config fetch fails during startup
@@ -141,6 +161,9 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
       value={{
         maxUploadMb: config.maxUploadMb,
         demoMode: config.demoMode,
+        mailMode: config.mailMode,
+        dataRetentionDays: config.dataRetentionDays,
+        privacyContactEmail: config.privacyContactEmail,
         isWakingUp,
         serverReady,
         retryHealthCheck,
@@ -157,6 +180,9 @@ export function useRuntimeConfig(): RuntimeContextValue {
     return {
       maxUploadMb: DEFAULT_MAX_UPLOAD_MB,
       demoMode: false,
+      mailMode: 'simulated',
+      dataRetentionDays: DEFAULT_RETENTION_DAYS,
+      privacyContactEmail: DEFAULT_PRIVACY_EMAIL,
       isWakingUp: false,
       serverReady: true,
       retryHealthCheck: () => undefined,

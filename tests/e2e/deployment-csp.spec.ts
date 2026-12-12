@@ -273,4 +273,44 @@ test.describe('Deployment CSP, Wake-Up Notice & Demo Protection E2E', () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  test('hides demo banners when DEMO_MODE=false and renders /privacy + consent validation on /register', async ({
+    page,
+  }) => {
+    await page.route('**/api/public/config', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          maxUploadMb: 4,
+          demoMode: false,
+          aiProvider: 'none',
+          mailMode: 'smtp',
+          dataRetentionDays: 180,
+          privacyContactEmail: 'privacy@example.com',
+        }),
+      });
+    });
+
+    await page.goto('/privacy');
+    await expect(page.getByRole('heading', { name: 'Privacy notice and data handling' })).toBeVisible();
+    await expect(page.getByText('180 days')).toBeVisible();
+    await expect(page.getByText('privacy@example.com', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Demo environment. Use synthetic data only. Do not upload real documents.'),
+    ).toBeHidden();
+
+    await page.goto('/register');
+    await expect(
+      page.getByText(
+        'Demo environment: register using synthetic details only. Do not enter real personal information or upload real documents.',
+      ),
+    ).toBeHidden();
+
+    await page.getByLabel('Full name').fill('Non Demo User');
+    await page.getByLabel('Email address').fill('non-demo@example.com');
+    await page.getByLabel('Password').fill('ValidPassword123!');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByText('Accept the privacy notice to create an account')).toBeVisible();
+  });
 });

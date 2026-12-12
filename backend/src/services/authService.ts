@@ -1,12 +1,13 @@
 import crypto from 'node:crypto';
 import argon2 from 'argon2';
-import type {
-  AuthUser,
-  ChangePasswordInput,
-  LoginInput,
-  RegisterInput,
-  RoleCode,
-  ThemePreference,
+import {
+  CURRENT_PRIVACY_NOTICE_VERSION,
+  type AuthUser,
+  type ChangePasswordInput,
+  type LoginInput,
+  type RegisterInput,
+  type RoleCode,
+  type ThemePreference,
 } from '@ats/shared';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
@@ -26,6 +27,8 @@ function toAuthUser(user: {
   emailVerifiedAt: Date | null;
   themePreference: string;
   sidebarCollapsed: boolean;
+  privacyAcceptedAt: Date | null;
+  privacyNoticeVersion: string | null;
   company: { name: string } | null;
 }): AuthUser {
   return {
@@ -39,6 +42,8 @@ function toAuthUser(user: {
     emailVerified: Boolean(user.emailVerifiedAt),
     themePreference: (user.themePreference === 'dark' ? 'dark' : 'light') as ThemePreference,
     sidebarCollapsed: user.sidebarCollapsed,
+    privacyAcceptedAt: user.privacyAcceptedAt?.toISOString() ?? null,
+    privacyNoticeVersion: user.privacyNoticeVersion ?? null,
   };
 }
 
@@ -60,6 +65,8 @@ export async function registerCandidate(input: RegisterInput): Promise<AuthUser>
       isActive: true,
       mustChangePassword: false,
       emailVerifiedAt: null,
+      privacyAcceptedAt: new Date(),
+      privacyNoticeVersion: CURRENT_PRIVACY_NOTICE_VERSION,
       candidateProfile: {
         create: {},
       },

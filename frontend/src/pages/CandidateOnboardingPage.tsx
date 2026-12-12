@@ -128,7 +128,7 @@ function OnboardingWorkflowCard({
   onRefresh: () => Promise<void>;
 }) {
   const { showToast } = useToast();
-  const { maxUploadMb } = useRuntimeConfig();
+  const { maxUploadMb, demoMode } = useRuntimeConfig();
   const maxDocLimitMb = Math.min(5, maxUploadMb);
   const [uploadingType, setUploadingType] = useState<OnboardingDocumentType | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -326,7 +326,9 @@ function OnboardingWorkflowCard({
         <div className="flex items-start gap-2.5 rounded-[10px] border border-[var(--color-info)]/30 bg-[var(--color-info-soft)] px-3.5 py-2.5 text-[12px] text-[var(--color-info)]">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Simulated demo notice: upload synthetic or sample PDF/image files only. Never upload real government IDs or confidential personal documents.
+            {demoMode
+              ? 'Simulated demo notice: upload synthetic or sample PDF/image files only. Never upload real government IDs or confidential personal documents.'
+              : 'Verification documents are stored privately outside the public web root and checked by file signature. Bank details are not collected.'}
           </span>
         </div>
 

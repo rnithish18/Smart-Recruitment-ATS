@@ -132,3 +132,9 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Eliminates `'unsafe-inline'` in `script-src` while keeping the pre-mount `#ats-preloader`, charts, fonts, avatars, and `?inline=1` PDF previews functional; gives visitors clear feedback during Render's cold start instead of failing silently; and prevents accidental upload of real personal documents on a public demo.
 - **Trade-off:** Any future edit to the inline preloader script in `frontend/index.html` must update the matching SHA-256 hash in `vercel.json` (enforced automatically by `scripts/check-vercel-config.mjs`).
 
+## 28. Real-Use Readiness (Pluggable Mail Adapter, Additive Privacy Consent & Company-Scoped Data Retention)
+
+- **Choice:** Add nullable privacy consent tracking (`privacy_accepted_at`, `privacy_notice_version`) on `users` and optional per-company `data_retention_days` on `companies` via an additive migration, require privacy notice consent at registration (`/privacy`), introduce `MailAdapter` (`SimulatedMailAdapter` vs. `SmtpMailAdapter` in `backend/src/services/mailAdapter.ts`) with `MAIL_MODE=simulated` remaining default, add company-scoped dry-run/confirmed retention cleanup (`backend/src/services/retentionService.ts`), and gate every demo/simulated notice cleanly on runtime configuration (`DEMO_MODE` / `MAIL_MODE`).
+- **Why:** Allows moving smoothly from a synthetic public demo (`DEMO_MODE=true`, `MAIL_MODE=simulated`) to real-candidate operations after completing `docs/going-live-checklist.md`, without running destructive migrations on the live database or turning on real email/purging automatically before sign-off.
+- **Trade-off:** Retention cleanup runs only when explicitly previewed and triggered by a company Admin rather than on a background cron schedule, ensuring zero accidental data loss on existing datasets.
+

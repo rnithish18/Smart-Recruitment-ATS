@@ -42,6 +42,7 @@ test.describe('Week 2 Browser Verification', () => {
     await page.getByLabel('Full name').fill('E2E Test Candidate');
     await page.getByLabel('Email address').fill(email);
     await page.getByLabel('Password').fill(SEED_PASSWORD);
+    await page.locator('#privacy-consent').click();
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page).toHaveURL(/\/candidate$/);
 

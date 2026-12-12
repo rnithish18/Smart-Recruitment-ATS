@@ -167,6 +167,7 @@ model Company {
   verificationStatus CompanyVerificationStatus @default(VERIFIED) @map("verification_status")
   verificationNote   String?                   @map("verification_note") @db.Text
   verifiedAt         DateTime?                 @map("verified_at") @db.Timestamptz(6)
+  dataRetentionDays  Int?                      @map("data_retention_days")
   createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   users         User[]
@@ -191,6 +192,8 @@ model User {
   themePreference        ThemePreference         @default(light) @map("theme_preference")
   sidebarCollapsed       Boolean                 @default(false) @map("sidebar_collapsed")
   practiceSessionsCount  Int                     @default(0) @map("practice_sessions_count")
+  privacyAcceptedAt      DateTime?               @map("privacy_accepted_at") @db.Timestamptz(6)
+  privacyNoticeVersion   String?                 @map("privacy_notice_version") @db.VarChar(32)
   lastLoginAt            DateTime?               @map("last_login_at") @db.Timestamptz(6)
   createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)

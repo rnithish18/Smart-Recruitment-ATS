@@ -13,6 +13,7 @@ import {
   useToast,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useRuntimeConfig } from '../context/RuntimeContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 
 interface InAppNotificationItem {
@@ -34,6 +35,7 @@ interface NotificationPreferenceRow {
 
 export function NotificationsPage() {
   const { user } = useAuth();
+  const { mailMode } = useRuntimeConfig();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [page, setPage] = useState(1);
@@ -151,7 +153,9 @@ export function NotificationsPage() {
               <div className="flex items-center gap-2">
                 <Badge tone="warning">Email verification: Pending</Badge>
                 <span className="text-[12px] text-[var(--color-text-muted)]">
-                  Simulated mode (not emailed externally)
+                  {mailMode === 'simulated'
+                    ? 'Simulated mode (not emailed externally)'
+                    : 'Delivered via configured SMTP'}
                 </span>
               </div>
               <p className="text-[13px] text-[var(--color-text)]">
@@ -290,7 +294,9 @@ export function NotificationsPage() {
                 </h2>
               </div>
               <p className="text-[12px] text-[var(--color-text-muted)]">
-                Choose which email events are generated for your account. Simulated in local mode.
+                {mailMode === 'simulated'
+                  ? 'Choose which email events are recorded for your account in simulated mode.'
+                  : 'Choose which email events are delivered to your verified address.'}
               </p>
             </div>
 

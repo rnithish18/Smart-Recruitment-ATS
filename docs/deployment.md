@@ -36,8 +36,16 @@ In Render -> your Web Service -> **Environment**, add these variables by hand (`
 | `TRUST_PROXY` | `2` | Express trusts 2 reverse-proxy hops (Vercel rewrite + Render proxy) so `req.ip` and rate limits see the real client IP |
 | `UPLOAD_DRIVER` | `database` | Stores private resume/photo/onboarding/offer files in PostgreSQL `stored_files` instead of Render's ephemeral disk |
 | `MAX_UPLOAD_MB` | `4` | Caps resume/document uploads at 4 MB to stay inside Vercel's proxied request body limit |
-| `MAIL_MODE` | `simulated` | Stores notifications in PostgreSQL marked `"Simulated, not sent"` without requiring paid SMTP |
-| `DEMO_MODE` | `true` | Shows the synthetic-data demo banner across the UI and on the registration page |
+| `MAIL_MODE` | `simulated` | Keeps `simulated` as the default (stored in DB without sending email). Switch to `smtp` only after configuring real SMTP credentials |
+| `SMTP_HOST` | Empty / provider host (e.g. `smtp.example.com`) | Optional until `MAIL_MODE=smtp`; hostname for real email delivery |
+| `SMTP_PORT` | `587` or `465` | Optional SMTP port when `MAIL_MODE=smtp` (`1025` for local Mailpit) |
+| `SMTP_SECURE` | `false` (or `true` for port `465`) | Optional TLS toggle for SMTP connections when `MAIL_MODE=smtp` |
+| `SMTP_USER` | Provider username | **Set by hand if `MAIL_MODE=smtp`.** SMTP login username |
+| `SMTP_PASS` | Provider password / token | **Set by hand if `MAIL_MODE=smtp`.** SMTP login password or API secret |
+| `MAIL_FROM` | `no-reply@tidewell-ats.local` | Verified sender address on outbound emails |
+| `DATA_RETENTION_DAYS` | `365` | Default candidate/application retention window in days (`30`–`3650`; overridable per company by Admin) |
+| `PRIVACY_CONTACT_EMAIL` | `privacy@tidewell-ats.local` | Contact email displayed on the public `/privacy` notice page |
+| `DEMO_MODE` | `true` | Keeps demo warning banners active by default on the public demo; set to `false` only after completing [docs/going-live-checklist.md](going-live-checklist.md) |
 | `AI_PROVIDER` | `none` | Must remain `none`; all candidate assistance runs locally via deterministic rules |
 
 Generate a cryptographically random `SESSION_SECRET` locally:
@@ -123,6 +131,7 @@ Check each provider's current pricing and free-tier docs when creating your acco
 - [ ] `SameSite=Lax`, `HttpOnly`, and `Secure` verified on `ats.sid` session cookie via `npm run smoke`
 - [ ] `UPLOAD_DRIVER=database` and `MAX_UPLOAD_MB=4` active so files survive restarts and fit Vercel limits
 - [ ] Only synthetic company and candidate data seeded; no real resumes, IDs, or personal details uploaded
+- [ ] Before admitting real applicants, complete [docs/going-live-checklist.md](going-live-checklist.md) and review `DEMO_MODE=false` / `MAIL_MODE=smtp` readiness
 - [ ] Rate limits active on login, registration, uploads, password reset/verification tokens, and messaging
 - [ ] GitHub Actions CI (`lint`, `typecheck`, `build`, `test`, `check:integrity`, `prod-build`) passing on every push
 

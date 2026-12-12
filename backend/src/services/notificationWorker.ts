@@ -1,8 +1,6 @@
-import crypto from 'node:crypto';
-import nodemailer from 'nodemailer';
-import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { prisma } from '../db/prisma.js';
+import { getMailAdapter } from './mailAdapter.js';
 
 export const RETRY_DELAYS_MINUTES = [1, 5, 15] as const;
 
@@ -20,19 +18,6 @@ export function getRetryDecision(attemptsAfterFailure: number, now = new Date())
     failedPermanently: false,
     nextAttemptAt: new Date(now.getTime() + delayMin * 60 * 1000),
   };
-}
-
-let cachedTransport: nodemailer.Transporter | null = null;
-function getMailer() {
-  if (!cachedTransport) {
-    cachedTransport = nodemailer.createTransport({
-      host: env.SMTP_HOST,
-      port: env.SMTP_PORT,
-      secure: false,
-      ...(env.SMTP_USER ? { auth: { user: env.SMTP_USER, pass: env.SMTP_PASS } } : {}),
-    });
-  }
-  return cachedTransport;
 }
 
 export async function processPendingNotifications(limit = 10): Promise<number> {
@@ -98,36 +83,22 @@ export async function processPendingNotifications(limit = 10): Promise<number> {
         }
       }
 
-      if (env.MAIL_MODE === 'simulated') {
-        await prisma.notification.update({
-          where: { id: row.id },
-          data: {
-            status: 'SIMULATED',
-            attempts: nextAttempts,
-            sentAt: new Date(),
-            lastError: null,
-            providerMessageId: `sim-${crypto.randomUUID()}`,
-          },
-        });
-      } else {
-        const info = await getMailer().sendMail({
-          from: env.MAIL_FROM,
-          to: row.to_email,
-          subject: row.subject,
-          text: row.body,
-          html: row.html_body ?? undefined,
-        });
-        await prisma.notification.update({
-          where: { id: row.id },
-          data: {
-            status: 'SENT',
-            attempts: nextAttempts,
-            sentAt: new Date(),
-            lastError: null,
-            providerMessageId: info.messageId,
-          },
-        });
-      }
+      const result = await getMailAdapter().sendMail({
+        to: row.to_email,
+        subject: row.subject,
+        text: row.body,
+        html: row.html_body ?? undefined,
+      });
+      await prisma.notification.update({
+        where: { id: row.id },
+        data: {
+          status: result.simulated ? 'SIMULATED' : 'SENT',
+          attempts: nextAttempts,
+          sentAt: new Date(),
+          lastError: null,
+          providerMessageId: result.providerMessageId,
+        },
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown email error';
       const decision = getRetryDecision(nextAttempts);
