@@ -1,9 +1,11 @@
 import type { RequestHandler } from 'express';
 import {
+  updateLanguageSchema,
   updateNotificationPreferencesSchema,
   updateSidebarSchema,
   updateThemeSchema,
 } from '@ats/shared';
+import { issueSocketToken } from '../services/socketService.js';
 import * as userAccountService from '../services/userAccountService.js';
 
 export const getNotificationPrefs: RequestHandler = async (req, res, next) => {
@@ -49,6 +51,24 @@ export const patchSidebar: RequestHandler = async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+};
+
+export const patchLanguage: RequestHandler = async (req, res, next) => {
+  try {
+    const input = updateLanguageSchema.parse(req.body);
+    const result = await userAccountService.updateUserLanguagePreference(
+      req.currentUser!.id,
+      input.language,
+    );
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const postRealtimeToken: RequestHandler = (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(issueSocketToken(req.currentUser!));
 };
 
 export const listNotifications: RequestHandler = async (req, res, next) => {

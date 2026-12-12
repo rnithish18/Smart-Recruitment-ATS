@@ -181,6 +181,13 @@ export async function transitionApplicationStatus(params: {
       });
     }
 
+    if (toStatus === 'HIRED') {
+      await tx.candidateReferral.updateMany({
+        where: { linkedApplicationId: app.id },
+        data: { status: 'HIRED' },
+      });
+    }
+
     if (actorRole === 'HR' || actorRole === 'ADMIN') {
       await tx.activityLog.create({
         data: {
@@ -329,6 +336,15 @@ export async function getStaffApplicationDetail(companyId: string | null, applic
         orderBy: { startsAt: 'desc' },
       },
       offer: true,
+      referral: {
+        select: {
+          id: true,
+          relationship: true,
+          consentConfirmedAt: true,
+          createdAt: true,
+          referrer: { select: { fullName: true } },
+        },
+      },
     },
   });
 
@@ -346,6 +362,15 @@ export async function getStaffApplicationDetail(companyId: string | null, applic
   return {
     application: {
       ...app,
+      referralSource: app.referral
+        ? {
+            id: app.referral.id,
+            referrerName: app.referral.referrer.fullName,
+            relationship: app.referral.relationship,
+            consentConfirmedAt: app.referral.consentConfirmedAt.toISOString(),
+            createdAt: app.referral.createdAt.toISOString(),
+          }
+        : null,
       candidate: {
         id: app.candidate.id,
         fullName: app.candidate.fullName,

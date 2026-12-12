@@ -34,9 +34,10 @@ import {
 } from 'lucide-react';
 import type { AuthUser } from '@ats/shared';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { apiRequest } from '../../lib/api';
-import { BrandLogo, PersonAvatar } from '../ui';
+import { BrandLogo, LanguageSwitcher, PersonAvatar } from '../ui';
 import { CareerAssistantWidget } from '../CareerAssistantWidget';
 import { QuickSearchDialog, type QuickActionEntry, type QuickNavEntry } from './QuickSearchDialog';
 
@@ -99,6 +100,7 @@ function UnifiedShell({
   children,
 }: UnifiedShellProps) {
   const { user, logout } = useAuth();
+  const { t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -241,54 +243,58 @@ function UnifiedShell({
     mode === 'candidate' ? (notifQuery.data?.profileSummary?.photoUrl ?? null) : null;
 
   const hrNav: NavItem[] = [
-    { to: '/hr', label: 'Dashboard', icon: <LayoutDashboard className="h-5 w-5" />, end: true },
-    { to: '/hr/jobs', label: 'Jobs', icon: <Briefcase className="h-5 w-5" /> },
-    { to: '/hr/pipeline', label: 'Pipeline', icon: <Kanban className="h-5 w-5" /> },
-    { to: '/hr/candidates', label: 'Candidates', icon: <Users className="h-5 w-5" /> },
-    { to: '/hr/interviews', label: 'Interviews', icon: <Calendar className="h-5 w-5" /> },
-    { to: '/hr/offers', label: 'Offers', icon: <FileText className="h-5 w-5" /> },
+    { to: '/hr', label: t('nav.dashboard'), icon: <LayoutDashboard className="h-5 w-5" />, end: true },
+    { to: '/hr/jobs', label: t('nav.jobs'), icon: <Briefcase className="h-5 w-5" /> },
+    { to: '/hr/pipeline', label: t('nav.pipeline'), icon: <Kanban className="h-5 w-5" /> },
+    { to: '/hr/candidates', label: t('nav.candidates'), icon: <Users className="h-5 w-5" /> },
+    { to: '/hr/interviews', label: t('nav.interviews'), icon: <Calendar className="h-5 w-5" /> },
+    { to: '/hr/offers', label: t('nav.offers'), icon: <FileText className="h-5 w-5" /> },
     {
       to: '/hr/offer-templates',
-      label: 'Offer templates',
+      label: t('nav.offerTemplates'),
       icon: <ClipboardList className="h-5 w-5" />,
     },
-    { to: '/hr/onboarding', label: 'Onboarding', icon: <CheckSquare className="h-5 w-5" /> },
-    { to: '/hr/analytics', label: 'Analytics', icon: <BarChart3 className="h-5 w-5" /> },
+    { to: '/hr/onboarding', label: t('nav.onboarding'), icon: <CheckSquare className="h-5 w-5" /> },
+    { to: '/hr/analytics', label: t('nav.analytics'), icon: <BarChart3 className="h-5 w-5" /> },
   ];
 
   const adminNav: NavItem[] = [
-    { to: '/admin', label: 'Admin overview', icon: <Shield className="h-5 w-5" />, end: true },
-    { to: '/admin/users', label: 'Users and roles', icon: <Users className="h-5 w-5" /> },
-    { to: '/admin/company', label: 'Company settings', icon: <Building2 className="h-5 w-5" /> },
-    { to: '/admin/activity', label: 'Activity log', icon: <Activity className="h-5 w-5" /> },
-    { to: '/admin/notifications', label: 'Email log', icon: <Bell className="h-5 w-5" /> },
+    { to: '/admin', label: t('nav.adminOverview'), icon: <Shield className="h-5 w-5" />, end: true },
+    { to: '/admin/users', label: t('nav.usersRoles'), icon: <Users className="h-5 w-5" /> },
+    { to: '/admin/company', label: t('nav.companySettings'), icon: <Building2 className="h-5 w-5" /> },
+    { to: '/admin/activity', label: t('nav.activityLog'), icon: <Activity className="h-5 w-5" /> },
+    { to: '/admin/notifications', label: t('nav.emailLog'), icon: <Bell className="h-5 w-5" /> },
   ];
 
   const candidateNav: NavItem[] = [
-    { to: '/candidate', label: 'Dashboard', icon: <LayoutDashboard className="h-5 w-5" />, end: true },
-    { to: '/jobs', label: 'Browse jobs', icon: <Compass className="h-5 w-5" /> },
-    { to: '/candidate/saved-jobs', label: 'Saved jobs', icon: <Bookmark className="h-5 w-5" /> },
-    { to: '/candidate/applications', label: 'My applications', icon: <FileText className="h-5 w-5" /> },
-    { to: '/candidate/interviews', label: 'My interviews', icon: <Calendar className="h-5 w-5" /> },
-    { to: '/candidate/onboarding', label: 'Onboarding', icon: <CheckSquare className="h-5 w-5" /> },
+    { to: '/candidate', label: t('nav.dashboard'), icon: <LayoutDashboard className="h-5 w-5" />, end: true },
+    { to: '/jobs', label: t('nav.browseJobs'), icon: <Compass className="h-5 w-5" /> },
+    { to: '/candidate/saved-jobs', label: t('nav.savedJobs'), icon: <Bookmark className="h-5 w-5" /> },
+    { to: '/candidate/applications', label: t('nav.myApplications'), icon: <FileText className="h-5 w-5" /> },
+    { to: '/candidate/interviews', label: t('nav.myInterviews'), icon: <Calendar className="h-5 w-5" /> },
+    { to: '/candidate/onboarding', label: t('nav.onboarding'), icon: <CheckSquare className="h-5 w-5" /> },
     {
       to: '/candidate/career',
-      label: 'Career tools',
+      label: t('nav.careerTools'),
       icon: <ClipboardList className="h-5 w-5" />,
     },
     {
       to: '/candidate/practice',
-      label: 'Practice interview',
+      label: t('nav.practiceInterview'),
       icon: <MessageSquare className="h-5 w-5" />,
     },
-    { to: '/candidate/profile', label: 'My profile', icon: <UserCheck className="h-5 w-5" /> },
+    { to: '/candidate/profile', label: t('nav.myProfile'), icon: <UserCheck className="h-5 w-5" /> },
   ];
 
   const quickSearchPages: QuickNavEntry[] =
     mode === 'candidate'
-      ? candidateNav.map((n) => ({ to: n.to, label: n.label, section: 'Candidate workspace' }))
+      ? [
+          ...candidateNav.map((n) => ({ to: n.to, label: n.label, section: 'Candidate workspace' })),
+          { to: '/candidate/referrals', label: t('nav.referrals'), section: 'Candidate workspace' },
+        ]
       : [
           ...hrNav.map((n) => ({ to: n.to, label: n.label, section: 'Hiring workspace' })),
+          { to: '/hr/candidates?tab=referrals', label: t('hrReferrals.title'), section: 'Hiring workspace' },
           { to: '/hr/jobs/new', label: 'Post a job', section: 'Hiring workspace' },
           ...(user?.role === 'ADMIN'
             ? adminNav.map((n) => ({ to: n.to, label: n.label, section: 'Administration' }))
@@ -627,6 +633,8 @@ function UnifiedShell({
                 <Keyboard className="h-[18px] w-[18px]" />
               </button>
 
+              <LanguageSwitcher />
+
               {/* Theme toggle */}
               <button
                 type="button"
@@ -763,14 +771,24 @@ function UnifiedShell({
                       </p>
                     </div>
                     {mode === 'candidate' && (
-                      <Link
-                        to="/candidate/profile"
-                        onClick={() => setUserMenuOpen(false)}
-                        className="flex min-h-[36px] items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                      >
-                        <UserCheck className="h-4 w-4 text-[var(--color-text-muted)]" />
-                        My profile
-                      </Link>
+                      <>
+                        <Link
+                          to="/candidate/profile"
+                          onClick={() => setUserMenuOpen(false)}
+                          className="flex min-h-[36px] items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                        >
+                          <UserCheck className="h-4 w-4 text-[var(--color-text-muted)]" />
+                          {t('nav.myProfile')}
+                        </Link>
+                        <Link
+                          to="/candidate/referrals"
+                          onClick={() => setUserMenuOpen(false)}
+                          className="flex min-h-[36px] items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                        >
+                          <Users className="h-4 w-4 text-[var(--color-text-muted)]" />
+                          {t('nav.referrals')}
+                        </Link>
+                      </>
                     )}
                     {user?.role === 'ADMIN' && (
                       <Link
@@ -779,7 +797,7 @@ function UnifiedShell({
                         className="flex min-h-[36px] items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
                       >
                         <Building2 className="h-4 w-4 text-[var(--color-text-muted)]" />
-                        Company settings
+                        {t('nav.companySettings')}
                       </Link>
                     )}
                     <Link
@@ -804,7 +822,7 @@ function UnifiedShell({
                       className="mt-1 flex min-h-[36px] w-full items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)] cursor-pointer"
                     >
                       <LogOut className="h-4 w-4" />
-                      Sign out
+                      {t('nav.signOut')}
                     </button>
                   </div>
                 )}

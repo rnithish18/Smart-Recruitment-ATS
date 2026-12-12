@@ -17,6 +17,12 @@ import {
   resetPasswordWithToken,
   verifyEmailToken,
 } from '../services/authService.js';
+import {
+  buildGoogleAuthRequest,
+  exchangeGoogleCodeForProfile,
+  isGoogleAuthConfigured,
+  linkOrCreateGoogleUser,
+} from '../services/googleAuthService.js';
 
 export const getCsrf: RequestHandler = (req, res, next) => {
   const token = generateToken(req);
@@ -130,3 +136,89 @@ export const resetPassword: RequestHandler = async (req, res, next) => {
     next(err);
   }
 };
+
+export const googleRedirect: RequestHandler = (_req, res, next) => {
+  if (!isGoogleAuthConfigured()) {
+    res.status(404).json({
+      error: { code: 'NOT_FOUND', message: 'Google sign-in is not configured' },
+    });
+    return;
+  }
+  try {
+    const { authorizeUrl, state, codeVerifier } = buildGoogleAuthRequest();
+    _req.session.googleOAuth = { state, codeVerifier, createdAt: Date.now() };
+    _req.session.save((err) => {
+      if (err) return next(err);
+      res.redirect(302, authorizeUrl);
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export function createGoogleCallbackHandler(
+  exchangeFn = exchangeGoogleCodeForProfile,
+): RequestHandler {
+  return async (req, res) => {
+    if (!isGoogleAuthConfigured()) {
+      res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Google sign-in is not configured' },
+      });
+      return;
+    }
+
+    const oauthSession = req.session.googleOAuth;
+    delete req.session.googleOAuth;
+
+    const queryError = typeof req.query.error === 'string' ? req.query.error : '';
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const state = typeof req.query.state === 'string' ? req.query.state : '';
+
+    if (
+      queryError ||
+      !code ||
+      !state ||
+      !oauthSession ||
+      oauthSession.state !== state ||
+      Date.now() - oauthSession.createdAt > 10 * 60 * 1000
+    ) {
+      res.redirect(302, '/login?oauth_error=google_state_invalid');
+      return;
+    }
+
+    try {
+      const profile = await exchangeFn(code, oauthSession.codeVerifier);
+      const user = await linkOrCreateGoogleUser(profile);
+      req.session.regenerate((regenErr) => {
+        if (regenErr) {
+          res.redirect(302, '/login?oauth_error=google_session_failed');
+          return;
+        }
+        const now = Date.now();
+        req.session.userId = user.id;
+        req.session.loginAt = now;
+        req.session.lastActivityAt = now;
+        generateToken(req, true);
+        req.session.save((saveErr) => {
+          if (saveErr) {
+            res.redirect(302, '/login?oauth_error=google_session_failed');
+            return;
+          }
+          const target =
+            user.mustChangePassword
+              ? '/change-password'
+              : user.role === 'ADMIN'
+                ? '/admin'
+                : user.role === 'HR'
+                  ? '/hr'
+                  : '/candidate';
+          res.redirect(302, target);
+        });
+      });
+    } catch {
+      res.redirect(302, '/login?oauth_error=google_signin_failed');
+    }
+  };
+}
+
+export const googleCallback = createGoogleCallbackHandler();

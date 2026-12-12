@@ -503,6 +503,11 @@ export async function acceptCandidateOffer(candidateId: string, offerId: string)
       },
     });
 
+    await tx.candidateReferral.updateMany({
+      where: { linkedApplicationId: offer.applicationId },
+      data: { status: 'HIRED' },
+    });
+
     await tx.applicationStatusHistory.create({
       data: {
         applicationId: offer.applicationId,

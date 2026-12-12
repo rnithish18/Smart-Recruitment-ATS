@@ -20,6 +20,7 @@ import { interviewRouter } from './routes/interviewRoutes.js';
 import { jobRouter } from './routes/jobRoutes.js';
 import { offerRouter } from './routes/offerRoutes.js';
 import { pipelineRouter } from './routes/pipelineRoutes.js';
+import { publicApiRouter } from './routes/publicApiRoutes.js';
 import { seoRouter } from './routes/seoRoutes.js';
 import { userRouter } from './routes/userRoutes.js';
 
@@ -100,6 +101,9 @@ export function createApp() {
   // Health and public runtime config before CSRF (GET only)
   app.use('/api', healthRouter);
   app.get('/api/public/config', publicConfigHandler);
+
+  // Scoped read-only public API (header API key auth, strictly read-only)
+  app.use('/api/v1', publicApiRouter);
 
   // Origin check and CSRF protection on all state-changing requests under /api
   app.use('/api', csrfOriginCheck);

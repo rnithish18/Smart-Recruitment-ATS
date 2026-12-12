@@ -45,6 +45,14 @@ services:
         sync: false
       - key: PRIVACY_CONTACT_EMAIL
         sync: false
+      - key: GOOGLE_CLIENT_ID # Optional; keep unset to hide Google sign-in
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET # Optional; set by hand if enabling Google sign-in
+        sync: false
+      - key: GOOGLE_CALLBACK_URL # Optional override; defaults to PUBLIC_URL/api/auth/google/callback
+        sync: false
+      - key: SOCKET_PUBLIC_URL # Set to https://smart-recruitment-ats-api.onrender.com for Socket.IO
+        sync: false
       - key: DEMO_MODE
         sync: false
       - key: AI_PROVIDER

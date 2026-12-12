@@ -65,6 +65,16 @@ const rawEnvSchema = z.object({
     (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
     z.string().email().default('privacy@tidewell-ats.local'),
   ),
+  GOOGLE_CLIENT_ID: z.string().optional().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
+  GOOGLE_CALLBACK_URL: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().url('GOOGLE_CALLBACK_URL must be a valid URL').optional(),
+  ),
+  SOCKET_PUBLIC_URL: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().url('SOCKET_PUBLIC_URL must be a valid URL').optional(),
+  ),
   DEMO_MODE: booleanStringSchema,
   AI_PROVIDER: z.enum(['none']).default('none'),
 });
@@ -102,6 +112,18 @@ export function parseEnv(rawInput: Record<string, string | undefined>) {
 
   const trustProxy = data.TRUST_PROXY ?? (data.NODE_ENV === 'production' ? 2 : 1);
   const maxUploadMb = data.MAX_UPLOAD_MB ?? (data.NODE_ENV === 'production' ? 4 : 5);
+  const googleAuthEnabled = Boolean(
+    data.GOOGLE_CLIENT_ID.trim() && data.GOOGLE_CLIENT_SECRET.trim(),
+  );
+  const googleCallbackUrl = (
+    data.GOOGLE_CALLBACK_URL ?? `${publicUrl}/api/auth/google/callback`
+  ).replace(/\/+$/, '');
+  const rawSocketUrl =
+    data.SOCKET_PUBLIC_URL ??
+    (typeof rawInput.RENDER_EXTERNAL_URL === 'string' && rawInput.RENDER_EXTERNAL_URL.trim()
+      ? rawInput.RENDER_EXTERNAL_URL.trim()
+      : '');
+  const socketUrl = rawSocketUrl.replace(/\/+$/, '');
 
   return {
     ...data,
@@ -110,6 +132,9 @@ export function parseEnv(rawInput: Record<string, string | undefined>) {
     ALLOWED_ORIGINS: allowedOrigins,
     TRUST_PROXY: trustProxy,
     MAX_UPLOAD_MB: maxUploadMb,
+    GOOGLE_AUTH_ENABLED: googleAuthEnabled,
+    GOOGLE_CALLBACK_URL: googleCallbackUrl,
+    SOCKET_PUBLIC_URL: socketUrl,
   };
 }
 

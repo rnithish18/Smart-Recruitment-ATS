@@ -3,6 +3,7 @@ import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { pgPool, prisma } from './db/prisma.js';
 import { startNotificationWorker } from './services/notificationWorker.js';
+import { attachSocketServer, closeSocketServer } from './services/socketService.js';
 
 const app = createApp();
 const stopWorker = startNotificationWorker(10_000);
@@ -21,8 +22,11 @@ const server = app.listen(env.PORT, () => {
   );
 });
 
+attachSocketServer(server);
+
 async function shutdown() {
   stopWorker();
+  await closeSocketServer();
   server.close(async () => {
     await prisma.$disconnect();
     await pgPool.end();

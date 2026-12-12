@@ -13,6 +13,11 @@ declare module 'express-session' {
     userId?: string;
     loginAt?: number;
     lastActivityAt?: number;
+    googleOAuth?: {
+      state: string;
+      codeVerifier: string;
+      createdAt: number;
+    };
   }
 }
 
@@ -67,6 +72,7 @@ export const loadSessionUser: RequestHandler = async (req, res, next) => {
     emailVerified: Boolean(user.emailVerifiedAt),
     themePreference: user.themePreference as ThemePreference,
     sidebarCollapsed: user.sidebarCollapsed,
+    preferredLanguage: user.preferredLanguage === 'hi' ? 'hi' : 'en',
   };
   next();
 };

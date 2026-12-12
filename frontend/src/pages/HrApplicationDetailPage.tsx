@@ -59,6 +59,13 @@ interface ApplicationDetailResponse {
       } | null;
     };
     resume: { id: string; originalName: string; sizeBytes: number };
+    referralSource?: {
+      id: string;
+      referrerName: string;
+      relationship: string;
+      consentConfirmedAt: string;
+      createdAt: string;
+    } | null;
     history: Array<{
       id: string;
       fromStatus: ApplicationStatus | null;
@@ -290,6 +297,20 @@ export function HrApplicationDetailPage() {
                           {app.coverNote || 'No cover note submitted.'}
                         </p>
                       </div>
+
+                      {app.referralSource && (
+                        <div className="saas-card p-5 space-y-1.5" data-testid="referral-source-card">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                              Referral source
+                            </h2>
+                            <Badge tone="info">{app.referralSource.relationship}</Badge>
+                          </div>
+                          <p className="text-[14px] text-[var(--color-text)]">
+                            Referred by {app.referralSource.referrerName} ({app.referralSource.relationship}) with candidate consent recorded.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   ),
                 },

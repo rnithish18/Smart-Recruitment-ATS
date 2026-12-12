@@ -8,6 +8,7 @@ import {
   type ApplicationJourneyModel,
 } from '../components/ApplicationJourney';
 import { CandidateShell } from '../components/layout/AppShell';
+import { useLanguage } from '../context/LanguageContext';
 import {
   Badge,
   CompanyTile,
@@ -68,6 +69,7 @@ const TABS: Array<{ key: FilterTabKey; label: string }> = [
 
 export function CandidateApplicationsPage() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<FilterTabKey>('ALL');
   const [page, setPage] = useState(1);
@@ -132,13 +134,21 @@ export function CandidateApplicationsPage() {
       title="My applications"
       fullWidth
       primaryAction={
-        <Link
-          to="/jobs"
-          className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
-          style={{ background: 'var(--gradient-brand)' }}
-        >
-          Browse open roles
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/candidate/referrals"
+            className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+          >
+            {t('nav.referrals')}
+          </Link>
+          <Link
+            to="/jobs"
+            className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
+            style={{ background: 'var(--gradient-brand)' }}
+          >
+            Browse open roles
+          </Link>
+        </div>
       }
     >
       <div className="space-y-5">

@@ -7,6 +7,8 @@ export interface RuntimeConfig {
   mailMode: 'simulated' | 'smtp';
   dataRetentionDays: number;
   privacyContactEmail: string;
+  googleAuthEnabled: boolean;
+  socketUrl: string;
 }
 
 interface RuntimeContextValue extends RuntimeConfig {
@@ -31,6 +33,8 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
     mailMode: 'simulated',
     dataRetentionDays: DEFAULT_RETENTION_DAYS,
     privacyContactEmail: DEFAULT_PRIVACY_EMAIL,
+    googleAuthEnabled: false,
+    socketUrl: '',
   });
 
   const attemptRef = useRef(0);
@@ -55,6 +59,8 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
         mailMode?: string;
         dataRetentionDays?: number;
         privacyContactEmail?: string;
+        googleAuthEnabled?: boolean;
+        socketUrl?: string;
       };
       if (unmountedRef.current) return;
       setConfig({
@@ -72,6 +78,8 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
           typeof body.privacyContactEmail === 'string' && body.privacyContactEmail.includes('@')
             ? body.privacyContactEmail
             : DEFAULT_PRIVACY_EMAIL,
+        googleAuthEnabled: Boolean(body.googleAuthEnabled),
+        socketUrl: typeof body.socketUrl === 'string' ? body.socketUrl : '',
       });
     } catch {
       // Non-fatal: defaults remain active if config fetch fails during startup
@@ -164,6 +172,8 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
         mailMode: config.mailMode,
         dataRetentionDays: config.dataRetentionDays,
         privacyContactEmail: config.privacyContactEmail,
+        googleAuthEnabled: config.googleAuthEnabled,
+        socketUrl: config.socketUrl,
         isWakingUp,
         serverReady,
         retryHealthCheck,
@@ -183,6 +193,8 @@ export function useRuntimeConfig(): RuntimeContextValue {
       mailMode: 'simulated',
       dataRetentionDays: DEFAULT_RETENTION_DAYS,
       privacyContactEmail: DEFAULT_PRIVACY_EMAIL,
+      googleAuthEnabled: false,
+      socketUrl: '',
       isWakingUp: false,
       serverReady: true,
       retryHealthCheck: () => undefined,

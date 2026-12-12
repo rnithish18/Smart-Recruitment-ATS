@@ -630,6 +630,22 @@ export async function submitCandidateApplication(
       create: { jobId, candidateId, startedAt: now, completedAt: now },
     });
 
+    const pendingReferral = await tx.candidateReferral.findFirst({
+      where: {
+        jobId,
+        referredEmail: user.email.toLowerCase(),
+        status: 'SUBMITTED',
+        linkedApplicationId: null,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (pendingReferral) {
+      await tx.candidateReferral.update({
+        where: { id: pendingReferral.id },
+        data: { linkedApplicationId: app.id, status: 'APPLIED' },
+      });
+    }
+
     await tx.notification.create({
       data: {
         companyId: job.companyId,
@@ -1020,6 +1036,19 @@ export async function exportCandidateDataJson(candidateId: string) {
         },
         orderBy: { updatedAt: 'desc' },
       },
+      referrals: {
+        select: {
+          id: true,
+          jobId: true,
+          referredName: true,
+          referredEmail: true,
+          relationship: true,
+          status: true,
+          consentConfirmedAt: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      },
     },
   });
   if (!user) throw notFound('Candidate account not found');
@@ -1132,6 +1161,16 @@ export async function exportCandidateDataJson(candidateId: string) {
       emergencyContactPhone: f.emergencyContactPhone,
       createdAt: f.createdAt.toISOString(),
     })),
+    referrals: user.referrals.map((r) => ({
+      id: r.id,
+      jobId: r.jobId,
+      referredName: r.referredName,
+      referredEmail: r.referredEmail,
+      relationship: r.relationship,
+      status: r.status,
+      consentConfirmedAt: r.consentConfirmedAt.toISOString(),
+      createdAt: r.createdAt.toISOString(),
+    })),
   };
 }
 
@@ -1174,6 +1213,7 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
     await tx.savedJob.deleteMany({ where: { candidateId: user.id } });
     await tx.jobAlert.deleteMany({ where: { userId: user.id } });
     await tx.coverLetter.deleteMany({ where: { userId: user.id } });
+    await tx.candidateReferral.deleteMany({ where: { referrerUserId: user.id } });
     await tx.applicationMessage.updateMany({
       where: { senderId: user.id },
       data: { body: '[Message removed upon account deletion]' },

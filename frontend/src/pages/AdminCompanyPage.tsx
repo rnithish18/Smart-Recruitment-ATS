@@ -4,6 +4,7 @@ import {
   COMPANY_VERIFICATION_LABELS,
   CompanyVerificationStatusSchema,
   JOB_APPROVAL_LABELS,
+  type ApiKeyScope,
   type CompanyVerificationStatus,
   type JobApprovalStatus,
 } from '@ats/shared';
@@ -11,6 +12,7 @@ import { StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
   Button,
+  Checkbox,
   Dialog,
   EmptyState,
   ErrorState,
@@ -20,7 +22,9 @@ import {
   Textarea,
   useToast,
 } from '../components/ui';
+import { useLanguage } from '../context/LanguageContext';
 import { ApiClientError, apiRequest } from '../lib/api';
+import { copyTextToClipboard } from '../lib/clipboard';
 
 interface CompanyData {
   id: string;
@@ -60,6 +64,19 @@ interface AdminJobRow {
   updatedAt: string;
 }
 
+interface CompanyApiKeyRow {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  scopes: ApiKeyScope[];
+  rateLimitPerMin: number;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  createdByName: string;
+}
+
 function verificationTone(status: CompanyVerificationStatus) {
   if (status === 'VERIFIED') return 'success' as const;
   if (status === 'PENDING') return 'warning' as const;
@@ -75,6 +92,7 @@ function approvalTone(status: JobApprovalStatus) {
 
 export function AdminCompanyPage() {
   const { showToast } = useToast();
+  const { lang, t } = useLanguage();
   const queryClient = useQueryClient();
 
   const [name, setName] = useState('');
@@ -96,6 +114,14 @@ export function AdminCompanyPage() {
   } | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
 
+  const [apiKeyLabel, setApiKeyLabel] = useState('');
+  const [scopeJobsRead, setScopeJobsRead] = useState(true);
+  const [scopeFeedRead, setScopeFeedRead] = useState(true);
+  const [apiRateLimit, setApiRateLimit] = useState('60');
+  const [apiKeyFormError, setApiKeyFormError] = useState<string | null>(null);
+  const [revealedRawKey, setRevealedRawKey] = useState<string | null>(null);
+  const [revokeKeyTarget, setRevokeKeyTarget] = useState<CompanyApiKeyRow | null>(null);
+
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin', 'company'],
     queryFn: () => apiRequest<{ company: CompanyData }>('/api/admin/company'),
@@ -105,6 +131,64 @@ export function AdminCompanyPage() {
     queryKey: ['admin', 'jobs'],
     queryFn: () => apiRequest<{ data: AdminJobRow[] }>('/api/admin/jobs'),
   });
+
+  const apiKeysQuery = useQuery({
+    queryKey: ['admin', 'api-keys'],
+    queryFn: () => apiRequest<{ data: CompanyApiKeyRow[] }>('/api/admin/api-keys'),
+  });
+
+  const createApiKeyMutation = useMutation({
+    mutationFn: (payload: { name: string; scopes: ApiKeyScope[]; rateLimitPerMin: number }) =>
+      apiRequest<{ apiKey: CompanyApiKeyRow; rawKey: string }>('/api/admin/api-keys', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: async (res) => {
+      setApiKeyLabel('');
+      setApiKeyFormError(null);
+      setRevealedRawKey(res.rawKey);
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'api-keys'] });
+      showToast(t('publicApi.createdToast'));
+    },
+    onError: (err) => {
+      setApiKeyFormError(err instanceof ApiClientError ? err.message : 'Could not create API key.');
+    },
+  });
+
+  const revokeApiKeyMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest(`/api/admin/api-keys/${id}/revoke`, { method: 'POST', body: JSON.stringify({}) }),
+    onSuccess: async () => {
+      setRevokeKeyTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'api-keys'] });
+      showToast(t('publicApi.revokedToast'));
+    },
+    onError: (err) => {
+      showToast(err instanceof ApiClientError ? err.message : 'Could not revoke key.', 'error');
+    },
+  });
+
+  const handleCreateApiKey = (e: React.FormEvent) => {
+    e.preventDefault();
+    const scopes: ApiKeyScope[] = [];
+    if (scopeJobsRead) scopes.push('jobs:read');
+    if (scopeFeedRead) scopes.push('feed:read');
+    if (scopes.length === 0) {
+      setApiKeyFormError(t('publicApi.scopesRequired'));
+      return;
+    }
+    const parsedLimit = Number(apiRateLimit.trim());
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 10 || parsedLimit > 600) {
+      setApiKeyFormError('Rate limit must be between 10 and 600 requests per minute.');
+      return;
+    }
+    setApiKeyFormError(null);
+    createApiKeyMutation.mutate({
+      name: apiKeyLabel.trim(),
+      scopes,
+      rateLimitPerMin: parsedLimit,
+    });
+  };
 
   useEffect(() => {
     if (data?.company) {
@@ -423,7 +507,181 @@ export function AdminCompanyPage() {
             </div>
           )}
         </section>
+
+        {/* Read-only public API keys */}
+        <section className="saas-card p-6 space-y-4">
+          <div>
+            <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+              {t('publicApi.title')}
+            </h2>
+            <p className="text-[12px] text-[var(--color-text-muted)]">
+              {t('publicApi.subtitle')}
+            </p>
+            <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
+              {t('publicApi.feedsHint')}{' '}
+              <code className="font-mono">/api/v1/jobs</code> ·{' '}
+              <code className="font-mono">/api/v1/feed.json</code> ·{' '}
+              <code className="font-mono">/api/v1/feed.rss</code>
+            </p>
+          </div>
+
+          {revealedRawKey && (
+            <div className="rounded-[12px] border border-[var(--color-primary)]/40 bg-[var(--color-accent-soft)]/30 p-4 space-y-2">
+              <p className="text-[13px] font-medium text-[var(--color-text)]">
+                {t('publicApi.rawKeyBanner')}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <code
+                  data-testid="generated-raw-api-key"
+                  className="rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 font-mono text-[12px] text-[var(--color-text)] select-all"
+                >
+                  {revealedRawKey}
+                </code>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={async () => {
+                    const ok = await copyTextToClipboard(revealedRawKey);
+                    if (ok) showToast(t('publicApi.copiedToast'));
+                  }}
+                >
+                  {t('publicApi.copyKeyBtn')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="sm"
+                  onClick={() => setRevealedRawKey(null)}
+                >
+                  {t('chat.cancel')}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleCreateApiKey} className="grid gap-3 rounded-[12px] border border-[var(--color-border)] p-4 sm:grid-cols-2">
+            {apiKeyFormError && (
+              <div className="sm:col-span-2">
+                <ErrorState message={apiKeyFormError} />
+              </div>
+            )}
+            <Input
+              label={t('publicApi.keyLabel')}
+              required
+              minLength={3}
+              maxLength={80}
+              placeholder="e.g. Careers portal feed reader"
+              value={apiKeyLabel}
+              onChange={(e) => setApiKeyLabel(e.target.value)}
+            />
+            <Input
+              label={t('publicApi.rateLimitLabel')}
+              type="number"
+              min={10}
+              max={600}
+              value={apiRateLimit}
+              onChange={(e) => {
+                setApiKeyFormError(null);
+                setApiRateLimit(e.target.value);
+              }}
+            />
+            <div className="sm:col-span-2 space-y-2">
+              <p className="text-[13px] font-medium text-[var(--color-text)]">
+                {t('publicApi.scopesLabel')}
+              </p>
+              <div className="flex flex-wrap gap-4">
+                <Checkbox
+                  label={t('publicApi.scopeJobs')}
+                  checked={scopeJobsRead}
+                  onCheckedChange={setScopeJobsRead}
+                />
+                <Checkbox
+                  label={t('publicApi.scopeFeed')}
+                  checked={scopeFeedRead}
+                  onCheckedChange={setScopeFeedRead}
+                />
+              </div>
+            </div>
+            <div className="sm:col-span-2 flex justify-end">
+              <Button type="submit" variant="primary" size="sm" loading={createApiKeyMutation.isPending}>
+                {t('publicApi.createBtn')}
+              </Button>
+            </div>
+          </form>
+
+          {apiKeysQuery.isLoading && <Skeleton className="h-24 w-full" />}
+          {apiKeysQuery.isError && (
+            <ErrorState message="Could not load API keys." onRetry={() => apiKeysQuery.refetch()} />
+          )}
+          {apiKeysQuery.data && apiKeysQuery.data.data.length === 0 && (
+            <EmptyState illustration="clipboard" message={t('publicApi.empty')} />
+          )}
+          {apiKeysQuery.data && apiKeysQuery.data.data.length > 0 && (
+            <div className="divide-y divide-[var(--color-border)] rounded-[12px] border border-[var(--color-border)]">
+              {apiKeysQuery.data.data.map((k) => (
+                <div
+                  key={k.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-[var(--color-text)]">{k.name}</span>
+                      <code className="rounded bg-[var(--color-sunken)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">
+                        {k.keyPrefix}...
+                      </code>
+                      <Badge tone={k.revokedAt ? 'danger' : 'success'}>
+                        {k.revokedAt ? t('publicApi.revokedBadge') : t('publicApi.activeBadge')}
+                      </Badge>
+                    </div>
+                    <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                      {k.scopes.join(', ')} · {k.rateLimitPerMin}/min ·{' '}
+                      {k.lastUsedAt
+                        ? new Date(k.lastUsedAt).toLocaleString(lang === 'hi' ? 'hi-IN' : 'en-IN')
+                        : t('publicApi.lastUsedNever')}
+                    </p>
+                  </div>
+                  {!k.revokedAt && (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setRevokeKeyTarget(k)}
+                    >
+                      {t('publicApi.revokeBtn')}
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
+
+      <Dialog
+        open={revokeKeyTarget !== null}
+        onOpenChange={(open) => !open && setRevokeKeyTarget(null)}
+        title={t('publicApi.revokeConfirmTitle')}
+        description={
+          revokeKeyTarget
+            ? `${t('publicApi.revokeConfirmDesc')} ${revokeKeyTarget.name} (${revokeKeyTarget.keyPrefix}...)`
+            : undefined
+        }
+      >
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="quiet" onClick={() => setRevokeKeyTarget(null)}>
+            {t('chat.cancel')}
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            loading={revokeApiKeyMutation.isPending}
+            onClick={() => revokeKeyTarget && revokeApiKeyMutation.mutate(revokeKeyTarget.id)}
+          >
+            {t('publicApi.revokeBtn')}
+          </Button>
+        </div>
+      </Dialog>
 
       <Dialog
         open={confirmCleanupOpen && Boolean(data?.company)}

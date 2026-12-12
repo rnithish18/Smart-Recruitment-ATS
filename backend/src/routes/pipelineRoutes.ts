@@ -79,3 +79,8 @@ pipelineRouter.get(
   requireRole('HR', 'ADMIN'),
   pipelineController.getCandidatePhoto,
 );
+pipelineRouter.get(
+  '/referrals',
+  requireRole('HR', 'ADMIN'),
+  pipelineController.listCompanyReferrals,
+);

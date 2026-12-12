@@ -1,9 +1,11 @@
 import { Clock, ShieldAlert } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 import { useRuntimeConfig } from '../../context/RuntimeContext';
 import { Button } from '../ui';
 
 export function GlobalStatusBanners() {
   const { demoMode, isWakingUp, retryHealthCheck } = useRuntimeConfig();
+  const { t } = useLanguage();
 
   if (!demoMode && !isWakingUp) {
     return null;
@@ -18,7 +20,7 @@ export function GlobalStatusBanners() {
         >
           <div className="mx-auto flex max-w-[1200px] items-center justify-center gap-2 text-center font-medium">
             <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Demo environment. Use synthetic data only. Do not upload real documents.</span>
+            <span>{t('banner.demoNotice')}</span>
           </div>
         </div>
       )}
@@ -32,10 +34,10 @@ export function GlobalStatusBanners() {
           <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-center gap-3 text-center">
             <span className="inline-flex items-center gap-2 font-medium">
               <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Waking up the server, this can take up to a minute</span>
+              <span>{t('banner.wakingUp')}</span>
             </span>
             <Button type="button" variant="secondary" size="sm" onClick={retryHealthCheck}>
-              Retry
+              {t('banner.retry')}
             </Button>
           </div>
         </div>

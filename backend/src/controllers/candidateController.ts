@@ -8,6 +8,7 @@ import {
   candidateProjectSchema,
   coverLetterSchema,
   createApplicationMessageSchema,
+  createReferralSchema,
   deleteCandidateAccountSchema,
   jobAlertSchema,
   photoVisibilitySchema,
@@ -24,6 +25,7 @@ import * as careerService from '../services/careerService.js';
 import { readStoredFileBuffer } from '../services/fileStorageService.js';
 import * as messageService from '../services/messageService.js';
 import * as pipelineService from '../services/pipelineService.js';
+import * as referralService from '../services/referralService.js';
 import { AppError, badRequest, notFound } from '../utils/errors.js';
 import { validateResumeBuffer } from '../utils/fileCheck.js';
 
@@ -694,6 +696,37 @@ export const recordPracticeSession: RequestHandler = async (req, res, next) => {
   try {
     const result = await careerService.recordCandidatePracticeSession(req.currentUser!.id);
     res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listMyReferrals: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await referralService.listCandidateReferrals(req.currentUser!.id);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createMyReferral: RequestHandler = async (req, res, next) => {
+  try {
+    const input = createReferralSchema.parse(req.body);
+    const referral = await referralService.createCandidateReferral(req.currentUser!.id, input);
+    res.status(201).json({ referral });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const withdrawMyReferral: RequestHandler = async (req, res, next) => {
+  try {
+    const referral = await referralService.withdrawCandidateReferral(
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.json({ referral });
   } catch (err) {
     next(err);
   }

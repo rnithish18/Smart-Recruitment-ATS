@@ -48,5 +48,7 @@ export const publicConfigHandler: RequestHandler = (_req, res) => {
     mailMode: env.MAIL_MODE,
     dataRetentionDays: env.DATA_RETENTION_DAYS,
     privacyContactEmail: env.PRIVACY_CONTACT_EMAIL,
+    googleAuthEnabled: env.GOOGLE_AUTH_ENABLED,
+    socketUrl: env.SOCKET_PUBLIC_URL,
   });
 };

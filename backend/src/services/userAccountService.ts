@@ -1,6 +1,7 @@
 import {
   NOTIFICATION_EVENT_LABELS,
   NotificationEventTypeSchema,
+  type LanguageCode,
   type ThemePreference,
   type UpdateNotificationPreferencesInput,
 } from '@ats/shared';
@@ -59,6 +60,17 @@ export async function updateUserSidebarPreference(userId: string, collapsed: boo
     select: { sidebarCollapsed: true },
   });
   return { sidebarCollapsed: updated.sidebarCollapsed };
+}
+
+export async function updateUserLanguagePreference(userId: string, language: LanguageCode) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) throw unauthorized();
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { preferredLanguage: language },
+    select: { preferredLanguage: true },
+  });
+  return { preferredLanguage: (updated.preferredLanguage === 'hi' ? 'hi' : 'en') as LanguageCode };
 }
 
 export async function listInAppNotifications(userId: string, page = 1, pageSize = 20) {
