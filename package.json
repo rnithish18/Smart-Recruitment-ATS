@@ -22,6 +22,7 @@
     "db:migrate:dev": "prisma migrate dev --schema=database/schema.prisma",
     "db:seed": "tsx database/seed/seed.ts",
     "db:seed:prod": "tsx database/seed/seed.ts --prod",
+    "seed:remote": "node scripts/seed-remote.mjs",
     "check:integrity": "tsx database/check-integrity.ts",
     "smoke": "node scripts/smoke.mjs",
     "verify:render-build": "node scripts/verify-render-build.mjs"
