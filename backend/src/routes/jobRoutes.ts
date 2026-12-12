@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { createJobSchema, updateJobSchema } from '@ats/shared';
+import {
+  createJobSchema,
+  csvJobImportCommitSchema,
+  csvJobImportPreviewSchema,
+  updateJobSchema,
+} from '@ats/shared';
 import * as jobController from '../controllers/jobController.js';
 import { requireRole } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
@@ -8,8 +13,22 @@ export const jobRouter = Router();
 
 jobRouter.get('/public/jobs', jobController.listPublicJobs);
 jobRouter.get('/public/jobs/:slug', jobController.getPublicJob);
+jobRouter.get('/public/feed.json', jobController.getPublicJobFeedJson);
+jobRouter.get('/public/feed.xml', jobController.getPublicJobFeedXml);
 
 jobRouter.get('/jobs', requireRole('HR', 'ADMIN'), jobController.listJobs);
+jobRouter.post(
+  '/jobs/import/preview',
+  requireRole('HR', 'ADMIN'),
+  validateBody(csvJobImportPreviewSchema),
+  jobController.previewJobCsvImport,
+);
+jobRouter.post(
+  '/jobs/import/commit',
+  requireRole('HR', 'ADMIN'),
+  validateBody(csvJobImportCommitSchema),
+  jobController.commitJobCsvImport,
+);
 jobRouter.post(
   '/jobs',
   requireRole('HR', 'ADMIN'),

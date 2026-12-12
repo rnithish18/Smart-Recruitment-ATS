@@ -4,9 +4,13 @@ import {
   JobStatusSchema,
   WorkModeSchema,
   createJobSchema,
+  csvJobImportCommitSchema,
+  csvJobImportPreviewSchema,
   updateJobSchema,
 } from '@ats/shared';
+import * as jobImportService from '../services/jobImportService.js';
 import * as jobService from '../services/jobService.js';
+import { buildJobFeedData } from '../services/publicApiService.js';
 
 export const listPublicJobs: RequestHandler = async (req, res, next) => {
   try {
@@ -166,6 +170,51 @@ export const submitApproval: RequestHandler = async (req, res, next) => {
       String(req.params.id),
     );
     res.json({ job });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getPublicJobFeedJson: RequestHandler = async (_req, res, next) => {
+  try {
+    const { jsonFeed } = await buildJobFeedData();
+    res.setHeader('Content-Type', 'application/feed+json; charset=utf-8');
+    res.json(jsonFeed);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getPublicJobFeedXml: RequestHandler = async (_req, res, next) => {
+  try {
+    const { rssXml } = await buildJobFeedData();
+    res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
+    res.send(rssXml);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const previewJobCsvImport: RequestHandler = (req, res, next) => {
+  try {
+    const input = csvJobImportPreviewSchema.parse(req.body);
+    const preview = jobImportService.previewJobCsvImport(input.csvText);
+    res.json(preview);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const commitJobCsvImport: RequestHandler = async (req, res, next) => {
+  try {
+    const input = csvJobImportCommitSchema.parse(req.body);
+    const result = await jobImportService.commitJobCsvImport(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      input.csvText,
+      input.skipInvalid,
+    );
+    res.status(201).json(result);
   } catch (err) {
     next(err);
   }

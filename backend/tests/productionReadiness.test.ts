@@ -300,6 +300,8 @@ describe('Production Readiness, Proxy Trust, Storage Drivers & Health', () => {
       mailMode: env.MAIL_MODE,
       dataRetentionDays: env.DATA_RETENTION_DAYS,
       privacyContactEmail: env.PRIVACY_CONTACT_EMAIL,
+      googleAuthEnabled: env.GOOGLE_AUTH_ENABLED,
+      socketUrl: env.SOCKET_PUBLIC_URL,
     });
 
     const agent = request.agent(app);

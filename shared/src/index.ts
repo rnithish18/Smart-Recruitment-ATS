@@ -17,3 +17,4 @@ export * from './schemas/jobs.js';
 export * from './schemas/applications.js';
 export * from './schemas/week3.js';
 export * from './schemas/level3.js';
+export * from './schemas/level4Stage1.js';

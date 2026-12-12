@@ -47,6 +47,10 @@ In Render -> your Web Service -> **Environment**, add these variables by hand (`
 | `PRIVACY_CONTACT_EMAIL` | `privacy@tidewell-ats.local` | Contact email displayed on the public `/privacy` notice page |
 | `DEMO_MODE` | `true` | Keeps demo warning banners active by default on the public demo; set to `false` only after completing [docs/going-live-checklist.md](going-live-checklist.md) |
 | `AI_PROVIDER` | `none` | Must remain `none`; all candidate assistance runs locally via deterministic rules |
+| `GOOGLE_CLIENT_ID` | Optional (empty by default) | **Optional, set by hand on Render if enabling Google sign-in.** Google OAuth 2.0 Web Client ID; keep unset to hide Google sign-in |
+| `GOOGLE_CLIENT_SECRET` | Optional (empty by default) | **Optional, set by hand on Render if enabling Google sign-in.** Google OAuth 2.0 Client Secret; keep unset to hide Google sign-in |
+| `GOOGLE_CALLBACK_URL` | Optional (`<PUBLIC_URL>/api/auth/google/callback`) | Optional override for Google OAuth callback URL (defaults to `PUBLIC_URL` + `/api/auth/google/callback` on Vercel so first-party session cookies apply) |
+| `SOCKET_PUBLIC_URL` | Optional (defaults to `RENDER_EXTERNAL_URL` on Render) | Optional public origin of the Render backend (`https://<your-render-service>.onrender.com`) for direct Socket.IO connections (Vercel rewrites do not proxy WebSockets; CORS stays locked to `ALLOWED_ORIGINS`) |
 
 Generate a cryptographically random `SESSION_SECRET` locally:
 ```bash
@@ -140,3 +144,4 @@ Check each provider's current pricing and free-tier docs when creating your acco
 ## Troubleshooting
 
 - **Render build fails with `Cannot find module 'vitest'` or `Cannot find name 'URL'`:** Render sets `NODE_ENV=production` during the build phase, causing `npm ci` to skip `devDependencies`. Production builds in `shared/` and `backend/` now use `tsconfig.build.json` (excluding test files and test directories), `shared` includes the built-in `"DOM"` lib for `URL`, `prisma`, `typescript`, and backend runtime `@types/*` packages live in `dependencies` so `prisma migrate deploy` and `tsc` work without `devDependencies`, and `render.yaml` also passes `npm ci --include=dev` as a safety net. You can reproduce the Render build and `/healthz` startup locally with `npm run verify:render-build`.
+- **Real-time chat falls back to 10s polling:** Vercel rewrites do not proxy persistent WebSocket connections. Set `SOCKET_PUBLIC_URL` (or rely on Render's built-in `RENDER_EXTERNAL_URL`) and ensure `ALLOWED_ORIGINS` matches your Vercel address and `vercel.json` CSP `connect-src` allows your Render origin. If corporate networks block WebSockets, application messaging automatically falls back to HTTP `POST` and `10s` polling without interrupting delivery.

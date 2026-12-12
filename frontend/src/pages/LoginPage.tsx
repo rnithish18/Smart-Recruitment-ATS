@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { BarChart3, CheckCircle2, Lock, MousePointerClick } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { loginSchema, type LoginInput } from '@ats/shared';
 import { PublicFooter } from '../components/layout/PublicFooter';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import { BrandLogo, Button, ErrorState, Input } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import { useRuntimeConfig } from '../context/RuntimeContext';
 import { ApiClientError } from '../lib/api';
 import { usePageSeo } from '../lib/seo';
 
@@ -20,8 +22,14 @@ const INTRO_POINTS = [
 
 export function LoginPage() {
   const { login } = useAuth();
+  const { googleAuthEnabled } = useRuntimeConfig();
+  const { t } = useLanguage();
   const navigate = useNavigate();
-  const [formError, setFormError] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const oauthError = searchParams.get('oauth_error');
+  const [formError, setFormError] = useState<string | null>(() =>
+    oauthError ? t('auth.googleFailed') : null,
+  );
 
   usePageSeo({
     title: 'Sign in | Smart Recruitment ATS',
@@ -142,9 +150,20 @@ export function LoginPage() {
               loading={isSubmitting}
               loadingText="Signing in..."
             >
-              Sign in
+              {t('nav.signIn')}
             </Button>
           </form>
+
+          {googleAuthEnabled && (
+            <div className="mt-4 space-y-3 border-t border-[var(--color-border)] pt-4">
+              <a
+                href="/api/auth/google"
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[14px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+              >
+                {t('auth.continueWithGoogle')}
+              </a>
+            </div>
+          )}
 
           <p className="mt-6 border-t border-[var(--color-border)] pt-4 text-[13px] text-[var(--color-text-muted)]">
             Looking for a role?{' '}

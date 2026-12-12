@@ -150,6 +150,13 @@ enum AssistantRole {
   ASSISTANT
 }
 
+enum ReferralStatus {
+  SUBMITTED
+  APPLIED
+  HIRED
+  WITHDRAWN
+}
+
 model Role {
   code  String @id @db.VarChar(32)
   label String @db.VarChar(64)
@@ -175,6 +182,7 @@ model Company {
   templates     OfferTemplate[]
   notifications Notification[]
   activityLogs  ActivityLog[]
+  apiKeys       ApiKey[]
 
   @@map("companies")
 }
@@ -194,6 +202,8 @@ model User {
   practiceSessionsCount  Int                     @default(0) @map("practice_sessions_count")
   privacyAcceptedAt      DateTime?               @map("privacy_accepted_at") @db.Timestamptz(6)
   privacyNoticeVersion   String?                 @map("privacy_notice_version") @db.VarChar(32)
+  googleSub              String?                 @unique @map("google_sub") @db.VarChar(128)
+  preferredLanguage      String?                 @default("en") @map("preferred_language") @db.VarChar(8)
   lastLoginAt            DateTime?               @map("last_login_at") @db.Timestamptz(6)
   createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -233,6 +243,8 @@ model User {
   projects               CandidateProject[]
   certifications         CandidateCertification[]
   assistantMessages      AssistantMessage[]
+  referrals              CandidateReferral[]     @relation("CandidateReferrer")
+  createdApiKeys         ApiKey[]                @relation("ApiKeyCreator")
 
   @@index([companyId])
   @@index([roleCode])
@@ -285,6 +297,7 @@ model Job {
   applications      Application[]
   savedBy           SavedJob[]
   coverLetters      CoverLetter[]
+  referrals         CandidateReferral[]
 
   @@index([companyId])
   @@index([status])
@@ -395,6 +408,7 @@ model Application {
   onboardingDocs     OnboardingDocument[]
   onboardingForm     OnboardingFormSubmission?
   messages           ApplicationMessage[]
+  referral           CandidateReferral?
 
   @@unique([jobId, candidateId])
   @@index([jobId])
@@ -859,4 +873,50 @@ model StoredFile {
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("stored_files")
+}
+
+model CandidateReferral {
+  id                  String         @id @default(uuid()) @db.Uuid
+  referrerUserId      String         @map("referrer_user_id") @db.Uuid
+  jobId               String         @map("job_id") @db.Uuid
+  referredName        String         @map("referred_name") @db.VarChar(120)
+  referredEmail       String         @map("referred_email") @db.VarChar(255)
+  relationship        String         @db.VarChar(80)
+  note                String?        @db.Text
+  consentConfirmed    Boolean        @map("consent_confirmed")
+  consentConfirmedAt  DateTime       @default(now()) @map("consent_confirmed_at") @db.Timestamptz(6)
+  status              ReferralStatus @default(SUBMITTED)
+  linkedApplicationId String?        @unique @map("linked_application_id") @db.Uuid
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  referrer          User         @relation("CandidateReferrer", fields: [referrerUserId], references: [id], onDelete: Cascade)
+  job               Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  linkedApplication Application? @relation(fields: [linkedApplicationId], references: [id], onDelete: SetNull)
+
+  @@unique([referrerUserId, jobId, referredEmail])
+  @@index([jobId])
+  @@index([referredEmail, jobId])
+  @@map("candidate_referrals")
+}
+
+model ApiKey {
+  id              String    @id @default(uuid()) @db.Uuid
+  companyId       String    @map("company_id") @db.Uuid
+  createdBy       String    @map("created_by") @db.Uuid
+  name            String    @db.VarChar(100)
+  keyPrefix       String    @map("key_prefix") @db.VarChar(16)
+  keyHash         String    @unique @map("key_hash") @db.VarChar(64)
+  scopes          String[]  @default(["jobs:read"])
+  rateLimitPerMin Int       @default(60) @map("rate_limit_per_min")
+  lastUsedAt      DateTime? @map("last_used_at") @db.Timestamptz(6)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  creator User    @relation("ApiKeyCreator", fields: [createdBy], references: [id])
+
+  @@index([companyId])
+  @@map("api_keys")
 }

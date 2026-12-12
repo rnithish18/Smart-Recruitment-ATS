@@ -10,6 +10,7 @@ import {
   candidateProjectSchema,
   coverLetterSchema,
   createApplicationMessageSchema,
+  createReferralSchema,
   deleteCandidateAccountSchema,
   jobAlertSchema,
   photoVisibilitySchema,
@@ -315,3 +316,12 @@ candidateRouter.patch(
   candidateController.updateMyCertification,
 );
 candidateRouter.delete('/me/certifications/:id', requireRole('CANDIDATE'), candidateController.deleteMyCertification);
+
+candidateRouter.get('/me/referrals', requireRole('CANDIDATE'), candidateController.listMyReferrals);
+candidateRouter.post(
+  '/me/referrals',
+  requireRole('CANDIDATE'),
+  validateBody(createReferralSchema),
+  candidateController.createMyReferral,
+);
+candidateRouter.delete('/me/referrals/:id', requireRole('CANDIDATE'), candidateController.withdrawMyReferral);

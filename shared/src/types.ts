@@ -13,6 +13,7 @@ export interface AuthUser {
   sidebarCollapsed: boolean;
   privacyAcceptedAt?: string | null;
   privacyNoticeVersion?: string | null;
+  preferredLanguage?: 'en' | 'hi';
 }
 
 export interface PublicRuntimeConfig {
@@ -22,6 +23,8 @@ export interface PublicRuntimeConfig {
   mailMode: 'simulated' | 'smtp';
   dataRetentionDays: number;
   privacyContactEmail: string;
+  googleAuthEnabled: boolean;
+  socketUrl: string;
 }
 
 export interface StatTrendData {

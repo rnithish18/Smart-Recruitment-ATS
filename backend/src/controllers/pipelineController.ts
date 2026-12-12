@@ -8,6 +8,7 @@ import {
 import { readStoredFileBuffer } from '../services/fileStorageService.js';
 import * as messageService from '../services/messageService.js';
 import * as pipelineService from '../services/pipelineService.js';
+import * as referralService from '../services/referralService.js';
 import { notFound } from '../utils/errors.js';
 
 function parseStaffAppQuery(reqQuery: Record<string, unknown>) {
@@ -210,6 +211,15 @@ export const reportApplicationMessage: RequestHandler = async (req, res, next) =
       input.reason,
     );
     res.json({ message });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listCompanyReferrals: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await referralService.listCompanyReferrals(req.currentUser!.companyId);
+    res.json({ data });
   } catch (err) {
     next(err);
   }

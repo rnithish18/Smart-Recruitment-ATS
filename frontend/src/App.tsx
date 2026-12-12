@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { RoleCode } from '@ats/shared';
 import { ErrorState, Skeleton, ToastProvider } from './components/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { LanguageProvider } from './context/LanguageContext';
 import { RuntimeProvider } from './context/RuntimeContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { GlobalStatusBanners } from './components/layout/GlobalStatusBanners';
@@ -55,6 +56,9 @@ const CandidatePracticePage = lazy(() =>
 );
 const CandidateProfilePage = lazy(() =>
   import('./pages/CandidateProfilePage').then((m) => ({ default: m.CandidateProfilePage })),
+);
+const CandidateReferralsPage = lazy(() =>
+  import('./pages/CandidateReferralsPage').then((m) => ({ default: m.CandidateReferralsPage })),
 );
 const CandidateSavedJobsPage = lazy(() =>
   import('./pages/CandidateSavedJobsPage').then((m) => ({ default: m.CandidateSavedJobsPage })),
@@ -269,10 +273,11 @@ export function App() {
       <ToastProvider>
         <RuntimeProvider>
           <AuthProvider>
-            <ThemeProvider>
-              <BrowserRouter>
-                <GlobalStatusBanners />
-                <KeyboardShortcutsDialog />
+            <LanguageProvider>
+              <ThemeProvider>
+                <BrowserRouter>
+                  <GlobalStatusBanners />
+                  <KeyboardShortcutsDialog />
                 <AppErrorBoundary>
                   <Suspense fallback={<RouteLoadingFallback />}>
                     <Routes>
@@ -311,16 +316,24 @@ export function App() {
                   </RequireRole>
                 }
               />
-              <Route
-                path="/candidate/profile"
-                element={
-                  <RequireRole roles={['CANDIDATE']}>
-                    <CandidateProfilePage />
-                  </RequireRole>
-                }
-              />
-              <Route
-                path="/candidate/apply/:jobId"
+                <Route
+                  path="/candidate/profile"
+                  element={
+                    <RequireRole roles={['CANDIDATE']}>
+                      <CandidateProfilePage />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/candidate/referrals"
+                  element={
+                    <RequireRole roles={['CANDIDATE']}>
+                      <CandidateReferralsPage />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/candidate/apply/:jobId"
                 element={
                   <RequireRole roles={['CANDIDATE']}>
                     <CandidateApplyPage />
@@ -573,7 +586,8 @@ export function App() {
                   </Suspense>
                 </AppErrorBoundary>
               </BrowserRouter>
-            </ThemeProvider>
+              </ThemeProvider>
+            </LanguageProvider>
           </AuthProvider>
         </RuntimeProvider>
       </ToastProvider>

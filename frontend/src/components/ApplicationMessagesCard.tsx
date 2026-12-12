@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Flag, MessageSquare, Send } from 'lucide-react';
+import { Flag, MessageSquare, Radio, Send } from 'lucide-react';
+import { io, type Socket } from 'socket.io-client';
 import {
   Badge,
   Button,
@@ -11,6 +12,8 @@ import {
   Textarea,
   useToast,
 } from './ui';
+import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 
 interface AppMessageRow {
@@ -26,6 +29,12 @@ interface AppMessageRow {
   createdAt: string;
 }
 
+interface RealtimeTokenResponse {
+  token: string;
+  expiresInSeconds: number;
+  socketUrl: string;
+}
+
 export function ApplicationMessagesCard({
   mode,
   applicationId,
@@ -35,10 +44,15 @@ export function ApplicationMessagesCard({
 }) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const { lang, t } = useLanguage();
+
   const [body, setBody] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<AppMessageRow | null>(null);
   const [reportReason, setReportReason] = useState('');
+  const [socketConnected, setSocketConnected] = useState(false);
+  const socketRef = useRef<Socket | null>(null);
 
   const basePath =
     mode === 'candidate'
@@ -49,23 +63,147 @@ export function ApplicationMessagesCard({
     queryKey: ['application-messages', mode, applicationId],
     queryFn: () => apiRequest<{ data: AppMessageRow[] }>(basePath),
     enabled: Boolean(applicationId),
-    refetchInterval: 10_000,
+    // Keep polling active automatically whenever WebSocket is unavailable
+    refetchInterval: socketConnected ? false : 10_000,
   });
 
+  useEffect(() => {
+    if (!applicationId || !user) return undefined;
+
+    let cancelled = false;
+    let activeSocket: Socket | null = null;
+
+    async function connectSocket() {
+      try {
+        const { token, socketUrl } = await apiRequest<RealtimeTokenResponse>(
+          '/api/realtime/token',
+          { method: 'POST', body: JSON.stringify({}) },
+        );
+        if (cancelled) return;
+
+        activeSocket = io(socketUrl || undefined, {
+          auth: { token },
+          transports: ['websocket', 'polling'],
+          reconnectionAttempts: 2,
+          timeout: 6000,
+        });
+        socketRef.current = activeSocket;
+
+        activeSocket.on('connect', () => {
+          if (cancelled || !activeSocket) return;
+          activeSocket.emit(
+            'application:join',
+            { applicationId },
+            (ack?: { ok: boolean }) => {
+              if (!cancelled) {
+                setSocketConnected(Boolean(ack?.ok));
+              }
+            },
+          );
+        });
+
+        activeSocket.on('disconnect', () => {
+          if (!cancelled) setSocketConnected(false);
+        });
+
+        activeSocket.on('connect_error', () => {
+          if (!cancelled) setSocketConnected(false);
+        });
+
+        activeSocket.on('application:message', (payload: { message?: AppMessageRow }) => {
+          const incoming = payload?.message;
+          if (!incoming || incoming.applicationId !== applicationId) return;
+          const normalized: AppMessageRow = {
+            ...incoming,
+            isOwn: incoming.senderId === user?.id,
+          };
+          queryClient.setQueryData<{ data: AppMessageRow[] }>(
+            ['application-messages', mode, applicationId],
+            (prev) => {
+              const existing = prev?.data ?? [];
+              if (existing.some((item) => item.id === normalized.id)) {
+                return prev ?? { data: existing };
+              }
+              return { data: [...existing, normalized] };
+            },
+          );
+        });
+      } catch {
+        if (!cancelled) setSocketConnected(false);
+      }
+    }
+
+    void connectSocket();
+
+    return () => {
+      cancelled = true;
+      setSocketConnected(false);
+      if (activeSocket) {
+        activeSocket.emit('application:leave', { applicationId });
+        activeSocket.disconnect();
+      }
+      if (socketRef.current === activeSocket) {
+        socketRef.current = null;
+      }
+    };
+  }, [applicationId, mode, queryClient, user]);
+
+  const sendMessageViaHttp = (trimmedBody: string) =>
+    apiRequest<{ message: AppMessageRow }>(basePath, {
+      method: 'POST',
+      body: JSON.stringify({ body: trimmedBody }),
+    });
+
   const sendMutation = useMutation({
-    mutationFn: () =>
-      apiRequest<{ message: AppMessageRow }>(basePath, {
-        method: 'POST',
-        body: JSON.stringify({ body: body.trim() }),
-      }),
+    mutationFn: async () => {
+      const trimmedBody = body.trim();
+      const socket = socketRef.current;
+      if (socket && socket.connected && socketConnected) {
+        try {
+          const socketResult = await new Promise<{ message: AppMessageRow }>((resolve, reject) => {
+            const timer = window.setTimeout(() => reject(new Error('TRANSPORT_TIMEOUT')), 4000);
+            socket.emit(
+              'application:send',
+              { applicationId, body: trimmedBody },
+              (ack?: { ok: boolean; error?: string; code?: string; message?: AppMessageRow }) => {
+                window.clearTimeout(timer);
+                if (ack?.ok && ack.message) {
+                  resolve({ message: ack.message });
+                  return;
+                }
+                const err = new Error(ack?.error || 'Socket send failed');
+                (err as Error & { code?: string }).code = ack?.code;
+                reject(err);
+              },
+            );
+          });
+          return socketResult;
+        } catch (err) {
+          const code = (err as Error & { code?: string }).code;
+          if (code === 'VALIDATION_ERROR' || code === 'RATE_LIMITED') {
+            throw err;
+          }
+          setSocketConnected(false);
+          return sendMessageViaHttp(trimmedBody);
+        }
+      }
+
+      return sendMessageViaHttp(trimmedBody);
+    },
     onSuccess: async () => {
       setBody('');
       setSendError(null);
       await queryClient.invalidateQueries({ queryKey: ['application-messages', mode, applicationId] });
-      showToast('Message sent');
+      showToast(t('chat.sentToast'));
     },
     onError: (err) => {
-      setSendError(err instanceof ApiClientError ? err.message : 'Could not send message.');
+      setSendError(
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : t('chat.loadError'),
+      );
     },
   });
 
@@ -94,25 +232,29 @@ export function ApplicationMessagesCard({
         <div className="flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-[var(--color-primary)]" />
           <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-            Application messages
+            {t('chat.title')}
           </h2>
         </div>
-        <span className="text-[12px] text-[var(--color-text-muted)]">
-          Text-only · Refreshes every 10s
+        <span
+          className="inline-flex items-center gap-1.5 text-[12px] text-[var(--color-text-muted)]"
+          data-testid="chat-transport-status"
+        >
+          <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+          {socketConnected ? t('chat.liveConnected') : t('chat.pollingFallback')}
         </span>
       </div>
 
       {messagesQuery.isLoading && <Skeleton className="h-28 w-full" />}
       {messagesQuery.isError && (
         <ErrorState
-          message="Could not load messages for this application."
+          message={t('chat.loadError')}
           onRetry={() => messagesQuery.refetch()}
         />
       )}
       {messagesQuery.data && messages.length === 0 && (
         <EmptyState
           illustration="clipboard"
-          message="No messages on this application yet. Use the form below for text updates or scheduling questions."
+          message={t('chat.empty')}
         />
       )}
 
@@ -137,7 +279,7 @@ export function ApplicationMessagesCard({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                    {new Date(m.createdAt).toLocaleString('en-IN')}
+                    {new Date(m.createdAt).toLocaleString(lang === 'hi' ? 'hi-IN' : 'en-IN')}
                   </span>
                   {!m.isOwn && !m.reported && (
                     <Button
@@ -150,7 +292,7 @@ export function ApplicationMessagesCard({
                       }}
                     >
                       <Flag className="h-3.5 w-3.5" />
-                      Report
+                      {t('chat.report')}
                     </Button>
                   )}
                 </div>
@@ -170,13 +312,13 @@ export function ApplicationMessagesCard({
       >
         {sendError && <ErrorState message={sendError} />}
         <Textarea
-          label="Write a message"
+          label={t('chat.writeMessage')}
           rows={3}
           maxLength={2000}
-          placeholder="e.g. Confirming availability for Friday afternoon interview..."
+          placeholder={t('chat.placeholder')}
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          hint={`${body.length}/2000 characters · Plain text only`}
+          hint={`${body.length}/2000 ${t('chat.limitHint')}`}
         />
         <div className="flex justify-end">
           <Button
@@ -187,7 +329,7 @@ export function ApplicationMessagesCard({
             disabled={body.trim().length === 0}
           >
             <Send className="h-3.5 w-3.5" />
-            Send message
+            {t('chat.send')}
           </Button>
         </div>
       </form>
@@ -195,12 +337,12 @@ export function ApplicationMessagesCard({
       <Dialog
         open={reportTarget !== null}
         onOpenChange={(open) => !open && setReportTarget(null)}
-        title="Report message"
-        description="Flag this message for audit review. Reporting records the reason in the company audit trail."
+        title={t('chat.reportTitle')}
+        description={t('chat.reportDesc')}
       >
         <div className="space-y-4">
           <Textarea
-            label="Reason for reporting"
+            label={t('chat.reportReason')}
             rows={3}
             maxLength={500}
             value={reportReason}
@@ -209,7 +351,7 @@ export function ApplicationMessagesCard({
           />
           <div className="flex justify-end gap-2">
             <Button variant="quiet" onClick={() => setReportTarget(null)}>
-              Cancel
+              {t('chat.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -220,7 +362,7 @@ export function ApplicationMessagesCard({
                 reportMutation.mutate({ messageId: reportTarget.id, reason: reportReason.trim() })
               }
             >
-              Submit report
+              {t('chat.reportSubmit')}
             </Button>
           </div>
         </div>

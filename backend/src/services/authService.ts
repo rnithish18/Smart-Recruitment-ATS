@@ -17,7 +17,7 @@ function hashToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
 
-function toAuthUser(user: {
+export function toAuthUser(user: {
   id: string;
   email: string;
   fullName: string;
@@ -29,6 +29,7 @@ function toAuthUser(user: {
   sidebarCollapsed: boolean;
   privacyAcceptedAt: Date | null;
   privacyNoticeVersion: string | null;
+  preferredLanguage?: string | null;
   company: { name: string } | null;
 }): AuthUser {
   return {
@@ -44,6 +45,7 @@ function toAuthUser(user: {
     sidebarCollapsed: user.sidebarCollapsed,
     privacyAcceptedAt: user.privacyAcceptedAt?.toISOString() ?? null,
     privacyNoticeVersion: user.privacyNoticeVersion ?? null,
+    preferredLanguage: user.preferredLanguage === 'hi' ? 'hi' : 'en',
   };
 }
 
@@ -84,7 +86,7 @@ export async function authenticateUser(input: LoginInput): Promise<AuthUser> {
     include: { company: { select: { name: true } } },
   });
 
-  if (!user || !user.isActive) {
+  if (!user || !user.isActive || user.passwordHash.startsWith('GOOGLE_OAUTH_ONLY_')) {
     throw unauthorized('Invalid email or password');
   }
 

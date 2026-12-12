@@ -23,6 +23,7 @@ import {
   useToast,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { usePageSeo } from '../lib/seo';
@@ -42,6 +43,7 @@ interface ResumeSummary {
 
 export function PublicJobsPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const isCandidate = user?.role === 'CANDIDATE';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -222,11 +224,29 @@ export function PublicJobsPage() {
         {!isCandidate && (
           <h1 className="text-[28px] font-semibold text-[var(--color-text)]">Open jobs</h1>
         )}
-        {hasActiveFilters && (
-          <Button variant="quiet" size="sm" onClick={() => setSearchParams({})}>
-            Clear filters
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 ml-auto">
+          <a
+            href="/api/public/feed.json"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-[34px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+          >
+            {t('feeds.jsonFeed')}
+          </a>
+          <a
+            href="/api/public/feed.xml"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-[34px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+          >
+            {t('feeds.rssFeed')}
+          </a>
+          {hasActiveFilters && (
+            <Button variant="quiet" size="sm" onClick={() => setSearchParams({})}>
+              Clear filters
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Filters card */}

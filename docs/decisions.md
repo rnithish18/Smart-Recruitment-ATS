@@ -138,3 +138,22 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Allows moving smoothly from a synthetic public demo (`DEMO_MODE=true`, `MAIL_MODE=simulated`) to real-candidate operations after completing `docs/going-live-checklist.md`, without running destructive migrations on the live database or turning on real email/purging automatically before sign-off.
 - **Trade-off:** Retention cleanup runs only when explicitly previewed and triggered by a company Admin rather than on a background cron schedule, ensuring zero accidental data loss on existing datasets.
 
+## 29. Optional PKCE Google Sign-In Routed Through Vercel First-Party Callback
+
+- **Choice:** Gate Google OAuth on non-empty `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (`googleAuthEnabled` exposed via `/api/public/config`), default the redirect URI to `${PUBLIC_URL}/api/auth/google/callback` on the Vercel host, enforce PKCE (`S256`) + session-bound `state`, require `email_verified === true` before linking any existing user via `google_sub` or email, and return `404` / hide the login button whenever unconfigured.
+- **Why:** Routing the callback through Vercel keeps session cookies strictly first-party (`SameSite=Lax`, `HttpOnly`, `Secure`) without altering cookie policies or introducing CORS exceptions, while verified-email linking prevents account takeover and optional env gating guarantees the app deploys cleanly before OAuth keys exist.
+- **Trade-off:** Google OAuth only activates once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are added to Render and `<PUBLIC_URL>/api/auth/google/callback` is registered in Google Cloud Console.
+
+## 30. Direct-to-Render Socket.IO with Short-Lived HMAC Tokens and Polling Fallback
+
+- **Choice:** Exchange authenticated session cookies for a `120s` HMAC-SHA256 token (`POST /api/realtime/token`), connect `socket.io-client` directly to the Render backend URL (`SOCKET_PUBLIC_URL` / `RENDER_EXTERNAL_URL`), lock Socket.IO CORS to `ALLOWED_ORIGINS` (`PUBLIC_URL`) and `connect-src` in `vercel.json` to `'self'` plus the Render `https:`/`wss:` origin, enforce per-user `15/60s` socket send limits and `2000`-character validation, and automatically keep `10s` HTTP polling + HTTP `POST` active whenever the socket is disconnected.
+- **Why:** Vercel rewrites do not proxy WebSockets; using short-lived signed tokens instead of cross-origin cookies preserves `SameSite=Lax` security while enabling live two-way message delivery, and keeping the existing HTTP endpoints + polling loop active ensures resilient delivery during Render cold starts or restrictive firewalls.
+- **Trade-off:** `vercel.json` CSP `connect-src` explicitly permits the single Render API origin alongside `'self'`, and socket sessions re-authenticate via HTTP fallback if open longer than a token's lifetime without reconnect.
+
+## 31. English/Hindi Interface, Consent-Gated Referrals, Read-Only API Keys & CSV Draft Import
+
+- **Choice:** Store per-user locale (`en` / `hi`, default `en`) via `users.preferred_language`, add `candidate_referrals` requiring explicit consent (`consent_confirmed = true`) and sharing only referral source context (no scores/ranking), add SHA-256 hashed scoped read-only `api_keys` (`jobs:read`, `feed:read`) with per-key rate limits powering `/api/v1/*` alongside public `/api/public/feed.json` and `/api/public/feed.xml`, and validate HR CSV job uploads in two steps (`preview` then `commit` creating `DRAFT` jobs).
+- **Why:** Additive schema extensions run safely on live PostgreSQL deployments without destructive migrations; keeping referrals free of scores maintains fairness; hashing API keys avoids storing plaintext credentials; and previewing CSV rows prevents broken job postings from entering moderation or public feeds.
+- **Trade-off:** New API keys display their raw `ats_pk_` secret only once upon creation and must be regenerated if lost, and bulk CSV imports create `DRAFT` roles so HR reviews formatting before publishing.
+
+

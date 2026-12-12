@@ -8,12 +8,14 @@ import { PublicFooter } from '../components/layout/PublicFooter';
 import { PublicHeader } from '../components/layout/PublicHeader';
 import { Button, Checkbox, ErrorState, Input } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useRuntimeConfig } from '../context/RuntimeContext';
 import { ApiClientError } from '../lib/api';
 
 export function RegisterPage() {
   const { register: registerCandidate } = useAuth();
-  const { demoMode } = useRuntimeConfig();
+  const { demoMode, googleAuthEnabled } = useRuntimeConfig();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -171,6 +173,17 @@ export function RegisterPage() {
               Create account
             </Button>
           </form>
+
+          {googleAuthEnabled && (
+            <div className="mt-4 space-y-3 border-t border-[var(--color-border)] pt-4">
+              <a
+                href="/api/auth/google"
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[14px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+              >
+                {t('auth.continueWithGoogle')}
+              </a>
+            </div>
+          )}
 
           <p className="mt-6 border-t border-[var(--color-border)] pt-4 text-[13px] text-[var(--color-text-muted)]">
             Already have an account?{' '}

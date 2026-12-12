@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import {
   companyVerificationSchema,
+  createApiKeySchema,
   createStaffUserSchema,
   jobApprovalDecisionSchema,
   runRetentionCleanupSchema,
@@ -9,6 +10,7 @@ import {
 } from '@ats/shared';
 import * as adminService from '../services/adminService.js';
 import { processPendingNotifications } from '../services/notificationWorker.js';
+import * as publicApiService from '../services/publicApiService.js';
 import { runCompanyRetentionCleanup } from '../services/retentionService.js';
 
 export const listUsers: RequestHandler = async (req, res, next) => {
@@ -163,6 +165,42 @@ export const decideJobApproval: RequestHandler = async (req, res, next) => {
       input,
     );
     res.json({ job });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const listApiKeys: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await publicApiService.listCompanyApiKeys(req.currentUser!.companyId);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createApiKey: RequestHandler = async (req, res, next) => {
+  try {
+    const input = createApiKeySchema.parse(req.body);
+    const result = await publicApiService.createCompanyApiKey(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      input,
+    );
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const revokeApiKey: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await publicApiService.revokeCompanyApiKey(
+      req.currentUser!.companyId,
+      req.currentUser!.id,
+      String(req.params.id),
+    );
+    res.json(result);
   } catch (err) {
     next(err);
   }

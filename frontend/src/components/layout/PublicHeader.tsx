@@ -1,12 +1,14 @@
 import { Moon, Sun } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { BrandLogo } from '../ui';
+import { BrandLogo, LanguageSwitcher } from '../ui';
 
 export function PublicHeader() {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
   const workspaceLink =
     user?.role === 'ADMIN'
       ? '/admin'
@@ -25,22 +27,23 @@ export function PublicHeader() {
             className="flex shrink-0 items-center gap-3 whitespace-nowrap py-1 pr-1 text-[15px] font-semibold text-[var(--color-text)]"
           >
             <BrandLogo alt="" />
-            <span>Smart Recruitment ATS</span>
+            <span>{t('app.name')}</span>
           </Link>
           <Link
             to="/jobs"
             className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap text-[13px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] sm:min-h-[38px]"
           >
-            Jobs
+            {t('nav.jobs')}
           </Link>
           <Link
             to="/privacy"
             className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap text-[13px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)] sm:min-h-[38px]"
           >
-            Privacy
+            {t('nav.privacy')}
           </Link>
         </div>
         <div className="flex items-center gap-2.5">
+          <LanguageSwitcher />
           <button
             type="button"
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
@@ -55,7 +58,7 @@ export function PublicHeader() {
               className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[10px] px-4 text-[13px] font-medium text-white sm:min-h-[38px]"
               style={{ background: 'var(--gradient-brand)' }}
             >
-              Open workspace
+              {t('nav.openWorkspace')}
             </Link>
           ) : (
             <>
@@ -63,14 +66,14 @@ export function PublicHeader() {
                 to="/login"
                 className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)] sm:min-h-[38px]"
               >
-                Sign in
+                {t('nav.signIn')}
               </Link>
               <Link
                 to="/register"
                 className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-[10px] px-4 text-[13px] font-medium text-white sm:min-h-[38px]"
                 style={{ background: 'var(--gradient-brand)' }}
               >
-                Register
+                {t('nav.register')}
               </Link>
             </>
           )}

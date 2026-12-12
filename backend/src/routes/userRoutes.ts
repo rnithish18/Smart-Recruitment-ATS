@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  updateLanguageSchema,
   updateNotificationPreferencesSchema,
   updateSidebarSchema,
   updateThemeSchema,
@@ -33,6 +34,13 @@ userRouter.patch(
   validateBody(updateSidebarSchema),
   userController.patchSidebar,
 );
+userRouter.patch(
+  '/me/language',
+  requireAuth,
+  validateBody(updateLanguageSchema),
+  userController.patchLanguage,
+);
+userRouter.post('/realtime/token', requireAuth, userController.postRealtimeToken);
 
 userRouter.get('/notifications', requireAuth, userController.listNotifications);
 userRouter.post(

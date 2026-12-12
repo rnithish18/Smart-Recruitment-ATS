@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   companyVerificationSchema,
+  createApiKeySchema,
   createStaffUserSchema,
   jobApprovalDecisionSchema,
   runRetentionCleanupSchema,
@@ -41,3 +42,7 @@ adminRouter.post(
 adminRouter.get('/admin/activity', adminController.listActivity);
 adminRouter.get('/admin/notifications', adminController.listNotifications);
 adminRouter.post('/admin/notifications/:id/retry', adminController.retryNotification);
+
+adminRouter.get('/admin/api-keys', adminController.listApiKeys);
+adminRouter.post('/admin/api-keys', validateBody(createApiKeySchema), adminController.createApiKey);
+adminRouter.post('/admin/api-keys/:id/revoke', adminController.revokeApiKey);

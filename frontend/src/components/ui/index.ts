@@ -11,6 +11,7 @@ export * from './ErrorState';
 export * from './FileUpload';
 export * from './Illustrations';
 export * from './Input';
+export * from './LanguageSwitcher';
 export * from './Pagination';
 export * from './ProfileLinksBar';
 export * from './ProgressBar';

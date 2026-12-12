@@ -58,3 +58,5 @@ authRouter.post(
   validateBody(resetPasswordSchema),
   authController.resetPassword,
 );
+authRouter.get('/google', authController.googleRedirect);
+authRouter.get('/google/callback', authController.googleCallback);

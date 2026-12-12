@@ -1,5 +1,6 @@
 import { prisma } from '../db/prisma.js';
 import { badRequest, forbidden, notFound } from '../utils/errors.js';
+import { emitApplicationMessage } from './socketService.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -84,7 +85,9 @@ export async function postMessageForCandidate(
     return msg;
   });
 
-  return serializeMessage(created, candidateId);
+  const serialized = serializeMessage(created, candidateId);
+  emitApplicationMessage(app.id, serialized);
+  return serialized;
 }
 
 export async function reportMessageForCandidate(
@@ -202,7 +205,9 @@ export async function postMessageForStaff(
     return msg;
   });
 
-  return serializeMessage(created, staffUserId);
+  const serialized = serializeMessage(created, staffUserId);
+  emitApplicationMessage(app.id, serialized);
+  return serialized;
 }
 
 export async function reportMessageForStaff(
