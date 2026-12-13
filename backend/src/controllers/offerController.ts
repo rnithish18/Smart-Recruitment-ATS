@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import {
   OnboardingDocumentTypeSchema,
+  acceptOfferSignatureSchema,
   createOfferSchema,
   createOnboardingTaskSchema,
   declineOfferSchema,
@@ -196,9 +197,15 @@ export const downloadMyOfferPdf: RequestHandler = async (req, res, next) => {
 
 export const acceptMyOffer: RequestHandler = async (req, res, next) => {
   try {
+    const input = acceptOfferSignatureSchema.parse(req.body);
     const offer = await offerService.acceptCandidateOffer(
       req.currentUser!.id,
       String(req.params.id),
+      input,
+      {
+        ipAddress: req.ip ?? null,
+        userAgent: req.get('user-agent') ?? null,
+      },
     );
     res.json({ offer });
   } catch (err) {

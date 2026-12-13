@@ -197,6 +197,8 @@ export async function getCandidateProfile(userId: string) {
     hasPhoto,
     photoUrl: hasPhoto && p ? `/api/me/photo?v=${encodeURIComponent(p.updatedAt.toISOString())}` : null,
     showPhotoToRecruiters: p?.showPhotoToRecruiters ?? false,
+    talentPoolOptIn: p?.talentPoolOptIn ?? false,
+    talentPoolOptedInAt: p?.talentPoolOptedInAt?.toISOString() ?? null,
     ...links,
     profileStrength: strength,
     educations: educations.map((e) => ({
@@ -1049,6 +1051,17 @@ export async function exportCandidateDataJson(candidateId: string) {
         },
         orderBy: { createdAt: 'desc' },
       },
+      assessmentSubmissions: {
+        select: {
+          id: true,
+          assessmentId: true,
+          scorePoints: true,
+          maxPoints: true,
+          percentage: true,
+          submittedAt: true,
+        },
+        orderBy: { submittedAt: 'desc' },
+      },
     },
   });
   if (!user) throw notFound('Candidate account not found');
@@ -1080,6 +1093,8 @@ export async function exportCandidateDataJson(candidateId: string) {
           skills: user.candidateProfile.skills,
           hasPhoto: Boolean(user.candidateProfile.photoKey),
           showPhotoToRecruiters: user.candidateProfile.showPhotoToRecruiters,
+          talentPoolOptIn: user.candidateProfile.talentPoolOptIn,
+          talentPoolOptedInAt: user.candidateProfile.talentPoolOptedInAt?.toISOString() ?? null,
           ...pickProfileLinks(user.candidateProfile),
         }
       : null,
@@ -1171,6 +1186,14 @@ export async function exportCandidateDataJson(candidateId: string) {
       consentConfirmedAt: r.consentConfirmedAt.toISOString(),
       createdAt: r.createdAt.toISOString(),
     })),
+    assessmentSubmissions: user.assessmentSubmissions.map((s) => ({
+      id: s.id,
+      assessmentId: s.assessmentId,
+      scorePoints: s.scorePoints,
+      maxPoints: s.maxPoints,
+      percentage: s.percentage,
+      submittedAt: s.submittedAt.toISOString(),
+    })),
   };
 }
 
@@ -1210,6 +1233,8 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
     await tx.candidateProject.deleteMany({ where: { userId: user.id } });
     await tx.candidateCertification.deleteMany({ where: { userId: user.id } });
     await tx.candidateProfile.deleteMany({ where: { userId: user.id } });
+    await tx.talentPoolEntry.deleteMany({ where: { candidateId: user.id } });
+    await tx.assessmentSubmission.deleteMany({ where: { candidateId: user.id } });
     await tx.savedJob.deleteMany({ where: { candidateId: user.id } });
     await tx.jobAlert.deleteMany({ where: { userId: user.id } });
     await tx.coverLetter.deleteMany({ where: { userId: user.id } });

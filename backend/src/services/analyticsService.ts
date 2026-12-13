@@ -94,6 +94,84 @@ const ALL_STATUSES_ORDER: readonly ApplicationStatus[] = [
   'WITHDRAWN',
 ];
 
+export interface HiringForecastResult {
+  hasEnoughData: boolean;
+  weeksOfHistory: number;
+  applicationsObserved: number;
+  openingsCount: number;
+  activePipelineCount: number;
+  weeklyApplicationRate: number | null;
+  projectedHiresNext30Days: number | null;
+  estimatedWeeksToFillOpenings: number | null;
+  reason: string | null;
+}
+
+export function calculateHiringForecast(params: {
+  weeksOfHistory: number;
+  applicationsObserved: number;
+  cohortTotal: number;
+  hiredCount: number;
+  hireSampleSize: number;
+  openingsCount: number;
+  activePipelineCount: number;
+  pendingOffers: number;
+  acceptedOffers: number;
+  declinedOffers: number;
+}): HiringForecastResult {
+  const hasEnoughData =
+    params.weeksOfHistory >= 3 &&
+    params.applicationsObserved >= 5 &&
+    params.cohortTotal >= 5 &&
+    params.hireSampleSize >= 1;
+
+  if (!hasEnoughData) {
+    return {
+      hasEnoughData: false,
+      weeksOfHistory: params.weeksOfHistory,
+      applicationsObserved: params.applicationsObserved,
+      openingsCount: params.openingsCount,
+      activePipelineCount: params.activePipelineCount,
+      weeklyApplicationRate: null,
+      projectedHiresNext30Days: null,
+      estimatedWeeksToFillOpenings: null,
+      reason: 'Not enough data',
+    };
+  }
+
+  const weeklyApplicationRate =
+    Math.round((params.applicationsObserved / params.weeksOfHistory) * 10) / 10;
+  const effectiveHires = params.hiredCount > 0 ? params.hiredCount : params.hireSampleSize;
+  const historicalHireRate = Math.min(1, effectiveHires / params.cohortTotal);
+  const resolvedOffers = params.acceptedOffers + params.declinedOffers;
+  const offerAcceptRatio =
+    resolvedOffers > 0 ? params.acceptedOffers / resolvedOffers : historicalHireRate;
+
+  const projectedHiresNext30Days =
+    Math.round(
+      (weeklyApplicationRate * 4.3 * historicalHireRate +
+        params.pendingOffers * offerAcceptRatio) *
+        10,
+    ) / 10;
+
+  const projectedWeeklyHires = projectedHiresNext30Days / 4.3;
+  const estimatedWeeksToFillOpenings =
+    projectedWeeklyHires > 0 && params.openingsCount > 0
+      ? Math.round((params.openingsCount / projectedWeeklyHires) * 10) / 10
+      : null;
+
+  return {
+    hasEnoughData: true,
+    weeksOfHistory: params.weeksOfHistory,
+    applicationsObserved: params.applicationsObserved,
+    openingsCount: params.openingsCount,
+    activePipelineCount: params.activePipelineCount,
+    weeklyApplicationRate,
+    projectedHiresNext30Days,
+    estimatedWeeksToFillOpenings,
+    reason: null,
+  };
+}
+
 export const FUNNEL_ORDER: readonly ApplicationStatus[] = [
   'APPLIED',
   'SCREENING',
@@ -310,6 +388,25 @@ export function calculateAnalyticsFromRecords(params: {
     };
   });
 
+  const activePipelineCount =
+    (currentStageCounts.SCREENING ?? 0) +
+    (currentStageCounts.INTERVIEW ?? 0) +
+    (currentStageCounts.SELECTED ?? 0) +
+    (currentStageCounts.OFFERED ?? 0);
+
+  const hiringForecast = calculateHiringForecast({
+    weeksOfHistory: volumeByWeek.length,
+    applicationsObserved: params.volumeApps.length,
+    cohortTotal,
+    hiredCount: currentStageCounts.HIRED ?? 0,
+    hireSampleSize: hireDays.length,
+    openingsCount: params.publishedOpeningsTotal,
+    activePipelineCount,
+    pendingOffers,
+    acceptedOffers: accepted,
+    declinedOffers: declined,
+  });
+
   return {
     timeZone: params.timeZone,
     excludedCount,
@@ -353,6 +450,7 @@ export function calculateAnalyticsFromRecords(params: {
       simulated,
       pending: pendingNotifications,
     },
+    hiringForecast,
   };
 }
 

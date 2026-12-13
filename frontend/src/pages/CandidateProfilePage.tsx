@@ -53,6 +53,7 @@ import {
   useToast,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { ApiClientError, apiRequest, clearCsrfToken, getCsrfToken } from '../lib/api';
 
 interface ProfileData {
@@ -66,6 +67,7 @@ interface ProfileData {
   hasPhoto: boolean;
   photoUrl: string | null;
   showPhotoToRecruiters: boolean;
+  talentPoolOptIn?: boolean;
   linkedinUrl: string | null;
   githubUrl: string | null;
   leetcodeUrl: string | null;
@@ -157,6 +159,7 @@ const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 export function CandidateProfilePage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const fullNameInputRef = useRef<HTMLInputElement | null>(null);
@@ -342,6 +345,23 @@ export function CandidateProfilePage() {
     onError: (err) => {
       setPhotoError(
         err instanceof ApiClientError ? err.message : 'Could not update photo privacy.',
+      );
+    },
+  });
+
+  const toggleTalentPoolMutation = useMutation({
+    mutationFn: (talentPoolOptIn: boolean) =>
+      apiRequest<{ talentPoolOptIn: boolean }>('/api/me/talent-pool-opt-in', {
+        method: 'PATCH',
+        body: JSON.stringify({ talentPoolOptIn }),
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['candidate'] });
+      showToast(t('talentPool.optInToast'));
+    },
+    onError: (err) => {
+      setPhotoError(
+        err instanceof ApiClientError ? err.message : 'Could not update talent pool setting.',
       );
     },
   });
@@ -783,6 +803,18 @@ export function CandidateProfilePage() {
                   <p className="pl-7 text-[12px] text-[var(--color-text-muted)]">
                     Hidden by default to reduce visual bias during initial screening. Recruiters see
                     your initials unless you turn this on.
+                  </p>
+                </div>
+
+                <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 space-y-1">
+                  <Checkbox
+                    label={t('talentPool.optInLabel')}
+                    checked={Boolean(p.talentPoolOptIn)}
+                    disabled={toggleTalentPoolMutation.isPending}
+                    onCheckedChange={(checked) => toggleTalentPoolMutation.mutate(checked)}
+                  />
+                  <p className="pl-7 text-[12px] text-[var(--color-text-muted)]">
+                    {t('talentPool.optInHint')}
                   </p>
                 </div>
               </section>

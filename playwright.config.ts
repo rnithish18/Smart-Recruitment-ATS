@@ -18,8 +18,9 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'npx tsx backend/src/server.ts',
+      command: 'node ./node_modules/tsx/dist/cli.mjs backend/src/server.ts',
       port: 3002,
+      timeout: 120_000,
       reuseExistingServer: false,
       env: {
         ...process.env,
@@ -31,6 +32,7 @@ export default defineConfig({
     {
       command: 'npm run dev --workspace=frontend -- --port 5174 --strictPort',
       port: 5174,
+      timeout: 120_000,
       reuseExistingServer: false,
       env: {
         ...process.env,

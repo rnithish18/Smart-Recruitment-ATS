@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { format } from 'date-fns';
+import { OFFER_ESIGNATURE_NOTICE, type AcceptOfferSignatureInput } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
 import { saveStoredFile } from './fileStorageService.js';
 import { generateOfferPdfBuffer } from './pdfService.js';
@@ -167,6 +168,8 @@ export async function listCompanyOffers(companyId: string | null) {
       status: o.status,
       issuedAt: o.issuedAt?.toISOString() ?? null,
       respondedAt: o.respondedAt?.toISOString() ?? null,
+      signedByName: o.signedByName ?? null,
+      signedAt: o.signedAt?.toISOString() ?? null,
       hasPdf: Boolean(o.pdfKey),
     })),
   };
@@ -178,6 +181,7 @@ export async function getCompanyOffer(companyId: string | null, offerId: string)
     where: { id: offerId, application: { job: { companyId } } },
     include: {
       template: { select: { id: true, name: true, status: true } },
+      signatureAudits: { orderBy: { createdAt: 'desc' } },
       application: {
         select: {
           id: true,
@@ -457,6 +461,7 @@ export async function getCandidateOffer(candidateId: string, offerId: string) {
       status: { in: ['ISSUED', 'ACCEPTED', 'DECLINED'] },
     },
     include: {
+      signatureAudits: { orderBy: { createdAt: 'desc' } },
       application: {
         select: {
           id: true,
@@ -469,7 +474,12 @@ export async function getCandidateOffer(candidateId: string, offerId: string) {
   return offer;
 }
 
-export async function acceptCandidateOffer(candidateId: string, offerId: string) {
+export async function acceptCandidateOffer(
+  candidateId: string,
+  offerId: string,
+  signature: AcceptOfferSignatureInput,
+  meta: { ipAddress?: string | null; userAgent?: string | null } = {},
+) {
   return prisma.$transaction(async (tx) => {
     const offer = await tx.offer.findFirst({
       where: { id: offerId, application: { candidateId } },
@@ -489,9 +499,34 @@ export async function acceptCandidateOffer(candidateId: string, offerId: string)
     }
 
     const now = new Date();
+    const typedName = signature.typedName.trim();
+    const ipAddress = meta.ipAddress?.slice(0, 64) || null;
+    const userAgent = meta.userAgent?.slice(0, 300) || null;
+
     const updatedOffer = await tx.offer.update({
       where: { id: offer.id },
-      data: { status: 'ACCEPTED', respondedAt: now },
+      data: {
+        status: 'ACCEPTED',
+        respondedAt: now,
+        signedByName: typedName,
+        signedAt: now,
+        signedIp: ipAddress,
+        signatureUserAgent: userAgent,
+        signatureStatement: OFFER_ESIGNATURE_NOTICE,
+      },
+    });
+
+    await tx.offerSignatureAudit.create({
+      data: {
+        offerId: offer.id,
+        companyId: offer.application.job.companyId,
+        actorId: candidateId,
+        action: 'SIGNED_ACCEPTED',
+        typedName,
+        statement: OFFER_ESIGNATURE_NOTICE,
+        ipAddress,
+        userAgent,
+      },
     });
 
     await tx.application.update({
@@ -588,7 +623,11 @@ export async function acceptCandidateOffer(candidateId: string, offerId: string)
         action: 'OFFER_ACCEPTED',
         entityType: 'offer',
         entityId: offer.id,
-        details: { applicationId: offer.applicationId },
+        details: {
+          applicationId: offer.applicationId,
+          signedByName: typedName,
+          signedAt: now.toISOString(),
+        },
       },
     });
 

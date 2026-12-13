@@ -101,7 +101,7 @@ test.describe('Full Lifecycle E2E & Accessibility (Week 4)', () => {
     await page.getByLabel('Role description').fill('Build reliable full-stack recruitment tools.');
     await page.getByLabel('Requirements').fill('TypeScript, React, PostgreSQL experience.');
     await page.getByRole('button', { name: 'Publish job' }).click();
-    await expect(page.getByText('PUBLISHED')).toBeVisible();
+    await expect(page.getByText('PUBLISHED', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Sign out' }).click();
 
     // 4. Candidate journey at mobile width (390px): register, profile, upload, apply

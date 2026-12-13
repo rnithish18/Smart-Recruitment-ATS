@@ -28,53 +28,57 @@ declare module 'express-serve-static-core' {
 }
 
 export const loadSessionUser: RequestHandler = async (req, res, next) => {
-  const userId = req.session?.userId;
-  if (!userId) {
-    return next();
-  }
+  try {
+    const userId = req.session?.userId;
+    if (!userId) {
+      return next();
+    }
 
-  const now = Date.now();
-  const loginAt = req.session.loginAt ?? now;
-  const lastActivityAt = req.session.lastActivityAt ?? now;
+    const now = Date.now();
+    const loginAt = req.session.loginAt ?? now;
+    const lastActivityAt = req.session.lastActivityAt ?? now;
 
-  if (now - loginAt > ABSOLUTE_TIMEOUT_MS || now - lastActivityAt > IDLE_TIMEOUT_MS) {
-    req.session.destroy(() => {
-      res.clearCookie('ats.sid');
-      next();
+    if (now - loginAt > ABSOLUTE_TIMEOUT_MS || now - lastActivityAt > IDLE_TIMEOUT_MS) {
+      req.session.destroy(() => {
+        res.clearCookie('ats.sid');
+        next();
+      });
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      include: { company: { select: { name: true } } },
     });
-    return;
-  }
 
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: { company: { select: { name: true } } },
-  });
+    if (!user || !user.isActive) {
+      req.session.destroy(() => {
+        res.clearCookie('ats.sid');
+        next();
+      });
+      return;
+    }
 
-  if (!user || !user.isActive) {
-    req.session.destroy(() => {
-      res.clearCookie('ats.sid');
-      next();
-    });
-    return;
+    if (now - lastActivityAt > 60_000) {
+      req.session.lastActivityAt = now;
+    }
+    req.currentUser = {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.roleCode as RoleCode,
+      companyId: user.companyId,
+      companyName: user.company?.name ?? null,
+      mustChangePassword: user.mustChangePassword,
+      emailVerified: Boolean(user.emailVerifiedAt),
+      themePreference: user.themePreference as ThemePreference,
+      sidebarCollapsed: user.sidebarCollapsed,
+      preferredLanguage: user.preferredLanguage === 'hi' ? 'hi' : 'en',
+    };
+    next();
+  } catch (err) {
+    next(err);
   }
-
-  if (now - lastActivityAt > 60_000) {
-    req.session.lastActivityAt = now;
-  }
-  req.currentUser = {
-    id: user.id,
-    email: user.email,
-    fullName: user.fullName,
-    role: user.roleCode as RoleCode,
-    companyId: user.companyId,
-    companyName: user.company?.name ?? null,
-    mustChangePassword: user.mustChangePassword,
-    emailVerified: Boolean(user.emailVerifiedAt),
-    themePreference: user.themePreference as ThemePreference,
-    sidebarCollapsed: user.sidebarCollapsed,
-    preferredLanguage: user.preferredLanguage === 'hi' ? 'hi' : 'en',
-  };
-  next();
 };
 
 export const requireAuth: RequestHandler = (req, _res, next) => {

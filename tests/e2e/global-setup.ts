@@ -21,7 +21,7 @@ export default async function globalSetup() {
   };
 
   execSync(
-    'npx prisma migrate reset --force --skip-seed --skip-generate --schema=database/schema.prisma',
+    'node ./node_modules/prisma/build/index.js migrate reset --force --skip-seed --skip-generate --schema=database/schema.prisma',
     {
       cwd: rootDir,
       env: childEnv,
@@ -29,7 +29,7 @@ export default async function globalSetup() {
     },
   );
 
-  execSync('npx tsx database/seed/seed.ts', {
+  execSync('node ./node_modules/tsx/dist/cli.mjs database/seed/seed.ts', {
     cwd: rootDir,
     env: childEnv,
     stdio: 'inherit',

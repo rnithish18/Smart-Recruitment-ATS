@@ -35,3 +35,7 @@ export function notFound(message = 'Record not found'): AppError {
 export function conflict(message: string): AppError {
   return new AppError(409, 'CONFLICT', message);
 }
+
+export function gone(message = 'Resource is no longer available'): AppError {
+  return new AppError(410, 'GONE', message);
+}

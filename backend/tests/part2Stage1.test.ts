@@ -828,7 +828,7 @@ describe('Part 2 Level 4 Stage 1 (Google OAuth, Socket Chat, i18n, Referrals, Pu
     const acceptRes = await cand2Agent
       .post(`/api/me/offers/${issuedOffer.id}/accept`)
       .set('x-csrf-token', tok2)
-      .send({});
+      .send({ typedName: 'Part2 Candidate Two', acknowledged: true });
     expect(acceptRes.status).toBe(200);
 
     const updatedRef = await prisma.candidateReferral.findUnique({ where: { id: refId } });

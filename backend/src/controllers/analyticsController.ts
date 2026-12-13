@@ -87,6 +87,18 @@ export const getOffersAnalytics: RequestHandler = async (req, res, next) => {
   }
 };
 
+export const getForecast: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await analyticsService.getCompanyAnalytics(
+      req.currentUser!.companyId,
+      parseFilters(req),
+    );
+    res.json({ hiringForecast: data.hiringForecast });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const exportPdf: RequestHandler = async (req, res, next) => {
   try {
     const data = await analyticsService.getCompanyAnalytics(

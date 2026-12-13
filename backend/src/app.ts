@@ -22,6 +22,7 @@ import { offerRouter } from './routes/offerRoutes.js';
 import { pipelineRouter } from './routes/pipelineRoutes.js';
 import { publicApiRouter } from './routes/publicApiRoutes.js';
 import { seoRouter } from './routes/seoRoutes.js';
+import { stage2Router } from './routes/stage2Routes.js';
 import { userRouter } from './routes/userRoutes.js';
 
 const PgStore = connectPgSimple(session);
@@ -120,6 +121,7 @@ export function createApp() {
   app.use('/api', offerRouter);
   app.use('/api', analyticsRouter);
   app.use('/api', assistantRouter);
+  app.use('/api', stage2Router);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({
