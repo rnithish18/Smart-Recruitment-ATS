@@ -1,18 +1,33 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import type { OfferStatus } from '@ats/shared';
+import {
+  OFFER_ESIGNATURE_NOTICE,
+  acceptOfferSignatureSchema,
+  type OfferStatus,
+} from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Badge,
   Button,
+  Checkbox,
   Dialog,
   ErrorState,
+  Input,
   Skeleton,
   Textarea,
   useToast,
 } from '../components/ui';
+import { useLanguage } from '../context/LanguageContext';
 import { ApiClientError, apiRequest } from '../lib/api';
+
+interface OfferSignatureAuditRow {
+  id: string;
+  action: string;
+  typedName: string;
+  statement: string;
+  createdAt: string;
+}
 
 interface CandidateOfferDetail {
   id: string;
@@ -24,6 +39,10 @@ interface CandidateOfferDetail {
   letterSnapshot: string | null;
   issuedAt: string | null;
   respondedAt: string | null;
+  signedByName?: string | null;
+  signedAt?: string | null;
+  signatureStatement?: string | null;
+  signatureAudits?: OfferSignatureAuditRow[];
   application: {
     id: string;
     job: { title: string; department: string; company: { name: string } };
@@ -35,8 +54,12 @@ export function CandidateOfferPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { t } = useLanguage();
 
   const [confirmMode, setConfirmMode] = useState<'accept' | 'decline' | null>(null);
+  const [typedName, setTypedName] = useState('');
+  const [signatureAcknowledged, setSignatureAcknowledged] = useState(false);
+  const [signatureError, setSignatureError] = useState<string | null>(null);
   const [declineReason, setDeclineReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -49,9 +72,17 @@ export function CandidateOfferPage() {
   const offer = data?.offer;
 
   const acceptMutation = useMutation({
-    mutationFn: () => apiRequest(`/api/me/offers/${id}/accept`, { method: 'POST' }),
+    mutationFn: () =>
+      apiRequest(`/api/me/offers/${id}/accept`, {
+        method: 'POST',
+        body: JSON.stringify({
+          typedName: typedName.trim(),
+          acknowledged: true,
+        }),
+      }),
     onSuccess: async () => {
       setConfirmMode(null);
+      setSignatureError(null);
       showToast('Offer accepted. Onboarding tasks are ready.');
       await queryClient.invalidateQueries({ queryKey: ['candidate'] });
       navigate('/candidate/onboarding');
@@ -123,6 +154,23 @@ export function CandidateOfferPage() {
               {offer.letterSnapshot}
             </pre>
 
+            {offer.signedByName && (
+              <div
+                data-testid="offer-esignature-record"
+                className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 text-[13px] space-y-1.5"
+              >
+                <p className="font-semibold text-[var(--color-text)]">{t('esign.sectionTitle')}</p>
+                <p className="text-[var(--color-text)]">
+                  {t('esign.signedBy')}: <span className="font-medium">{offer.signedByName}</span>
+                  {offer.signedAt &&
+                    ` · ${t('esign.signedAt')}: ${new Date(offer.signedAt).toLocaleString('en-IN')}`}
+                </p>
+                <p className="text-[12px] text-[var(--color-text-muted)]">
+                  {offer.signatureStatement ?? OFFER_ESIGNATURE_NOTICE}
+                </p>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] pt-4">
               <a
                 href={`/api/me/offers/${offer.id}/pdf`}
@@ -136,7 +184,13 @@ export function CandidateOfferPage() {
                   <Button variant="danger" onClick={() => setConfirmMode('decline')}>
                     Decline offer
                   </Button>
-                  <Button variant="primary" onClick={() => setConfirmMode('accept')}>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      setSignatureError(null);
+                      setConfirmMode('accept');
+                    }}
+                  >
                     Accept offer
                   </Button>
                 </div>
@@ -157,19 +211,47 @@ export function CandidateOfferPage() {
             open={confirmMode === 'accept'}
             onOpenChange={(o) => !o && setConfirmMode(null)}
             title={`Accept offer for ${offer.application.job.title}`}
-            description="Confirming acceptance marks your application as Hired and opens your onboarding checklist."
+            description="Sign by typing your full name below. Confirming marks your application as Hired and opens onboarding."
           >
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="quiet" onClick={() => setConfirmMode(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                loading={acceptMutation.isPending}
-                onClick={() => acceptMutation.mutate()}
-              >
-                Confirm acceptance
-              </Button>
+            <div className="space-y-4">
+              {signatureError && <ErrorState message={signatureError} />}
+              <Input
+                label={t('esign.typedNameLabel')}
+                placeholder={t('esign.typedNamePlaceholder')}
+                value={typedName}
+                onChange={(e) => setTypedName(e.target.value)}
+              />
+              <Checkbox
+                label={t('esign.ackLabel')}
+                checked={signatureAcknowledged}
+                onCheckedChange={setSignatureAcknowledged}
+              />
+              <p className="text-[12px] text-[var(--color-text-muted)]">{t('esign.notice')}</p>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="quiet" onClick={() => setConfirmMode(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  loading={acceptMutation.isPending}
+                  onClick={() => {
+                    const parsed = acceptOfferSignatureSchema.safeParse({
+                      typedName: typedName.trim(),
+                      acknowledged: signatureAcknowledged,
+                    });
+                    if (!parsed.success) {
+                      setSignatureError(
+                        parsed.error.issues[0]?.message ?? 'Enter your typed name and confirm.',
+                      );
+                      return;
+                    }
+                    setSignatureError(null);
+                    acceptMutation.mutate();
+                  }}
+                >
+                  Confirm acceptance
+                </Button>
+              </div>
             </div>
           </Dialog>
 

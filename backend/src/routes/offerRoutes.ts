@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import {
+  acceptOfferSignatureSchema,
   createOfferSchema,
   createOnboardingTaskSchema,
   declineOfferSchema,
@@ -77,6 +78,7 @@ offerRouter.get(
 offerRouter.post(
   '/me/offers/:id/accept',
   requireRole('CANDIDATE'),
+  validateBody(acceptOfferSignatureSchema),
   offerController.acceptMyOffer,
 );
 offerRouter.post(

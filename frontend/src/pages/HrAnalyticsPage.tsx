@@ -27,7 +27,20 @@ import {
   Table,
   TableSkeleton,
 } from '../components/ui';
+import { useLanguage } from '../context/LanguageContext';
 import { apiRequest } from '../lib/api';
+
+interface HiringForecast {
+  hasEnoughData: boolean;
+  weeksOfHistory: number;
+  applicationsObserved: number;
+  openingsCount: number;
+  activePipelineCount: number;
+  weeklyApplicationRate: number | null;
+  projectedHiresNext30Days: number | null;
+  estimatedWeeksToFillOpenings: number | null;
+  reason: string | null;
+}
 
 interface RateMetric {
   numerator: number;
@@ -65,6 +78,7 @@ interface AnalyticsSummary {
     simulated: number;
     pending: number;
   };
+  hiringForecast?: HiringForecast;
 }
 
 interface JobOption {
@@ -102,6 +116,7 @@ function formatIsoDateInZone(iso: string, timeZone: string): string {
 }
 
 export function HrAnalyticsPage() {
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tableView, setTableView] = useState(false);
 
@@ -582,6 +597,60 @@ export function HrAnalyticsPage() {
                       },
                     ]}
                   />
+                )}
+              </section>
+            )}
+
+            {data.hiringForecast && (
+              <section data-testid="hiring-forecast-card" className="saas-card p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                      {t('forecast.title')}
+                    </h2>
+                    <p className="text-[12px] text-[var(--color-text-muted)]">
+                      {t('forecast.subtitle')}
+                    </p>
+                  </div>
+                  <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                    {t('forecast.weeksObserved')}: {data.hiringForecast.weeksOfHistory} ·{' '}
+                    {t('forecast.activePipeline')}: {data.hiringForecast.activePipelineCount}
+                  </span>
+                </div>
+
+                {!data.hiringForecast.hasEnoughData ? (
+                  <EmptyState
+                    illustration="clipboard"
+                    message={`${t('forecast.notEnoughData')}. ${t('forecast.thresholdNote')}`}
+                  />
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4">
+                      <p className="text-[12px] text-[var(--color-text-muted)]">
+                        {t('forecast.weeklyRate')}
+                      </p>
+                      <p className="mt-1 text-[22px] font-semibold text-[var(--color-text)] tabular-nums">
+                        {data.hiringForecast.weeklyApplicationRate ?? t('forecast.notEnoughData')}
+                      </p>
+                    </div>
+                    <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4">
+                      <p className="text-[12px] text-[var(--color-text-muted)]">
+                        {t('forecast.projected30')}
+                      </p>
+                      <p className="mt-1 text-[22px] font-semibold text-[var(--color-text)] tabular-nums">
+                        {data.hiringForecast.projectedHiresNext30Days ?? t('forecast.notEnoughData')}
+                      </p>
+                    </div>
+                    <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4">
+                      <p className="text-[12px] text-[var(--color-text-muted)]">
+                        {t('forecast.weeksToFill')}
+                      </p>
+                      <p className="mt-1 text-[22px] font-semibold text-[var(--color-text)] tabular-nums">
+                        {data.hiringForecast.estimatedWeeksToFillOpenings ??
+                          t('forecast.notEnoughData')}
+                      </p>
+                    </div>
+                  </div>
                 )}
               </section>
             )}

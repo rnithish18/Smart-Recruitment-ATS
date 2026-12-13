@@ -142,6 +142,12 @@ export function CandidateApplicationsPage() {
             {t('nav.referrals')}
           </Link>
           <Link
+            to="/candidate/assessments"
+            className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+          >
+            {t('nav.assessments')}
+          </Link>
+          <Link
             to="/jobs"
             className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
             style={{ background: 'var(--gradient-brand)' }}

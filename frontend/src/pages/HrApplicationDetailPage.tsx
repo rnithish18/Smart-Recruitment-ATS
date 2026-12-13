@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import {
+  OFFER_ESIGNATURE_NOTICE,
   getAllowedTransitions,
   REJECTION_REASON_LABELS,
   RejectionReasonCodeSchema,
@@ -27,7 +28,9 @@ import {
   useToast,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { ApiClientError, apiRequest } from '../lib/api';
+import { copyTextToClipboard } from '../lib/clipboard';
 
 interface ApplicationDetailResponse {
   application: {
@@ -96,6 +99,16 @@ interface ApplicationDetailResponse {
       currency: string;
       startDate: string;
       pdfKey: string | null;
+      signedByName?: string | null;
+      signedAt?: string | null;
+      signatureStatement?: string | null;
+      signatureAudits?: Array<{
+        id: string;
+        action: string;
+        typedName: string;
+        statement: string;
+        createdAt: string;
+      }>;
     } | null;
   };
   activity: Array<{
@@ -123,6 +136,76 @@ export function HrApplicationDetailPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { t } = useLanguage();
+
+  const [refereeName, setRefereeName] = useState('');
+  const [refereeEmail, setRefereeEmail] = useState('');
+  const [refRelationship, setRefRelationship] = useState('');
+  const [refExpiresDays, setRefExpiresDays] = useState('7');
+  const [lastShareUrl, setLastShareUrl] = useState<string | null>(null);
+  const [refError, setRefError] = useState<string | null>(null);
+  const [cancelRefTarget, setCancelRefTarget] = useState<{ id: string; refereeName: string } | null>(
+    null,
+  );
+
+  const referencesQuery = useQuery({
+    queryKey: ['hr', 'application-references', id],
+    queryFn: () =>
+      apiRequest<{
+        data: Array<{
+          id: string;
+          refereeName: string;
+          refereeEmail: string;
+          relationship: string;
+          status: string;
+          expiresAt: string;
+          refereeConsentConfirmed: boolean;
+          refereeConsentAt: string | null;
+          feedbackText: string | null;
+          respondedAt: string | null;
+          createdAt: string;
+        }>;
+      }>(`/api/applications/${id}/reference-requests`),
+    enabled: Boolean(id),
+  });
+
+  const createRefMutation = useMutation({
+    mutationFn: () =>
+      apiRequest<{ shareUrl: string }>(`/api/applications/${id}/reference-requests`, {
+        method: 'POST',
+        body: JSON.stringify({
+          refereeName: refereeName.trim(),
+          refereeEmail: refereeEmail.trim(),
+          relationship: refRelationship.trim(),
+          expiresInDays: Math.min(30, Math.max(1, Number(refExpiresDays) || 7)),
+        }),
+      }),
+    onSuccess: async (res) => {
+      setRefereeName('');
+      setRefereeEmail('');
+      setRefRelationship('');
+      setLastShareUrl(res.shareUrl);
+      setRefError(null);
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'application-references', id] });
+      showToast(t('references.createdToast'));
+    },
+    onError: (err) => {
+      setRefError(err instanceof ApiClientError ? err.message : 'Could not request reference.');
+    },
+  });
+
+  const cancelRefMutation = useMutation({
+    mutationFn: (requestId: string) =>
+      apiRequest(`/api/reference-requests/${requestId}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }),
+    onSuccess: async () => {
+      setCancelRefTarget(null);
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'application-references', id] });
+      showToast(t('references.cancelledToast'));
+    },
+  });
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -405,6 +488,21 @@ export function HrApplicationDetailPage() {
                           </a>
                         )}
                       </div>
+                      {app.offer.signedByName && (
+                        <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 text-[13px] space-y-1">
+                          <p className="font-semibold text-[var(--color-text)]">
+                            {t('esign.sectionTitle')}
+                          </p>
+                          <p className="text-[var(--color-text)]">
+                            {t('esign.signedBy')}: {app.offer.signedByName}
+                            {app.offer.signedAt &&
+                              ` · ${new Date(app.offer.signedAt).toLocaleString('en-IN')}`}
+                          </p>
+                          <p className="text-[12px] text-[var(--color-text-muted)]">
+                            {app.offer.signatureStatement ?? OFFER_ESIGNATURE_NOTICE}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   ) : app.status === 'SELECTED' ? (
                     <div className="saas-card max-w-[520px] p-5 space-y-4">
@@ -491,6 +589,153 @@ export function HrApplicationDetailPage() {
                   value: 'messages',
                   label: 'Messages',
                   content: <ApplicationMessagesCard mode="staff" applicationId={app.id} />,
+                },
+                {
+                  value: 'references',
+                  label: `${t('references.title')} (${referencesQuery.data?.data.length ?? 0})`,
+                  content: (
+                    <div className="space-y-5">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          createRefMutation.mutate();
+                        }}
+                        className="saas-card p-5 space-y-4"
+                      >
+                        <div>
+                          <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                            {t('references.title')}
+                          </h2>
+                          <p className="text-[12px] text-[var(--color-text-muted)]">
+                            {t('references.subtitle')}
+                          </p>
+                        </div>
+                        {refError && <ErrorState message={refError} />}
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <Input
+                            label={t('references.refereeName')}
+                            required
+                            value={refereeName}
+                            onChange={(e) => setRefereeName(e.target.value)}
+                          />
+                          <Input
+                            label={t('references.refereeEmail')}
+                            type="email"
+                            required
+                            value={refereeEmail}
+                            onChange={(e) => setRefereeEmail(e.target.value)}
+                          />
+                          <Input
+                            label={t('references.relationship')}
+                            required
+                            value={refRelationship}
+                            onChange={(e) => setRefRelationship(e.target.value)}
+                          />
+                          <Input
+                            label={t('references.expiresDays')}
+                            type="number"
+                            min={1}
+                            max={30}
+                            value={refExpiresDays}
+                            onChange={(e) => setRefExpiresDays(e.target.value)}
+                          />
+                        </div>
+                        <div className="flex justify-end">
+                          <Button type="submit" variant="primary" size="sm" loading={createRefMutation.isPending}>
+                            {t('references.createBtn')}
+                          </Button>
+                        </div>
+                      </form>
+
+                      {lastShareUrl && (
+                        <div className="rounded-[12px] border border-[var(--color-primary)]/35 bg-[var(--color-accent-soft)]/30 p-4 space-y-2">
+                          <p className="text-[13px] font-medium text-[var(--color-text)]">
+                            Expiring referee link (also recorded in outbound notifications):
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <code
+                              data-testid="reference-share-url"
+                              className="rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 font-mono text-[12px] select-all"
+                            >
+                              {lastShareUrl}
+                            </code>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={async () => {
+                                const ok = await copyTextToClipboard(lastShareUrl);
+                                if (ok) showToast(t('references.copiedToast'));
+                              }}
+                            >
+                              {t('references.copyLink')}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {referencesQuery.data && referencesQuery.data.data.length === 0 ? (
+                        <EmptyState illustration="clipboard" message={t('references.empty')} />
+                      ) : (
+                        <div className="space-y-3">
+                          {(referencesQuery.data?.data ?? []).map((reqItem) => (
+                            <div key={reqItem.id} className="saas-card p-4 space-y-2 text-[13px]">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <p className="font-semibold text-[var(--color-text)]">
+                                    {reqItem.refereeName} ({reqItem.relationship})
+                                  </p>
+                                  <p className="text-[12px] text-[var(--color-text-muted)]">
+                                    {reqItem.refereeEmail} · Expires{' '}
+                                    {new Date(reqItem.expiresAt).toLocaleDateString('en-IN')}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Badge
+                                    tone={
+                                      reqItem.status === 'SUBMITTED'
+                                        ? 'success'
+                                        : reqItem.status === 'PENDING'
+                                          ? 'info'
+                                          : 'neutral'
+                                    }
+                                  >
+                                    {reqItem.status}
+                                  </Badge>
+                                  {reqItem.status === 'PENDING' && (
+                                    <Button
+                                      type="button"
+                                      variant="quiet"
+                                      size="sm"
+                                      onClick={() =>
+                                        setCancelRefTarget({
+                                          id: reqItem.id,
+                                          refereeName: reqItem.refereeName,
+                                        })
+                                      }
+                                    >
+                                      {t('references.cancelBtn')}
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                              {reqItem.feedbackText && (
+                                <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 space-y-1">
+                                  <p className="text-[var(--color-text)]">{reqItem.feedbackText}</p>
+                                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                                    Consent confirmed{' '}
+                                    {reqItem.refereeConsentAt
+                                      ? new Date(reqItem.refereeConsentAt).toLocaleString('en-IN')
+                                      : ''}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ),
                 },
               ]}
             />
@@ -600,6 +845,31 @@ export function HrApplicationDetailPage() {
               Reject application
             </Button>
           </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={cancelRefTarget !== null}
+        onOpenChange={(open) => !open && setCancelRefTarget(null)}
+        title={t('references.cancelBtn')}
+        description={
+          cancelRefTarget
+            ? `Cancel pending reference link for ${cancelRefTarget.refereeName}`
+            : undefined
+        }
+      >
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="quiet" onClick={() => setCancelRefTarget(null)}>
+            {t('chat.cancel')}
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            loading={cancelRefMutation.isPending}
+            onClick={() => cancelRefTarget && cancelRefMutation.mutate(cancelRefTarget.id)}
+          >
+            {t('references.cancelBtn')}
+          </Button>
         </div>
       </Dialog>
     </StaffShell>

@@ -33,6 +33,9 @@ const CandidateApplicationDetailPage = lazy(() =>
 const CandidateApplicationsPage = lazy(() =>
   import('./pages/CandidateApplicationsPage').then((m) => ({ default: m.CandidateApplicationsPage })),
 );
+const CandidateAssessmentsPage = lazy(() =>
+  import('./pages/CandidateAssessmentsPage').then((m) => ({ default: m.CandidateAssessmentsPage })),
+);
 const CandidateApplyPage = lazy(() =>
   import('./pages/CandidateApplyPage').then((m) => ({ default: m.CandidateApplyPage })),
 );
@@ -78,6 +81,9 @@ const ForgotPasswordPage = lazy(() =>
 const HrApplicationDetailPage = lazy(() =>
   import('./pages/HrApplicationDetailPage').then((m) => ({ default: m.HrApplicationDetailPage })),
 );
+const HrAssessmentsPage = lazy(() =>
+  import('./pages/HrAssessmentsPage').then((m) => ({ default: m.HrAssessmentsPage })),
+);
 const HrAnalyticsPage = lazy(() =>
   import('./pages/HrAnalyticsPage').then((m) => ({ default: m.HrAnalyticsPage })),
 );
@@ -120,6 +126,9 @@ const PublicJobDetailPage = lazy(() =>
 );
 const PublicJobsPage = lazy(() =>
   import('./pages/PublicJobsPage').then((m) => ({ default: m.PublicJobsPage })),
+);
+const PublicReferencePage = lazy(() =>
+  import('./pages/PublicReferencePage').then((m) => ({ default: m.PublicReferencePage })),
 );
 const PrivacyNoticePage = lazy(() =>
   import('./pages/PrivacyNoticePage').then((m) => ({ default: m.PrivacyNoticePage })),
@@ -285,6 +294,7 @@ export function App() {
                 <Route path="/jobs" element={<PublicJobsPage />} />
                 <Route path="/jobs/:slug" element={<PublicJobDetailPage />} />
                 <Route path="/privacy" element={<PrivacyNoticePage />} />
+                <Route path="/reference/:token" element={<PublicReferencePage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -329,6 +339,14 @@ export function App() {
                   element={
                     <RequireRole roles={['CANDIDATE']}>
                       <CandidateReferralsPage />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/candidate/assessments"
+                  element={
+                    <RequireRole roles={['CANDIDATE']}>
+                      <CandidateAssessmentsPage />
                     </RequireRole>
                   }
                 />
@@ -483,6 +501,14 @@ export function App() {
                 element={
                   <RequireRole roles={['HR', 'ADMIN']}>
                     <HrCandidatesPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/hr/assessments"
+                element={
+                  <RequireRole roles={['HR', 'ADMIN']}>
+                    <HrAssessmentsPage />
                   </RequireRole>
                 }
               />

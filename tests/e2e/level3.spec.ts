@@ -145,7 +145,9 @@ test.describe('Level 3 Harder Features E2E (#18–#24)', () => {
     await expect(page.getByText('Excited to connect with the Tidewell engineering team.')).toBeVisible();
     await page.getByLabel('Write a message').fill('Thanks! We will review your profile shortly.');
     await page.getByRole('button', { name: 'Send message' }).click();
-    await expect(page.getByText('Thanks! We will review your profile shortly.')).toBeVisible();
+    await expect(
+      page.locator('p', { hasText: 'Thanks! We will review your profile shortly.' }).first(),
+    ).toBeVisible();
     await page.screenshot({
       path: path.join(screenshotsDir, 'level3-messages-1440.png'),
       fullPage: true,

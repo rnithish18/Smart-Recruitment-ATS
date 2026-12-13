@@ -329,7 +329,8 @@ describe('Interviews, Outbox, Offers, Onboarding, and Admin (Week 3)', () => {
     // Candidate accepts offer -> HIRED + onboarding tasks
     const acceptRes = await cand.agent
       .post(`/api/me/offers/${offerId}/accept`)
-      .set('x-csrf-token', cand.csrfToken);
+      .set('x-csrf-token', cand.csrfToken)
+      .send({ typedName: 'Week3 Candidate', acknowledged: true });
     expect(acceptRes.status).toBe(200);
 
     const myOnboarding = await cand.agent.get('/api/me/onboarding');

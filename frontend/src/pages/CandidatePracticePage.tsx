@@ -1,6 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, CheckSquare, Circle, Clock, History, MessageSquare, Pause, Play, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  CheckSquare,
+  Circle,
+  Clock,
+  History,
+  MessageSquare,
+  Mic,
+  MicOff,
+  Pause,
+  Play,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import {
   buildPracticeChecklistReport,
@@ -23,8 +36,45 @@ import {
   useToast,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { apiRequest } from '../lib/api';
 import type { PublicJobSummary } from '../lib/jobs';
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface BrowserSpeechRecognition {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((ev: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
 
 interface PracticeSessionRecord {
   id: string;
@@ -68,9 +118,70 @@ function formatTimerClock(seconds: number): string {
 
 export function CandidatePracticePage() {
   const { user } = useAuth();
+  const { lang, t } = useLanguage();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [listeningQuestionId, setListeningQuestionId] = useState<string | null>(null);
+  const speechRef = useRef<BrowserSpeechRecognition | null>(null);
+  const speechSupported = useMemo(() => getSpeechRecognitionCtor() !== null, []);
+
+  useEffect(() => {
+    return () => {
+      speechRef.current?.stop();
+      speechRef.current = null;
+    };
+  }, []);
+
+  const stopSpeechPractice = () => {
+    speechRef.current?.stop();
+    speechRef.current = null;
+    setListeningQuestionId(null);
+  };
+
+  const startSpeechPractice = (questionId: string) => {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+    stopSpeechPractice();
+
+    const recog = new Ctor();
+    recog.continuous = true;
+    recog.interimResults = false;
+    recog.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+    recog.onresult = (event) => {
+      let transcript = '';
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const res = event.results[i];
+        if (res?.isFinal && res[0]?.transcript) {
+          transcript += `${res[0].transcript.trim()} `;
+        }
+      }
+      const trimmed = transcript.trim();
+      if (trimmed) {
+        setNotesByQuestion((prev) => {
+          const existing = prev[questionId] ?? '';
+          const appended = existing ? `${existing.trimEnd()} ${trimmed}` : trimmed;
+          const next = { ...prev, [questionId]: appended };
+          writeLocalJson(notesKey, next);
+          return next;
+        });
+      }
+    };
+    recog.onerror = () => {
+      setListeningQuestionId(null);
+    };
+    recog.onend = () => {
+      setListeningQuestionId((prev) => (prev === questionId ? null : prev));
+    };
+
+    try {
+      recog.start();
+      speechRef.current = recog;
+      setListeningQuestionId(questionId);
+    } catch {
+      setListeningQuestionId(null);
+    }
+  };
   const initialJobId = searchParams.get('jobId') ?? 'GENERAL';
 
   const notesKey = `ats:practice:notes:${user?.id ?? 'anon'}`;
@@ -399,6 +510,48 @@ export function CandidatePracticePage() {
                     value={notesByQuestion[q.id] ?? ''}
                     onChange={(e) => updateNote(q.id, e.target.value)}
                   />
+
+                  <div
+                    data-testid={`speech-practice-${q.id}`}
+                    className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[12px] font-semibold text-[var(--color-text)]">
+                        {t('speech.sectionTitle')}
+                      </span>
+                      {speechSupported && (
+                        <Button
+                          type="button"
+                          variant={listeningQuestionId === q.id ? 'danger' : 'secondary'}
+                          size="sm"
+                          onClick={() =>
+                            listeningQuestionId === q.id
+                              ? stopSpeechPractice()
+                              : startSpeechPractice(q.id)
+                          }
+                        >
+                          {listeningQuestionId === q.id ? (
+                            <>
+                              <MicOff className="h-3.5 w-3.5" />
+                              {t('speech.stopBtn')}
+                            </>
+                          ) : (
+                            <>
+                              <Mic className="h-3.5 w-3.5" />
+                              {t('speech.startBtn')}
+                            </>
+                          )}
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-[12px] text-[var(--color-text-muted)]">
+                      {listeningQuestionId === q.id
+                        ? t('speech.listening')
+                        : speechSupported
+                          ? t('speech.privacyNote')
+                          : t('speech.unsupported')}
+                    </p>
+                  </div>
 
                   <div className="rounded-[10px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 space-y-2">
                     <p className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--color-text)]">

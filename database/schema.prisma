@@ -157,6 +157,13 @@ enum ReferralStatus {
   WITHDRAWN
 }
 
+enum ReferenceRequestStatus {
+  PENDING
+  SUBMITTED
+  EXPIRED
+  CANCELLED
+}
+
 model Role {
   code  String @id @db.VarChar(32)
   label String @db.VarChar(64)
@@ -183,6 +190,10 @@ model Company {
   notifications Notification[]
   activityLogs  ActivityLog[]
   apiKeys       ApiKey[]
+  talentPoolEntries    TalentPoolEntry[]
+  assessments          Assessment[]
+  referenceRequests    ReferenceRequest[]
+  offerSignatureAudits OfferSignatureAudit[]
 
   @@map("companies")
 }
@@ -245,6 +256,12 @@ model User {
   assistantMessages      AssistantMessage[]
   referrals              CandidateReferral[]     @relation("CandidateReferrer")
   createdApiKeys         ApiKey[]                @relation("ApiKeyCreator")
+  talentPoolSaves        TalentPoolEntry[]       @relation("TalentPoolCandidate")
+  savedTalentPoolEntries TalentPoolEntry[]       @relation("TalentPoolSavedBy")
+  createdAssessments     Assessment[]            @relation("AssessmentCreator")
+  assessmentSubmissions  AssessmentSubmission[]
+  requestedReferences    ReferenceRequest[]      @relation("ReferenceRequester")
+  offerSignatureAudits   OfferSignatureAudit[]
 
   @@index([companyId])
   @@index([roleCode])
@@ -298,6 +315,7 @@ model Job {
   savedBy           SavedJob[]
   coverLetters      CoverLetter[]
   referrals         CandidateReferral[]
+  assessments       Assessment[]
 
   @@index([companyId])
   @@index([status])
@@ -314,8 +332,10 @@ model CandidateProfile {
   headline              String?  @db.VarChar(180)
   yearsExperience       Int?     @map("years_experience")
   skills                String[] @default([])
-  photoKey              String?  @map("photo_key") @db.VarChar(255)
-  showPhotoToRecruiters Boolean  @default(false) @map("show_photo_to_recruiters")
+  photoKey              String?   @map("photo_key") @db.VarChar(255)
+  showPhotoToRecruiters Boolean   @default(false) @map("show_photo_to_recruiters")
+  talentPoolOptIn       Boolean   @default(false) @map("talent_pool_opt_in")
+  talentPoolOptedInAt   DateTime? @map("talent_pool_opted_in_at") @db.Timestamptz(6)
   linkedinUrl           String?  @map("linkedin_url") @db.VarChar(200)
   githubUrl             String?  @map("github_url") @db.VarChar(200)
   leetcodeUrl           String?  @map("leetcode_url") @db.VarChar(200)
@@ -409,6 +429,8 @@ model Application {
   onboardingForm     OnboardingFormSubmission?
   messages           ApplicationMessage[]
   referral           CandidateReferral?
+  assessmentSubmissions AssessmentSubmission[]
+  referenceRequests  ReferenceRequest[]
 
   @@unique([jobId, candidateId])
   @@index([jobId])
@@ -549,14 +571,20 @@ model Offer {
   pdfKey         String?     @map("pdf_key") @db.VarChar(255)
   issuedBy       String?     @map("issued_by") @db.Uuid
   issuedAt       DateTime?   @map("issued_at") @db.Timestamptz(6)
-  respondedAt    DateTime?   @map("responded_at") @db.Timestamptz(6)
-  declineReason  String?     @map("decline_reason") @db.Text
-  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  respondedAt        DateTime?   @map("responded_at") @db.Timestamptz(6)
+  declineReason      String?     @map("decline_reason") @db.Text
+  signedByName       String?     @map("signed_by_name") @db.VarChar(140)
+  signedAt           DateTime?   @map("signed_at") @db.Timestamptz(6)
+  signedIp           String?     @map("signed_ip") @db.VarChar(64)
+  signatureUserAgent String?     @map("signature_user_agent") @db.VarChar(300)
+  signatureStatement String?     @map("signature_statement") @db.VarChar(300)
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  application Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  template    OfferTemplate @relation(fields: [templateId], references: [id])
-  issuer      User?         @relation("OfferIssuer", fields: [issuedBy], references: [id])
+  application     Application           @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  template        OfferTemplate         @relation(fields: [templateId], references: [id])
+  issuer          User?                 @relation("OfferIssuer", fields: [issuedBy], references: [id])
+  signatureAudits OfferSignatureAudit[]
 
   @@index([status])
   @@map("offers")
@@ -919,4 +947,128 @@ model ApiKey {
 
   @@index([companyId])
   @@map("api_keys")
+}
+
+model OfferSignatureAudit {
+  id         String   @id @default(uuid()) @db.Uuid
+  offerId    String   @map("offer_id") @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  actorId    String   @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(32)
+  typedName  String   @map("typed_name") @db.VarChar(140)
+  statement  String   @db.VarChar(300)
+  ipAddress  String?  @map("ip_address") @db.VarChar(64)
+  userAgent  String?  @map("user_agent") @db.VarChar(300)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  offer   Offer   @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actor   User    @relation(fields: [actorId], references: [id])
+
+  @@index([offerId, createdAt])
+  @@index([companyId, createdAt])
+  @@map("offer_signature_audits")
+}
+
+model TalentPoolEntry {
+  id            String   @id @default(uuid()) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  candidateId   String   @map("candidate_id") @db.Uuid
+  savedByUserId String   @map("saved_by_user_id") @db.Uuid
+  tags          String[] @default([])
+  notes         String?  @db.Text
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  candidate User    @relation("TalentPoolCandidate", fields: [candidateId], references: [id], onDelete: Cascade)
+  savedBy   User    @relation("TalentPoolSavedBy", fields: [savedByUserId], references: [id])
+
+  @@unique([companyId, candidateId])
+  @@index([companyId, createdAt])
+  @@map("talent_pool_entries")
+}
+
+model Assessment {
+  id              String   @id @default(uuid()) @db.Uuid
+  companyId       String   @map("company_id") @db.Uuid
+  createdBy       String   @map("created_by") @db.Uuid
+  jobId           String?  @map("job_id") @db.Uuid
+  title           String   @db.VarChar(160)
+  description     String?  @db.Text
+  durationMinutes Int?     @map("duration_minutes")
+  isPublished     Boolean  @default(true) @map("is_published")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company     Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  creator     User                   @relation("AssessmentCreator", fields: [createdBy], references: [id])
+  job         Job?                   @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  questions   AssessmentQuestion[]
+  submissions AssessmentSubmission[]
+
+  @@index([companyId, isPublished])
+  @@map("assessments")
+}
+
+model AssessmentQuestion {
+  id                 String @id @default(uuid()) @db.Uuid
+  assessmentId       String @map("assessment_id") @db.Uuid
+  orderIndex         Int    @map("order_index")
+  prompt             String @db.Text
+  optionsJson        Json   @map("options_json")
+  correctOptionIndex Int    @map("correct_option_index")
+  points             Int    @default(1)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@index([assessmentId, orderIndex])
+  @@map("assessment_questions")
+}
+
+model AssessmentSubmission {
+  id            String   @id @default(uuid()) @db.Uuid
+  assessmentId  String   @map("assessment_id") @db.Uuid
+  applicationId String?  @map("application_id") @db.Uuid
+  candidateId   String   @map("candidate_id") @db.Uuid
+  answersJson   Json     @map("answers_json")
+  scorePoints   Int      @map("score_points")
+  maxPoints     Int      @map("max_points")
+  percentage    Int
+  submittedAt   DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+
+  assessment  Assessment   @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  application Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  candidate   User         @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, candidateId])
+  @@index([candidateId])
+  @@map("assessment_submissions")
+}
+
+model ReferenceRequest {
+  id                      String                 @id @default(uuid()) @db.Uuid
+  applicationId           String                 @map("application_id") @db.Uuid
+  companyId               String                 @map("company_id") @db.Uuid
+  requestedByUserId       String                 @map("requested_by_user_id") @db.Uuid
+  refereeName             String                 @map("referee_name") @db.VarChar(120)
+  refereeEmail            String                 @map("referee_email") @db.VarChar(255)
+  relationship            String                 @db.VarChar(80)
+  tokenHash               String                 @unique @map("token_hash") @db.VarChar(64)
+  expiresAt               DateTime               @map("expires_at") @db.Timestamptz(6)
+  status                  ReferenceRequestStatus @default(PENDING)
+  refereeConsentConfirmed Boolean                @default(false) @map("referee_consent_confirmed")
+  refereeConsentAt        DateTime?              @map("referee_consent_at") @db.Timestamptz(6)
+  feedbackText            String?                @map("feedback_text") @db.Text
+  respondedAt             DateTime?              @map("responded_at") @db.Timestamptz(6)
+  createdAt               DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  requester   User        @relation("ReferenceRequester", fields: [requestedByUserId], references: [id])
+
+  @@index([applicationId])
+  @@index([companyId, status])
+  @@map("reference_requests")
 }

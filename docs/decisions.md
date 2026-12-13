@@ -156,4 +156,11 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Additive schema extensions run safely on live PostgreSQL deployments without destructive migrations; keeping referrals free of scores maintains fairness; hashing API keys avoids storing plaintext credentials; and previewing CSV rows prevents broken job postings from entering moderation or public feeds.
 - **Trade-off:** New API keys display their raw `ats_pk_` secret only once upon creation and must be regenerated if lost, and bulk CSV imports create `DRAFT` roles so HR reviews formatting before publishing.
 
+## 32. Level 4 Stage 2 (Talent Pool Consent, Honest Forecast, E-Signature Notice, Fixed-Key MCQs, Expiring References & Browser Speech Practice)
+
+- **Choice:** Gate `talent_pool_entries` on explicit candidate opt-in (`candidate_profiles.talent_pool_opt_in`) with zero ranking or photo exposure unless explicitly enabled; derive `hiringForecast` deterministically from real analytics and emit `"Not enough data"` until at least 3 weeks of volume, 5 applications, and 1 observed hire exist; require a typed full name and audit row (`offer_signature_audits`) on offer acceptance with an explicit non-legal-validity statement; score HR-authored `assessments` on the server via fixed answer keys without exposing keys to candidates; package `reference_requests` with single-use SHA-256 expiring links (`/reference/:token`) and mandatory referee consent; and integrate interview speech practice purely via the browser Web Speech API (`SpeechRecognition`) with zero audio uploads or server storage.
+- **Why:** Opt-in and zero-ranking rules prevent covert talent scraping and automated scoring bias; gating thin hiring forecasts keeps analytics truthful; storing plain typed acknowledgment metadata creates traceability without overclaiming statutory e-signature status; server-only answer keys prevent client inspection tricks; hashing reference tokens avoids credential exposure in DB snapshots or logs; and keeping speech recognition local respects candidate privacy and free-tier storage limits.
+- **Trade-off:** Speech practice dictation relies on browsers that implement `SpeechRecognition` (falling back gracefully to text notes where unavailable), and candidates can submit each fixed-key assessment once per assessment record.
+
+
 

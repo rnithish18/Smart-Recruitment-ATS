@@ -335,7 +335,11 @@ export async function getStaffApplicationDetail(companyId: string | null, applic
         },
         orderBy: { startsAt: 'desc' },
       },
-      offer: true,
+      offer: {
+        include: {
+          signatureAudits: { orderBy: { createdAt: 'desc' } },
+        },
+      },
       referral: {
         select: {
           id: true,
