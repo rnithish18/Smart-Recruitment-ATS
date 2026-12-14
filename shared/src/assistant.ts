@@ -10,6 +10,8 @@ export interface AssistantMessageDto {
   role: 'USER' | 'ASSISTANT';
   content: string;
   actions: AssistantActionLink[];
+  isAiGenerated?: boolean;
+  aiDisclaimer?: string | null;
   createdAt: string;
 }
 
@@ -30,8 +32,19 @@ export const assistantPromptSchema = z
       .max(500, 'Question must be at most 500 characters'),
     jobId: z.string().uuid('Invalid job identifier').optional(),
     applicationId: z.string().uuid('Invalid application identifier').optional(),
+    useAi: z.boolean().optional(),
+    aiConsent: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((val, ctx) => {
+    if (val.useAi && val.aiConsent !== true) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['aiConsent'],
+        message: 'Explicit user consent is required to use the AI model',
+      });
+    }
+  });
 
 export type AssistantPromptInput = z.infer<typeof assistantPromptSchema>;
 

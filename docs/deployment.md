@@ -46,7 +46,10 @@ In Render -> your Web Service -> **Environment**, add these variables by hand (`
 | `DATA_RETENTION_DAYS` | `365` | Default candidate/application retention window in days (`30`–`3650`; overridable per company by Admin) |
 | `PRIVACY_CONTACT_EMAIL` | `privacy@tidewell-ats.local` | Contact email displayed on the public `/privacy` notice page |
 | `DEMO_MODE` | `true` | Keeps demo warning banners active by default on the public demo; set to `false` only after completing [docs/going-live-checklist.md](going-live-checklist.md) |
-| `AI_PROVIDER` | `none` | Must remain `none`; all candidate assistance runs locally via deterministic rules |
+| `AI_PROVIDER` | `none` | Must remain `none` unless mentor/owner approves enabling a model (`openai` or `gemini`). While `none`, all candidate assistance runs locally via deterministic rules |
+| `AI_API_KEY` | Optional (empty by default) | **Optional, set by hand on Render only if enabling `AI_PROVIDER`.** Server-only provider API secret; never sent to the browser |
+| `AI_MODEL` | Optional (empty by default) | Optional model identifier override when `AI_PROVIDER` is `openai` or `gemini` |
+| `AI_BASE_URL` | Optional (empty by default) | Optional HTTPS endpoint override for OpenAI-compatible or Gemini API gateways |
 | `GOOGLE_CLIENT_ID` | Optional (empty by default) | **Optional, set by hand on Render if enabling Google sign-in.** Google OAuth 2.0 Web Client ID; keep unset to hide Google sign-in |
 | `GOOGLE_CLIENT_SECRET` | Optional (empty by default) | **Optional, set by hand on Render if enabling Google sign-in.** Google OAuth 2.0 Client Secret; keep unset to hide Google sign-in |
 | `GOOGLE_CALLBACK_URL` | Optional (`<PUBLIC_URL>/api/auth/google/callback`) | Optional override for Google OAuth callback URL (defaults to `PUBLIC_URL` + `/api/auth/google/callback` on Vercel so first-party session cookies apply) |

@@ -129,7 +129,7 @@ test.describe('Part 2 Level 4 Stage 1 E2E', () => {
       .click();
     await page.getByRole('button', { name: 'Submit referral' }).click();
     await expect(page.getByText('Referral submitted')).toBeVisible();
-    await expect(page.getByText('Meera Deshmukh')).toBeVisible();
+    await expect(page.getByText('Meera Deshmukh').first()).toBeVisible();
 
     // Open an existing candidate application to verify live Socket.IO chat works
     await page.goto('/candidate/applications');

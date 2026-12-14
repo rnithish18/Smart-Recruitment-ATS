@@ -3,11 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Minus, Send, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AI_GENERATED_NOTICE,
   SUGGESTED_ASSISTANT_PROMPTS,
   sanitizeAssistantActions,
   type AssistantMessageDto,
 } from '@ats/shared';
+import { useRuntimeConfig } from '../context/RuntimeContext';
 import { ApiClientError, apiRequest } from '../lib/api';
+import { CareerAssistantAiTools, type AssistantToolMode } from './CareerAssistantAiTools';
 
 function AssistantRobotBadgeSvg() {
   return (
@@ -40,6 +43,10 @@ export default function CareerAssistantDrawer({
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { aiEnabled } = useRuntimeConfig();
+  const [activeTool, setActiveTool] = useState<'chat' | AssistantToolMode>('chat');
+  const [useAiChat, setUseAiChat] = useState(false);
+  const [aiChatConsent, setAiChatConsent] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -51,13 +58,15 @@ export default function CareerAssistantDrawer({
   });
 
   const sendMutation = useMutation({
-    mutationFn: (content: string) =>
+    mutationFn: (vars: { content: string; useAi?: boolean; aiConsent?: boolean }) =>
       apiRequest<{
         userMessage: AssistantMessageDto;
         assistantMessage: AssistantMessageDto;
       }>('/api/me/assistant/messages', {
         method: 'POST',
-        body: JSON.stringify({ content }),
+        body: JSON.stringify(
+          vars.useAi ? { content: vars.content, useAi: true, aiConsent: vars.aiConsent } : { content: vars.content },
+        ),
       }),
     onSuccess: (res) => {
       setSendError(null);
@@ -113,8 +122,13 @@ export default function CareerAssistantDrawer({
     e.preventDefault();
     const trimmed = prompt.trim();
     if (!trimmed || sendMutation.isPending) return;
+    if (aiEnabled && useAiChat && !aiChatConsent) return;
     setPrompt('');
-    sendMutation.mutate(trimmed);
+    sendMutation.mutate({
+      content: trimmed,
+      useAi: aiEnabled && useAiChat,
+      aiConsent: aiEnabled && useAiChat ? aiChatConsent : undefined,
+    });
   };
 
   return (
@@ -138,7 +152,7 @@ export default function CareerAssistantDrawer({
           <div className="min-w-0">
             <h2 className="truncate text-[14px] font-semibold text-white">Career assistant</h2>
             <p className="truncate text-[11px] text-[#E6EAF7]">
-              Rule-based career guide · Read-only
+              {aiEnabled ? 'Career guide · Optional AI tools' : 'Rule-based career guide · Read-only'}
             </p>
           </div>
         </div>
@@ -176,6 +190,42 @@ export default function CareerAssistantDrawer({
         </div>
       </header>
 
+      {aiEnabled && (
+        <div
+          role="tablist"
+          aria-label="Career assistant tools"
+          className="flex items-center gap-1 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 overflow-x-auto"
+        >
+          {(
+            [
+              { id: 'chat', label: 'Chat' },
+              { id: 'resume', label: 'Resume tips' },
+              { id: 'cover-letter', label: 'Cover letter' },
+              { id: 'mock-questions', label: 'Mock questions' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTool === tab.id}
+              onClick={() => setActiveTool(tab.id)}
+              className={`shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-medium cursor-pointer ${
+                activeTool === tab.id
+                  ? 'bg-[var(--color-primary)] text-white'
+                  : 'text-[var(--color-text-muted)] hover:bg-[var(--color-canvas)] hover:text-[var(--color-text)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {aiEnabled && activeTool !== 'chat' ? (
+        <CareerAssistantAiTools mode={activeTool} />
+      ) : (
+        <>
       {/* Thread */}
       <div
         aria-live="polite"
@@ -192,7 +242,7 @@ export default function CareerAssistantDrawer({
                 <button
                   key={suggestion}
                   type="button"
-                  onClick={() => sendMutation.mutate(suggestion)}
+                  onClick={() => sendMutation.mutate({ content: suggestion })}
                   disabled={sendMutation.isPending}
                   className="inline-flex min-h-[34px] items-center rounded-full border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 text-[12px] font-medium text-[var(--color-primary)] hover:border-[var(--color-primary)] cursor-pointer text-left"
                 >
@@ -218,6 +268,14 @@ export default function CareerAssistantDrawer({
                   }`}
                 >
                   <p>{msg.content}</p>
+                  {!isUser && msg.isAiGenerated && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-text-muted)]">
+                      <span className="rounded-full bg-[var(--color-accent-soft)] px-2 py-0.5 font-semibold text-[var(--color-primary)]">
+                        AI
+                      </span>
+                      <span>{msg.aiDisclaimer ?? AI_GENERATED_NOTICE}</span>
+                    </div>
+                  )}
                   {!isUser && safeActions.length > 0 && (
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {safeActions.map((act) => (
@@ -264,7 +322,7 @@ export default function CareerAssistantDrawer({
             <button
               key={`quick-${suggestion}`}
               type="button"
-              onClick={() => sendMutation.mutate(suggestion)}
+              onClick={() => sendMutation.mutate({ content: suggestion })}
               disabled={sendMutation.isPending}
               className="shrink-0 rounded-full border border-[var(--color-border)] bg-[var(--color-canvas)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] cursor-pointer"
             >
@@ -275,6 +333,36 @@ export default function CareerAssistantDrawer({
       )}
 
       {/* Input bar */}
+      {aiEnabled && (
+        <div className="border-t border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 space-y-1.5">
+          <label className="flex items-center gap-2 text-[11.5px] font-medium text-[var(--color-text)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useAiChat}
+              onChange={(e) => {
+                setUseAiChat(e.target.checked);
+                if (!e.target.checked) setAiChatConsent(false);
+              }}
+              className="h-3.5 w-3.5 accent-[var(--color-primary)]"
+            />
+            <span>Use AI model for this reply</span>
+          </label>
+          {useAiChat && (
+            <label className="flex items-start gap-2 text-[11px] text-[var(--color-text-muted)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={aiChatConsent}
+                onChange={(e) => setAiChatConsent(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 accent-[var(--color-primary)]"
+              />
+              <span>
+                I consent to send this prompt and my workspace summary to the AI model.{' '}
+                {AI_GENERATED_NOTICE}
+              </span>
+            </label>
+          )}
+        </div>
+      )}
       <form
         onSubmit={handleSubmit}
         className="flex items-center gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface)] p-3"
@@ -292,13 +380,15 @@ export default function CareerAssistantDrawer({
         <button
           type="submit"
           aria-label="Send message"
-          disabled={!prompt.trim() || sendMutation.isPending}
+          disabled={!prompt.trim() || sendMutation.isPending || (aiEnabled && useAiChat && !aiChatConsent)}
           className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[10px] text-white disabled:opacity-50 cursor-pointer"
           style={{ background: 'var(--gradient-brand)' }}
         >
           <Send className="h-4 w-4" />
         </button>
       </form>
+        </>
+      )}
     </section>
   );
 }

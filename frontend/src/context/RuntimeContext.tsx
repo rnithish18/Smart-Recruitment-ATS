@@ -4,6 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 export interface RuntimeConfig {
   maxUploadMb: number;
   demoMode: boolean;
+  aiProvider: 'none' | 'openai' | 'gemini';
+  aiEnabled: boolean;
   mailMode: 'simulated' | 'smtp';
   dataRetentionDays: number;
   privacyContactEmail: string;
@@ -30,6 +32,8 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<RuntimeConfig>({
     maxUploadMb: DEFAULT_MAX_UPLOAD_MB,
     demoMode: false,
+    aiProvider: 'none',
+    aiEnabled: false,
     mailMode: 'simulated',
     dataRetentionDays: DEFAULT_RETENTION_DAYS,
     privacyContactEmail: DEFAULT_PRIVACY_EMAIL,
@@ -56,6 +60,8 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
       const body = (await res.json()) as {
         maxUploadMb?: number;
         demoMode?: boolean;
+        aiProvider?: string;
+        aiEnabled?: boolean;
         mailMode?: string;
         dataRetentionDays?: number;
         privacyContactEmail?: string;
@@ -63,12 +69,20 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
         socketUrl?: string;
       };
       if (unmountedRef.current) return;
+      const aiProvider =
+        body.aiProvider === 'openai' || body.aiProvider === 'gemini' ? body.aiProvider : 'none';
+      const aiEnabled =
+        typeof body.aiEnabled === 'boolean'
+          ? body.aiEnabled && aiProvider !== 'none'
+          : aiProvider !== 'none';
       setConfig({
         maxUploadMb:
           typeof body.maxUploadMb === 'number' && body.maxUploadMb > 0
             ? body.maxUploadMb
             : DEFAULT_MAX_UPLOAD_MB,
         demoMode: Boolean(body.demoMode),
+        aiProvider,
+        aiEnabled,
         mailMode: body.mailMode === 'smtp' ? 'smtp' : 'simulated',
         dataRetentionDays:
           typeof body.dataRetentionDays === 'number' && body.dataRetentionDays >= 30
@@ -169,6 +183,8 @@ export function RuntimeProvider({ children }: { children: React.ReactNode }) {
       value={{
         maxUploadMb: config.maxUploadMb,
         demoMode: config.demoMode,
+        aiProvider: config.aiProvider,
+        aiEnabled: config.aiEnabled,
         mailMode: config.mailMode,
         dataRetentionDays: config.dataRetentionDays,
         privacyContactEmail: config.privacyContactEmail,
@@ -190,6 +206,8 @@ export function useRuntimeConfig(): RuntimeContextValue {
     return {
       maxUploadMb: DEFAULT_MAX_UPLOAD_MB,
       demoMode: false,
+      aiProvider: 'none',
+      aiEnabled: false,
       mailMode: 'simulated',
       dataRetentionDays: DEFAULT_RETENTION_DAYS,
       privacyContactEmail: DEFAULT_PRIVACY_EMAIL,

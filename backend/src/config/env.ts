@@ -76,7 +76,13 @@ const rawEnvSchema = z.object({
     z.string().url('SOCKET_PUBLIC_URL must be a valid URL').optional(),
   ),
   DEMO_MODE: booleanStringSchema,
-  AI_PROVIDER: z.enum(['none']).default('none'),
+  AI_PROVIDER: z.enum(['none', 'openai', 'gemini']).default('none'),
+  AI_API_KEY: z.string().optional().default(''),
+  AI_MODEL: z.string().optional().default(''),
+  AI_BASE_URL: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().url('AI_BASE_URL must be a valid URL').optional(),
+  ),
 });
 
 export type AppEnv = ReturnType<typeof parseEnv>;
@@ -125,6 +131,10 @@ export function parseEnv(rawInput: Record<string, string | undefined>) {
       : '');
   const socketUrl = rawSocketUrl.replace(/\/+$/, '');
 
+  const aiApiKey = data.AI_API_KEY.trim();
+  const aiEnabled = data.AI_PROVIDER !== 'none' && Boolean(aiApiKey);
+  const aiProvider = aiEnabled ? data.AI_PROVIDER : ('none' as const);
+
   return {
     ...data,
     PUBLIC_URL: publicUrl,
@@ -135,6 +145,11 @@ export function parseEnv(rawInput: Record<string, string | undefined>) {
     GOOGLE_AUTH_ENABLED: googleAuthEnabled,
     GOOGLE_CALLBACK_URL: googleCallbackUrl,
     SOCKET_PUBLIC_URL: socketUrl,
+    AI_PROVIDER: aiProvider,
+    AI_API_KEY: aiApiKey,
+    AI_MODEL: data.AI_MODEL.trim(),
+    AI_BASE_URL: data.AI_BASE_URL?.trim() ?? '',
+    AI_ENABLED: aiEnabled,
   };
 }
 

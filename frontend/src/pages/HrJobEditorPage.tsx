@@ -5,12 +5,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  AI_GENERATED_NOTICE,
   createJobSchema,
   JOB_APPROVAL_LABELS,
+  type AiJobDescriptionDraftResponse,
   type CreateJobInput,
   type JobApprovalStatus,
   type JobStatus,
 } from '@ats/shared';
+import { useRuntimeConfig } from '../context/RuntimeContext';
 import { StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -42,9 +45,41 @@ export function HrJobEditorPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { aiEnabled } = useRuntimeConfig();
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<'close' | 'archive' | null>(null);
   const [skillDraft, setSkillDraft] = useState('');
+  const [aiJdConsent, setAiJdConsent] = useState(false);
+  const [aiJdGeneratedNotice, setAiJdGeneratedNotice] = useState<string | null>(null);
+
+  const aiJdMutation = useMutation({
+    mutationFn: () =>
+      apiRequest<AiJobDescriptionDraftResponse>('/api/jobs/ai-draft', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: watch('title').trim(),
+          department: watch('department').trim(),
+          location: watch('location').trim(),
+          workMode: watch('workMode'),
+          employmentType: watch('employmentType'),
+          skills: watch('skills') ?? [],
+          minExperienceYears: watch('minExperienceYears') || undefined,
+          aiConsent: true,
+        }),
+      }),
+    onSuccess: (res) => {
+      setValue('description', res.descriptionDraft, { shouldDirty: true, shouldValidate: true });
+      setValue('requirements', res.requirementsDraft, { shouldDirty: true, shouldValidate: true });
+      if ((watch('skills') ?? []).length === 0 && res.suggestedSkills.length > 0) {
+        setValue('skills', res.suggestedSkills, { shouldDirty: true });
+      }
+      setAiJdGeneratedNotice(res.disclaimer);
+      showToast('Job description draft inserted. Check before saving.');
+    },
+    onError: (err) => {
+      setFormError(err instanceof ApiClientError ? err.message : 'Could not draft job description.');
+    },
+  });
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['hr', 'job', id],
@@ -477,6 +512,60 @@ export function HrJobEditorPage() {
                 {...register('closingAt')}
               />
             </div>
+
+            {aiEnabled && !isReadOnly && (
+              <div
+                data-testid="hr-ai-jd-assistant"
+                className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[13px] font-semibold text-[var(--color-text)]">
+                      AI job description draft
+                    </p>
+                    <p className="text-[12px] text-[var(--color-text-muted)]">
+                      Uses only role title, department, location, and required skills. Never uses
+                      candidate data.
+                    </p>
+                  </div>
+                  <Badge tone="info">AI</Badge>
+                </div>
+                <label className="flex items-start gap-2 text-[12px] text-[var(--color-text-muted)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={aiJdConsent}
+                    onChange={(e) => setAiJdConsent(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[var(--color-primary)]"
+                  />
+                  <span>
+                    I confirm this prompt contains only role specifications and no candidate data.{' '}
+                    {AI_GENERATED_NOTICE}
+                  </span>
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={aiJdMutation.isPending}
+                    disabled={
+                      !aiJdConsent ||
+                      !watch('title').trim() ||
+                      !watch('department').trim() ||
+                      !watch('location').trim()
+                    }
+                    onClick={() => aiJdMutation.mutate()}
+                  >
+                    Draft description with AI
+                  </Button>
+                  {aiJdGeneratedNotice && (
+                    <span className="text-[12px] text-[var(--color-text-muted)]">
+                      {aiJdGeneratedNotice}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             <Textarea
               label="Role description"

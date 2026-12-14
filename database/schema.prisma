@@ -879,12 +879,14 @@ model CandidateCertification {
 }
 
 model AssistantMessage {
-  id          String        @id @default(uuid()) @db.Uuid
-  userId      String        @map("user_id") @db.Uuid
-  role        AssistantRole
-  content     String        @db.Text
-  actionsJson Json?         @map("actions_json")
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  id            String        @id @default(uuid()) @db.Uuid
+  userId        String        @map("user_id") @db.Uuid
+  role          AssistantRole
+  content       String        @db.Text
+  actionsJson   Json?         @map("actions_json")
+  isAiGenerated Boolean       @default(false) @map("is_ai_generated")
+  aiDisclaimer  String?       @map("ai_disclaimer") @db.VarChar(120)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

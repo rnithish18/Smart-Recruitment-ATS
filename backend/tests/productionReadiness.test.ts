@@ -297,6 +297,7 @@ describe('Production Readiness, Proxy Trust, Storage Drivers & Health', () => {
       maxUploadMb: env.MAX_UPLOAD_MB,
       demoMode: env.DEMO_MODE,
       aiProvider: 'none',
+      aiEnabled: false,
       mailMode: env.MAIL_MODE,
       dataRetentionDays: env.DATA_RETENTION_DAYS,
       privacyContactEmail: env.PRIVACY_CONTACT_EMAIL,

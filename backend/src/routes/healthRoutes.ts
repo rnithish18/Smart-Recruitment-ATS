@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { Router, type RequestHandler } from 'express';
+import { getActiveAiState } from '../assistant/aiAdapter.js';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
 import { getUploadDriver, getUploadsRoot } from '../services/fileStorageService.js';
@@ -40,11 +41,13 @@ healthRouter.get('/healthz', handleHealthz);
 healthRouter.get('/readyz', handleReadyz);
 
 export const publicConfigHandler: RequestHandler = (_req, res) => {
+  const aiState = getActiveAiState();
   res.setHeader('Cache-Control', 'no-store');
   res.status(200).json({
     maxUploadMb: env.MAX_UPLOAD_MB,
     demoMode: env.DEMO_MODE,
-    aiProvider: env.AI_PROVIDER,
+    aiProvider: aiState.provider,
+    aiEnabled: aiState.enabled,
     mailMode: env.MAIL_MODE,
     dataRetentionDays: env.DATA_RETENTION_DAYS,
     privacyContactEmail: env.PRIVACY_CONTACT_EMAIL,

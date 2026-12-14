@@ -10,6 +10,7 @@ import { csrfOriginCheck, csrfSynchronisedProtection } from './middleware/csrf.j
 import { loadSessionUser } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { adminRouter } from './routes/adminRoutes.js';
+import { aiRouter } from './routes/aiRoutes.js';
 import { analyticsRouter } from './routes/analyticsRoutes.js';
 import { assistantRouter } from './routes/assistantRoutes.js';
 import { authRouter } from './routes/authRoutes.js';
@@ -121,6 +122,7 @@ export function createApp() {
   app.use('/api', offerRouter);
   app.use('/api', analyticsRouter);
   app.use('/api', assistantRouter);
+  app.use('/api', aiRouter);
   app.use('/api', stage2Router);
 
   app.use('/api', (_req, res) => {

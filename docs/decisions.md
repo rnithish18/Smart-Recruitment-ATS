@@ -162,5 +162,11 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Opt-in and zero-ranking rules prevent covert talent scraping and automated scoring bias; gating thin hiring forecasts keeps analytics truthful; storing plain typed acknowledgment metadata creates traceability without overclaiming statutory e-signature status; server-only answer keys prevent client inspection tricks; hashing reference tokens avoids credential exposure in DB snapshots or logs; and keeping speech recognition local respects candidate privacy and free-tier storage limits.
 - **Trade-off:** Speech practice dictation relies on browsers that implement `SpeechRecognition` (falling back gracefully to text notes where unavailable), and candidates can submit each fixed-key assessment once per assessment record.
 
+## 33. Consent-Gated AI Adapter Disabled by Default (`AI_PROVIDER=none`)
+
+- **Choice:** Gate all model-assisted features on `AI_PROVIDER` (`none | openai | gemini`, default `none`) plus server-only `AI_API_KEY`, extending the existing Career assistant drawer with optional AI chat, resume suggestions, cover letter drafts, and mock interview questions, and adding an HR-only job description draft helper on `HrJobEditorPage` that never reads or processes candidate data. Every AI response requires explicit per-action user consent (`aiConsent: true`) and carries the `"AI"` badge plus `"AI-generated. Check before using."`, while all AI controls and `"AI"` labels stay hidden and endpoints return `403` when `AI_PROVIDER=none`.
+- **Why:** Keeping `AI_PROVIDER=none` by default guarantees zero external network calls, zero key exposure, and unchanged offline deterministic behavior until mentor approval is granted, while strict server-side Zod schemas prevent HR from passing candidate records or ranking prompts to any model.
+- **Trade-off:** Model-assisted features remain inactive on the live demo until `AI_PROVIDER` and `AI_API_KEY` are configured on Render, and in automated tests we inject a deterministic fake adapter so zero real API keys or network calls are required.
+
 
 
