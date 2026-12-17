@@ -55,3 +55,22 @@
   No. Typed name acceptance records workflow acknowledgment, timestamp, and an audit row (`offer_signature_audits`) with an explicit `"No claim of legal validity is made."` disclaimer.
 - **Where are uploaded resumes stored on Render's free plan?**
   Render's free tier has ephemeral disk storage, so production uses `UPLOAD_DRIVER=database` (`stored_files` table in Neon PostgreSQL) with a `4 MB` limit inside Vercel's request size cap, cleaned up on account deletion.
+
+## Level 4 Demo Path
+
+Follow this order to showcase every Level 4 capability using synthetic demo accounts (never commit or share passwords in docs):
+
+1. **Public / Unauthenticated** (`/`, `/jobs`, `/login`): show the `EN`/`हिन्दी` switcher, public JSON/RSS feeds (`/api/public/feed.json`, `/api/public/feed.xml`), and optional Google sign-in button (hidden unless configured).
+2. **Candidate Workspace** (`candidate1@example.com`):
+   - `/candidate` & `/candidate/interviews`: show Hindi coverage, meeting link, `Download .ics`, and `Add to Google Calendar`.
+   - `/candidate/applications/:id`: demonstrate live Socket.IO chat (and automatic `10s` polling fallback).
+   - `/candidate/referrals` & `/candidate/profile`: submit a consented referral and toggle `Open to Talent Pool discovery`.
+   - `/candidate/assessments` & `/candidate/practice`: submit a fixed-key MCQ assessment and show browser-only speech practice (zero audio upload).
+   - `/candidate/offers/:id` (`candidate5@example.com`): demonstrate typed-name offer e-signature with audit trail and non-legal-validity notice.
+3. **HR Workspace** (`hr1@tidewell.example.com`):
+   - `/hr/jobs` (`Import CSV`): preview valid vs. malformed CSV rows before importing drafts.
+   - `/hr/candidates?tab=referrals` & `?tab=talent-pool`: view referral sources and opted-in talent pool candidates with zero ranking or scores.
+   - `/hr/analytics` & `/hr/assessments`: show honest Hiring forecast (`Not enough data` when history is short) and MCQ authoring.
+   - `/hr/applications/:id` (`Reference requests` tab) & `/hr/api-docs`: generate an expiring consented reference link and review read-only `/api/v1/*` documentation.
+4. **Admin Workspace** (`admin@tidewell.example.com`):
+   - `/admin/company`: create and revoke a scoped read-only public API key (shown once, stored hashed).
