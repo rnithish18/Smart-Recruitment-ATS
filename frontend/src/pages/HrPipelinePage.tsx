@@ -41,6 +41,7 @@ import {
   useToast,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 
 interface PipelineAppRow {
@@ -236,6 +237,7 @@ function DroppableColumn({
 
 export function HrPipelinePage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -373,7 +375,7 @@ export function HrPipelinePage() {
 
   return (
     <StaffShell
-      title="Pipeline"
+      title={t('nav.pipeline')}
       fullWidth
       primaryAction={
         <div className="flex flex-wrap items-center gap-2">
@@ -385,21 +387,21 @@ export function HrPipelinePage() {
             }).toString()}`}
             className="inline-flex min-h-[34px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
           >
-            Export CSV
+            {t('pipeline.exportCsv')}
           </a>
           <Button
             variant={view === 'board' ? 'primary' : 'secondary'}
             size="sm"
             onClick={() => updateParam('view', 'board')}
           >
-            Board
+            {t('pipeline.boardView')}
           </Button>
           <Button
             variant={view === 'table' ? 'primary' : 'secondary'}
             size="sm"
             onClick={() => updateParam('view', 'table')}
           >
-            Table
+            {t('pipeline.tableView')}
           </Button>
         </div>
       }
@@ -408,7 +410,7 @@ export function HrPipelinePage() {
         <div className="saas-card flex flex-wrap items-end gap-4 p-4">
           <div className="flex min-w-[200px] flex-1 flex-col gap-1.5">
             <label htmlFor="pipe-q" className="text-[13px] font-medium text-[var(--color-text)]">
-              Search
+              {t('pipeline.searchLabel')}
             </label>
             <input
               id="pipe-q"
@@ -422,18 +424,18 @@ export function HrPipelinePage() {
 
           <div className="w-60">
             <Select
-              label="Job"
+              label={t('pipeline.filterJob')}
               value={jobId}
               onValueChange={(v) => updateParam('jobId', v)}
               options={[
-                { value: 'ALL', label: 'All jobs' },
+                { value: 'ALL', label: t('pipeline.allJobs') },
                 ...(jobsQuery.data?.data.map((j) => ({ value: j.id, label: j.title })) ?? []),
               ]}
             />
           </div>
 
           <Checkbox
-            label="Include closed"
+            label={t('pipeline.includeClosed')}
             checked={includeClosed}
             onCheckedChange={(c) => updateParam('closed', String(c))}
           />
@@ -446,7 +448,7 @@ export function HrPipelinePage() {
               disabled={selectedCompareIds.length < 2 || selectedCompareIds.length > 3}
               onClick={() => setCompareOpen(true)}
             >
-              Compare selected ({selectedCompareIds.length}/3)
+              {t('pipeline.compareBtn')} ({selectedCompareIds.length}/3)
             </Button>
             {selectedCompareIds.length > 0 && (
               <Button
@@ -455,7 +457,7 @@ export function HrPipelinePage() {
                 size="sm"
                 onClick={() => setSelectedCompareIds([])}
               >
-                Clear
+                {t('pipeline.clear')}
               </Button>
             )}
           </div>
@@ -464,11 +466,11 @@ export function HrPipelinePage() {
         {actionError && <ErrorState message={actionError} />}
         {appsQuery.isLoading && <TableSkeleton rows={5} />}
         {appsQuery.isError && (
-          <ErrorState message="Could not load pipeline." onRetry={() => appsQuery.refetch()} />
+          <ErrorState message={t('pipeline.loadError')} onRetry={() => appsQuery.refetch()} />
         )}
 
         {appsQuery.data && apps.length === 0 && (
-          <EmptyState message="No applications match the selected filters." />
+          <EmptyState message={t('pipeline.emptyStage')} />
         )}
 
         {appsQuery.data && apps.length > 0 && view === 'board' && (

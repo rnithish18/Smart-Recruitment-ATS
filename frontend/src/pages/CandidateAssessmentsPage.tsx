@@ -61,7 +61,7 @@ export function CandidateAssessmentsPage() {
       setSubmitError((prev) => ({
         ...prev,
         [vars.assessmentId]:
-          err instanceof ApiClientError ? err.message : 'Could not submit assessment.',
+          err instanceof ApiClientError ? err.message : t('assessments.submitError'),
       }));
     },
   });
@@ -86,7 +86,7 @@ export function CandidateAssessmentsPage() {
         {assessmentsQuery.isLoading && <Skeleton className="h-44 w-full" />}
         {assessmentsQuery.isError && (
           <ErrorState
-            message="Could not load assessments."
+            message={t('assessments.loadError')}
             onRetry={() => assessmentsQuery.refetch()}
           />
         )}

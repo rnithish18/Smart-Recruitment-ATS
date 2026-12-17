@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   COMPANY_VERIFICATION_LABELS,
@@ -510,19 +511,27 @@ export function AdminCompanyPage() {
 
         {/* Read-only public API keys */}
         <section className="saas-card p-6 space-y-4">
-          <div>
-            <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-              {t('publicApi.title')}
-            </h2>
-            <p className="text-[12px] text-[var(--color-text-muted)]">
-              {t('publicApi.subtitle')}
-            </p>
-            <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-              {t('publicApi.feedsHint')}{' '}
-              <code className="font-mono">/api/v1/jobs</code> ·{' '}
-              <code className="font-mono">/api/v1/feed.json</code> ·{' '}
-              <code className="font-mono">/api/v1/feed.rss</code>
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                {t('publicApi.title')}
+              </h2>
+              <p className="text-[12px] text-[var(--color-text-muted)]">
+                {t('publicApi.subtitle')}
+              </p>
+              <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
+                {t('publicApi.feedsHint')}{' '}
+                <code className="font-mono">/api/v1/jobs</code> ·{' '}
+                <code className="font-mono">/api/v1/feed.json</code> ·{' '}
+                <code className="font-mono">/api/v1/feed.rss</code>
+              </p>
+            </div>
+            <Link
+              to="/hr/api-docs"
+              className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-primary)] hover:bg-[var(--color-sunken)]"
+            >
+              {t('apiDocs.linkBtn')}
+            </Link>
           </div>
 
           {revealedRawKey && (

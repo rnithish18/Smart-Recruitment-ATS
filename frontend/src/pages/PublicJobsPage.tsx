@@ -222,7 +222,7 @@ export function PublicJobsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {!isCandidate && (
-          <h1 className="text-[28px] font-semibold text-[var(--color-text)]">Open jobs</h1>
+          <h1 className="text-[28px] font-semibold text-[var(--color-text)]">{t('jobsBoard.title')}</h1>
         )}
         <div className="flex flex-wrap items-center gap-2 ml-auto">
           <a
@@ -243,7 +243,7 @@ export function PublicJobsPage() {
           </a>
           {hasActiveFilters && (
             <Button variant="quiet" size="sm" onClick={() => setSearchParams({})}>
-              Clear filters
+              {t('jobsBoard.clearFilters')}
             </Button>
           )}
         </div>
@@ -254,7 +254,7 @@ export function PublicJobsPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="jobs-q" className="text-[13px] font-medium text-[var(--color-text)]">
-              Keyword search
+              {t('jobsBoard.keywordLabel')}
             </label>
             <input
               id="jobs-q"
@@ -267,7 +267,7 @@ export function PublicJobsPage() {
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="jobs-loc" className="text-[13px] font-medium text-[var(--color-text)]">
-              City or location
+              {t('jobsBoard.locationLabel')}
             </label>
             <input
               id="jobs-loc"
@@ -284,7 +284,7 @@ export function PublicJobsPage() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Input
             id="jobs-salary-min"
-            label="Min salary"
+            label={t('jobsBoard.minSalary')}
             type="number"
             min={0}
             placeholder="e.g. 600000"
@@ -293,7 +293,7 @@ export function PublicJobsPage() {
           />
           <Input
             id="jobs-salary-max"
-            label="Max salary"
+            label={t('jobsBoard.maxSalary')}
             type="number"
             min={0}
             placeholder="e.g. 2500000"
@@ -301,11 +301,11 @@ export function PublicJobsPage() {
             onChange={(e) => updateParam('salaryMax', e.target.value.replace(/[^0-9]/g, ''))}
           />
           <Select
-            label="Experience level"
+            label={t('jobsBoard.expLabel')}
             value={expLevel}
             onValueChange={(val) => updateParam('expLevel', val)}
             options={[
-              { value: 'ALL', label: 'Any experience' },
+              { value: 'ALL', label: t('jobsBoard.expAny') },
               { value: 'ENTRY_0_1', label: 'Entry (0–1 yr)' },
               { value: 'UP_TO_3', label: 'Up to 3 yrs' },
               { value: 'UP_TO_5', label: 'Up to 5 yrs' },
@@ -313,13 +313,13 @@ export function PublicJobsPage() {
             ]}
           />
           <Select
-            label="Sort by"
+            label={t('jobsBoard.sortBy')}
             value={effectiveSort}
             onValueChange={(val) => updateParam('sort', val === 'newest' ? '' : val)}
             options={[
-              { value: 'newest', label: 'Newest first' },
-              { value: 'closingSoon', label: 'Closing soon' },
-              ...(isCandidate ? [{ value: 'bestMatch', label: 'Best match (for you)' }] : []),
+              { value: 'newest', label: t('jobsBoard.sortNewest') },
+              { value: 'closingSoon', label: t('jobsBoard.sortClosingSoon') },
+              ...(isCandidate ? [{ value: 'bestMatch', label: t('jobsBoard.sortBestMatch') }] : []),
             ]}
           />
         </div>
@@ -327,7 +327,7 @@ export function PublicJobsPage() {
         {/* Department category chips built from real values */}
         {departments.length > 0 && (
           <div className="space-y-1.5">
-            <p className="text-[12px] font-medium text-[var(--color-text-muted)]">Department</p>
+            <p className="text-[12px] font-medium text-[var(--color-text-muted)]">{t('jobsBoard.department')}</p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -335,7 +335,7 @@ export function PublicJobsPage() {
                 className={chipClass(!department)}
                 style={!department ? { background: 'var(--gradient-brand)' } : undefined}
               >
-                All departments
+                {t('jobsBoard.allDepartments')}
               </button>
               {departments.map((dept) => {
                 const active = department.toLowerCase() === dept.toLowerCase();
@@ -358,7 +358,7 @@ export function PublicJobsPage() {
         {/* Work mode and employment type chips */}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <p className="text-[12px] font-medium text-[var(--color-text-muted)]">Work mode</p>
+            <p className="text-[12px] font-medium text-[var(--color-text-muted)]">{t('jobsBoard.workMode')}</p>
             <div className="flex flex-wrap gap-2">
               {[
                 { value: 'ALL', label: 'All' },
@@ -384,7 +384,7 @@ export function PublicJobsPage() {
 
           <div className="space-y-1.5">
             <p className="text-[12px] font-medium text-[var(--color-text-muted)]">
-              Employment type
+              {t('jobsBoard.employmentType')}
             </p>
             <div className="flex flex-wrap gap-2">
               {[
@@ -413,15 +413,15 @@ export function PublicJobsPage() {
       </div>
 
       {isLoading && <TableSkeleton rows={5} />}
-      {isError && <ErrorState message="Could not load open jobs." onRetry={() => refetch()} />}
+      {isError && <ErrorState message={t('jobsBoard.loadError')} onRetry={() => refetch()} />}
 
       {data && data.data.length === 0 && (
         <EmptyState
           illustration="search"
-          message="No published jobs match your current filters."
+          message={t('jobsBoard.empty')}
           action={
             <Button variant="secondary" size="sm" onClick={() => setSearchParams({})}>
-              Reset filters
+              {t('jobsBoard.resetFilters')}
             </Button>
           }
         />
@@ -497,7 +497,7 @@ export function PublicJobsPage() {
                         to={`/jobs/${job.slug}`}
                         className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
                       >
-                        View details
+                        {t('jobsBoard.viewDetails')}
                       </Link>
                       <Button
                         type="button"

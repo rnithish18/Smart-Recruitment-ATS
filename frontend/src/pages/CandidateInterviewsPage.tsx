@@ -105,6 +105,25 @@ function isSafeExternalHttpUrl(raw: string): boolean {
   }
 }
 
+function toGoogleCalendarUtc(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function buildGoogleCalendarUrl(iv: CandidateInterviewItem): string {
+  const startUtc = toGoogleCalendarUtc(iv.startsAt);
+  const endUtc = toGoogleCalendarUtc(iv.endsAt);
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `${iv.title} — ${iv.jobTitle} (${iv.companyName})`,
+    dates: `${startUtc}/${endUtc}`,
+    details: `${iv.type} interview with ${iv.companyName} for ${iv.jobTitle}`,
+    location: iv.locationOrLink || iv.companyName,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
 export function CandidateInterviewsPage() {
   const { showToast } = useToast();
   const queryClient = useQueryClient();
@@ -287,6 +306,24 @@ export function CandidateInterviewsPage() {
                 >
                   <CalendarPlus className="h-3.5 w-3.5" />
                   Download .ics
+                </a>
+                <a
+                  href={buildGoogleCalendarUrl(iv)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Add to Google Calendar
+                </a>
+                <a
+                  href={buildGoogleCalendarUrl(iv)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Add to Google Calendar
                 </a>
                 <Link
                   to={`/candidate/practice?jobId=${encodeURIComponent(iv.jobId)}`}
