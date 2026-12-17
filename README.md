@@ -58,9 +58,9 @@ npm run dev
 - Frontend: `http://localhost:5173` (development styleguide at `http://localhost:5173/styleguide`)
 - Backend API: `http://localhost:3001` (proxied at `/api` by Vite)
 
-## Demo Accounts
+## Demo Accounts (Synthetic Seed Data — Emails Only)
 
-All seeded accounts share the password configured in `SEED_PASSWORD` in `.env` (default in `.env.example`: `DemoPass!2026`).
+Seeded demo accounts use the password configured via `SEED_PASSWORD` (locally) or `DEMO_PASSWORD` (set by hand in Render; never stored in this repository).
 
 | Role | Company | Email |
 |---|---|---|
@@ -81,10 +81,22 @@ All seeded accounts share the password configured in `SEED_PASSWORD` in `.env` (
 - `npm run db:seed:prod` — seed synthetic demo data using `DEMO_PASSWORD` (required in production)
 - `npm run smoke -- <base-url>` — run end-to-end deployment smoke checks against a Vercel/proxy URL
 
-## Deployment (Vercel + Render + PostgreSQL)
+## Live Deployment & Architecture
+
+- **Frontend (Vercel):** https://smart-recruitment-ats-backend-five.vercel.app
+- **Backend API (Render, free plan):** https://smart-recruitment-ats-api.onrender.com
+- **Database:** Neon PostgreSQL (`prisma migrate deploy` runs automatically on Render start)
+
+```mermaid
+flowchart LR
+  Browser["Browser (Candidate / HR / Admin)"] -->|"HTTPS (First-party cookies, CSP, /api/* rewrites)"| Vercel["Vercel Frontend (React + Vite)"]
+  Vercel -->|"/api/*, /healthz, /sitemap.xml, /robots.txt"| Render["Render API (Node + Express + Prisma)"]
+  Browser -.->|"Direct WSS with short-lived HMAC token (Socket.IO)"| Render
+  Render -->|"SQL + StoredFile blobs"| Neon["Neon PostgreSQL"]
+```
 
 See [docs/deployment.md](docs/deployment.md) for the complete click-by-click setup guide:
-- **Frontend (`vercel.json`):** Static Vite bundle on Vercel with strict Content-Security-Policy (`connect-src 'self'`), cache headers, SPA fallback, and rewrites for `/api/*`, `/sitemap.xml`, `/robots.txt`, and `/healthz` to the Render backend.
+- **Frontend (`vercel.json`):** Static Vite bundle on Vercel with strict Content-Security-Policy, cache headers, SPA fallback, and rewrites for `/api/*`, `/sitemap.xml`, `/robots.txt`, and `/healthz` to the Render backend.
 - **Backend (`render.yaml`):** Native Node.js service on Render running migrations on start, `TRUST_PROXY=2`, `ALLOWED_ORIGINS=PUBLIC_URL` CSRF origin verification, `UPLOAD_DRIVER=database` (PostgreSQL `stored_files` table), `MAX_UPLOAD_MB=4`, `/healthz` + `/readyz` checks, and `DEMO_MODE=true` synthetic-data protection.
 
 ## Candidate Features (Rule-Based)
@@ -98,17 +110,21 @@ All candidate assistance tools, career guidance, and the Career assistant run de
 - **Interview practice (`/candidate/practice`) & calendar export:** Built-in behavioural, role-based, and skill-based questions with STAR tips, local **Interview performance view** (`"Practice checklist, not an assessment"`), privacy-safe session counter (`POST /api/me/practice-sessions`, no answers sent to server), plus RFC 5545 `.ics` interview calendar downloads.
 - **Candidate profile, structured sections, links, photo & strength:** Education, Work experience, Projects, and Certifications CRUD sections, optional photo uploads (`<= 2 MB`, JPG/PNG/WebP -> `256px` square WebP with EXIF stripped via `sharp`, hidden from recruiters by default until consented), validated HTTPS links (never server-fetched), multiple labeled resumes with single default priority, inline PDF preview (DOCX stays download-only), `"Preview as recruiter"`, 8-item profile strength ring, and transparent `50% / 30% / 20%` **Career readiness score**.
 - **Applications, interviews, onboarding & career hub:** Stage insights (`"Not enough data"` when `< 5`), downloadable Application details PDF, Interview Month Calendar & prep checklists with opt-in HR shared summaries (`24h`/`1h` reminders), 5-step Onboarding verification (`ID_PROOF` / `EDUCATION_CERTIFICATE` <= 5 MB, Employee info form without bank details, Completion Certificate PDF), Career Hub with live **Job market insights** & `"Search: ..."` skill gaps, Practice timer/STAR checklist (`localStorage`), collapsible sidebar persisted per user (`PATCH /api/me/sidebar`), and public SEO metadata (`JobPosting` JSON-LD, `/sitemap.xml`, `/robots.txt`).
-- **Saved jobs, Job alerts, Notification centre & Messaging:** Bookmarked roles (`/candidate/saved-jobs` with Closed/Expired status & 2–3 job comparison), keyword/filter job alerts (`job_alerts`), persistent unread inbox & per-event email preferences (`/notifications`), light/dark theme toggle, self-service JSON data export & confirmation-gated account deletion, application withdrawal with job-named confirmation, and rate-limited (`15/min`) text-only per-application messaging with a `"Report"` audit button.
+- **Saved jobs, Job alerts, Notification centre & Messaging:** Bookmarked roles (`/candidate/saved-jobs` with Closed/Expired status & 2–3 job comparison), keyword/filter job alerts (`job_alerts`), persistent unread inbox & per-event email preferences (`/notifications`), light/dark theme toggle, self-service JSON data export & confirmation-gated account deletion, application withdrawal with job-named confirmation, and real-time **Socket.IO** per-application chat (with automatic `10s` polling fallback and `"Report"` audit logging).
+- **Internationalisation, Referrals, Assessments & Speech Practice:** English and Hindi (`EN` / `हिन्दी`) interface with saved preference, consent-gated candidate referrals (`/candidate/referrals` showing source only without scores), fixed-key MCQ assessments (`/candidate/assessments`), typed offer **e-signature** with timestamp, audit trail, and non-legal-validity notice, and browser-only Web Speech API (`SpeechRecognition`) interview practice with zero audio uploaded or stored.
 
 ## Staff & Governance Features
 
 - **Pipeline, CSV exports & Applicant comparison:** Kanban & table pipeline, company-scoped CSV downloads with formula-injection neutralization, and side-by-side factual comparison of 2–3 applicants (`GET /api/applications/compare`, ordered by selection with zero scores/rankings).
+- **Talent pool, Hiring forecast, Assessments & Reference requests:** Opt-in **Company talent pool** (`/hr/candidates?tab=talent-pool`) with zero rankings/scores, deterministic **Hiring forecast** on `/hr/analytics` (showing `"Not enough data"` below minimum history thresholds), HR-authored fixed-key **MCQ assessments** (`/hr/assessments`), and expiring single-use **Reference request** links (`/reference/:token`) requiring explicit referee consent.
+- **Public feeds, Read-only API keys & CSV job import:** Scoped SHA-256 hashed read-only API keys (`/api/v1/*`), `/api/public/feed.json` + `/api/public/feed.xml`, and validated two-step HR CSV draft import.
 - **Rejection tracking & Analytics exports:** Fixed internal rejection reason categories (`rejectionReasonCode`, hidden from candidates who receive neutral updates only) surfaced in HR analytics, plus **PDF** (`/api/analytics/export.pdf`) and **Excel** (`/api/analytics/export.xlsx`) reports showing exact company-timezone reporting windows.
-- **Admin governance & Simulated auth:** Audit log viewer filtered by actor, action, entity type, and dates (`/admin/activity`), Admin **Company Verification** and **Job Approval Workflow** gating publication (`409` when unverified/pending/changes requested), and hashed single-use password reset & email verification tokens (`"Simulated, not sent"` under `MAIL_MODE=simulated`).
+- **Admin governance & Simulated auth:** Audit log viewer filtered by actor, action, entity type, and dates (`/admin/activity`), Admin **Company Verification** and **Job Approval Workflow** gating publication (`409` when unverified/pending/changes requested), retention policy management, optional PKCE Google sign-in (hidden while unconfigured), and hashed single-use password reset & email verification tokens (`"Simulated, not sent"` under `MAIL_MODE=simulated`).
 
-## Known Limitations
+## Known Limitations & Free-Tier Limits
 
-- No malware scanning on uploaded resume files (file extension, MIME type, size, magic-byte/DOCX structure, and EXIF stripping on WebP photos are validated).
-- Multi-factor authentication (TOTP/WebAuthn) is not implemented.
-- Issued offer letters cannot be withdrawn and do not expire automatically.
-- In `MAIL_MODE=simulated`, verification, password reset, and ATS notifications are stored in the `notifications` table as `SIMULATED` and are not delivered to an external inbox; set `MAIL_MODE="smtp"` to send via SMTP/Mailpit.
+- **Free-tier sleep & cold starts:** Render's free web service spins down after inactivity; first requests after idle time can take 30–60 seconds (the UI shows a calm `"Waking up the server"` banner after 3s).
+- **Simulated email (`MAIL_MODE=simulated`):** Verification, password reset, reference invites, and ATS notifications are stored in the `notifications` table as `SIMULATED` and are not delivered to an external inbox until `MAIL_MODE="smtp"` and SMTP credentials are configured.
+- **No AI model connected on `main`:** Live production runs strictly in offline, deterministic rule-based mode (`AI_PROVIDER=none`). An optional, consent-gated AI adapter is staged on branch `feat/part4-level4-stage3` pending mentor review.
+- **Upload & storage limits:** Proxied uploads through Vercel are capped at `4 MB` (`MAX_UPLOAD_MB=4`) and persisted in PostgreSQL (`UPLOAD_DRIVER=database`) because Render's free tier has no persistent disk.
+- **Other limits:** No malware scanning on uploaded resume files (extension, MIME, size, magic bytes/DOCX check, and EXIF stripping on WebP photos are validated), no MFA/TOTP, issued offers do not auto-expire, and typed offer e-signatures record workflow acceptance without claiming statutory legal validity.

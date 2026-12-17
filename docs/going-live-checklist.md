@@ -32,7 +32,7 @@ Complete every section below **before** switching `DEMO_MODE=false` or `MAIL_MOD
 
 | Review Area | Reviewer Name | Status | Sign-Off Date |
 |---|---|---|---|
-| Email & Hosting Readiness | | Pending | |
-| Backups & Security Verification | | Pending | |
-| Privacy Notice & Retention Policy | | Pending | |
-| Project Mentor / Sponsor Approval | | Pending | |
+| Email & Hosting Readiness | | Pending (live demo uses `MAIL_MODE=simulated`, `UPLOAD_DRIVER=database`, Render free tier) | |
+| Backups & Security Verification | | Pending (`main` CI + `prod-build` + smoke checks pass; Neon automated backups to be reviewed) | |
+| Privacy Notice & Retention Policy | | Pending (`/privacy`, consent checkbox, data export & deletion implemented; retention sign-off needed) | |
+| Project Mentor / Sponsor Approval | | Pending (live on `main` with `DEMO_MODE=true` & `AI_PROVIDER=none`; Part 4 AI branch `feat/part4-level4-stage3` awaiting review) | |
