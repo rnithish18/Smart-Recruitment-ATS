@@ -118,6 +118,9 @@ const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default:
 const NotificationsPage = lazy(() =>
   import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
 );
+const PublicApiDocsPage = lazy(() =>
+  import('./pages/PublicApiDocsPage').then((m) => ({ default: m.PublicApiDocsPage })),
+);
 const PublicHomePage = lazy(() =>
   import('./pages/PublicHomePage').then((m) => ({ default: m.PublicHomePage })),
 );
@@ -513,6 +516,14 @@ export function App() {
                 }
               />
               <Route
+                path="/hr/api-docs"
+                element={
+                  <RequireRole roles={['HR', 'ADMIN']}>
+                    <PublicApiDocsPage />
+                  </RequireRole>
+                }
+              />
+              <Route
                 path="/hr/applications/:id"
                 element={
                   <RequireRole roles={['HR', 'ADMIN']}>
@@ -560,6 +571,14 @@ export function App() {
                   </RequireRole>
                 }
               />
+              <Route
+                path="/hr/api-docs"
+                element={
+                  <RequireRole roles={['HR', 'ADMIN']}>
+                    <PublicApiDocsPage />
+                  </RequireRole>
+                }
+              />
 
               {/* Admin */}
               <Route
@@ -575,6 +594,14 @@ export function App() {
                 element={
                   <RequireRole roles={['ADMIN']}>
                     <AdminUsersPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/admin/api-docs"
+                element={
+                  <RequireRole roles={['ADMIN']}>
+                    <PublicApiDocsPage />
                   </RequireRole>
                 }
               />

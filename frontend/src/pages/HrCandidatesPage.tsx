@@ -382,6 +382,12 @@ export function HrCandidatesPage() {
         </div>
 
         {savedPoolQuery.isLoading && <TableSkeleton rows={3} />}
+        {savedPoolQuery.isError && (
+          <ErrorState
+            message={t('talentPool.loadError')}
+            onRetry={() => savedPoolQuery.refetch()}
+          />
+        )}
         {savedPoolQuery.data && savedPool.length === 0 && (
           <EmptyState illustration="clipboard" message={t('talentPool.savedEmpty')} />
         )}
@@ -444,6 +450,12 @@ export function HrCandidatesPage() {
         </div>
 
         {discoverPoolQuery.isLoading && <TableSkeleton rows={3} />}
+        {discoverPoolQuery.isError && (
+          <ErrorState
+            message={t('talentPool.loadError')}
+            onRetry={() => discoverPoolQuery.refetch()}
+          />
+        )}
         {discoverPoolQuery.data && discoveredPool.length === 0 && (
           <EmptyState illustration="search" message={t('talentPool.discoverEmpty')} />
         )}

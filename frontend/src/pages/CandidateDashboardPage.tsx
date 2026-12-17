@@ -50,6 +50,7 @@ import {
   useToast,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { apiRequest, ApiClientError } from '../lib/api';
 import { formatSalaryRange } from '../lib/jobs';
 
@@ -217,6 +218,7 @@ function WavingHandSvg() {
 
 export function CandidateDashboardPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [jobQuery, setJobQuery] = useState('');
@@ -275,21 +277,21 @@ export function CandidateDashboardPage() {
 
   const jobsList = useMemo(() => data?.recommendedJobs ?? [], [data?.recommendedJobs]);
   const availableTypeChips = useMemo(() => {
-    const chips: Array<{ key: string; label: string }> = [{ key: 'ALL', label: 'All' }];
+    const chips: Array<{ key: string; label: string }> = [{ key: 'ALL', label: t('candDash.chipAll') }];
     if (jobsList.some((r) => r.job.employmentType === 'FULL_TIME')) {
-      chips.push({ key: 'FULL_TIME', label: 'Full time' });
+      chips.push({ key: 'FULL_TIME', label: t('candDash.chipFullTime') });
     }
     if (jobsList.some((r) => r.job.employmentType === 'PART_TIME')) {
-      chips.push({ key: 'PART_TIME', label: 'Part time' });
+      chips.push({ key: 'PART_TIME', label: t('candDash.chipPartTime') });
     }
     if (jobsList.some((r) => r.job.workMode === 'REMOTE')) {
-      chips.push({ key: 'REMOTE', label: 'Remote' });
+      chips.push({ key: 'REMOTE', label: t('candDash.chipRemote') });
     }
     if (jobsList.some((r) => r.job.workMode === 'HYBRID')) {
-      chips.push({ key: 'HYBRID', label: 'Hybrid' });
+      chips.push({ key: 'HYBRID', label: t('candDash.chipHybrid') });
     }
     return chips;
-  }, [jobsList]);
+  }, [jobsList, t]);
 
   const filteredDashboardJobs = useMemo(() => {
     const q = jobQuery.trim().toLowerCase();
@@ -330,7 +332,7 @@ export function CandidateDashboardPage() {
 
   return (
     <CandidateShell
-      title="Dashboard"
+      title={t('nav.dashboard')}
       fullWidth
       primaryAction={
         <Link
@@ -338,7 +340,7 @@ export function CandidateDashboardPage() {
           className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"
           style={{ background: 'var(--gradient-brand)' }}
         >
-          Browse open roles
+          {t('candDash.browseOpenRoles')}
         </Link>
       }
     >
@@ -357,13 +359,12 @@ export function CandidateDashboardPage() {
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[22px] sm:text-[24px] font-semibold leading-tight text-white">
-                  Welcome back, {firstName}
+                  {t('candDash.welcomeBack')}, {firstName}
                 </h2>
                 <WavingHandSvg />
               </div>
               <p className="max-w-[60ch] text-[14px] text-[#E6EAF7]">
-                {data?.heroContextLine ??
-                  'Explore rule-based role matches, track application milestones, and prepare for upcoming interviews.'}
+                {data?.heroContextLine ?? t('candDash.heroSubtitle')}
               </p>
             </div>
 
@@ -373,13 +374,13 @@ export function CandidateDashboardPage() {
                 className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-[10px] bg-white px-4 text-[13px] font-semibold text-[#111A33] hover:bg-white/95"
               >
                 <Compass className="h-4 w-4 text-[#2457D6]" />
-                Explore jobs
+                {t('candDash.exploreJobs')}
               </Link>
               <Link
                 to="/candidate/applications"
                 className="inline-flex min-h-[44px] sm:min-h-[40px] items-center rounded-[10px] border border-white/30 bg-[#142050] px-4 text-[13px] font-medium text-white hover:bg-[#1B2A63]"
               >
-                My applications
+                {t('nav.myApplications')}
               </Link>
             </div>
           </div>
@@ -410,7 +411,7 @@ export function CandidateDashboardPage() {
 
         {isError && (
           <ErrorState
-            message="Could not load your candidate overview."
+            message={t('candDash.loadError')}
             onRetry={() => refetch()}
           />
         )}
@@ -420,27 +421,27 @@ export function CandidateDashboardPage() {
             {/* Four honest tinted stat tiles */}
             <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <StatTile
-                label="Open jobs"
+                label={t('candDash.statOpenJobs')}
                 value={data.openJobsCount ?? 0}
-                sublabel="Browse openings"
+                sublabel={t('candDash.statOpenJobsSub')}
                 tone="blue"
                 icon={<Briefcase className="h-5 w-5" />}
                 to="/jobs"
                 trend={data.sparklines?.openJobs}
               />
               <StatTile
-                label="My applications"
+                label={t('nav.myApplications')}
                 value={data.applicationsCount}
-                sublabel="Track stages"
+                sublabel={t('candDash.statAppsSub')}
                 tone="violet"
                 icon={<FileText className="h-5 w-5" />}
                 to="/candidate/applications"
                 trend={data.sparklines?.applications}
               />
               <StatTile
-                label="Upcoming interviews"
+                label={t('candDash.statInterviews')}
                 value={data.upcomingInterviews.length}
-                sublabel="View schedule"
+                sublabel={t('candDash.statInterviewsSub')}
                 tone="amber"
                 icon={<Calendar className="h-5 w-5" />}
                 to="/candidate/interviews"
@@ -449,9 +450,9 @@ export function CandidateDashboardPage() {
                 }
               />
               <StatTile
-                label="Pending offers"
+                label={t('candDash.statOffers')}
                 value={data.pendingOffers.length}
-                sublabel={data.pendingOffers.length > 0 ? 'Review offer' : 'View offers'}
+                sublabel={data.pendingOffers.length > 0 ? t('candDash.statReviewOffer') : t('candDash.statViewOffers')}
                 tone="green"
                 icon={<Gift className="h-5 w-5" />}
                 to={
@@ -476,17 +477,17 @@ export function CandidateDashboardPage() {
                         Open jobs
                       </span>
                       <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                        Recommended jobs for you
+                        {t('candDash.recommendedTitle')}
                       </h2>
                       <p className="text-[12px] text-[var(--color-text-muted)]">
-                        Ranked by Smart match using your saved skills and experience
+                        {t('candDash.recommendedSub')}
                       </p>
                     </div>
                     <Link
                       to="/jobs"
                       className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
                     >
-                      View all ({data.openJobsCount})
+                      {t('candDash.viewAll')} ({data.openJobsCount})
                     </Link>
                   </div>
 
@@ -544,13 +545,13 @@ export function CandidateDashboardPage() {
                   {filteredDashboardJobs.length === 0 ? (
                     <EmptyState
                       illustration="search"
-                      message="No open jobs match that filter right now."
+                      message={t('candDash.noJobsMatch')}
                       action={
                         <Link
                           to="/jobs"
                           className="inline-flex min-h-[36px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
                         >
-                          Browse all jobs
+                          {t('candDash.browseAllJobs')}
                         </Link>
                       }
                     />
@@ -741,25 +742,25 @@ export function CandidateDashboardPage() {
                 <section className="saas-card p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                      My applications
+                      {t('nav.myApplications')}
                     </h2>
                     <Link
                       to="/candidate/applications"
                       className="text-[13px] font-medium text-[var(--color-primary)] hover:underline"
                     >
-                      View all ({data.applicationsCount})
+                      {t('candDash.viewAll')} ({data.applicationsCount})
                     </Link>
                   </div>
                   {data.applications.length === 0 ? (
                     <EmptyState
                       illustration="search"
-                      message="You have not applied to any roles yet."
+                      message={t('candDash.noApps')}
                       action={
                         <Link
                           to="/jobs"
                           className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
                         >
-                          Browse open jobs
+                          {t('candDash.browseOpenRoles')}
                         </Link>
                       }
                     />
@@ -770,7 +771,7 @@ export function CandidateDashboardPage() {
                       columns={[
                         {
                           key: 'jobTitle',
-                          header: 'Role',
+                          header: t('candDash.colRole'),
                           render: (r) => (
                             <Link
                               to={`/candidate/applications/${r.id}`}
@@ -782,19 +783,19 @@ export function CandidateDashboardPage() {
                         },
                         {
                           key: 'companyName',
-                          header: 'Company',
+                          header: t('candDash.colCompany'),
                           render: (r) => (
                             <span className="text-[var(--color-text-muted)]">{r.companyName}</span>
                           ),
                         },
                         {
                           key: 'status',
-                          header: 'Stage',
+                          header: t('candDash.colStage'),
                           render: (r) => <StageBadge status={r.status} />,
                         },
                         {
                           key: 'submittedAt',
-                          header: 'Applied',
+                          header: t('candDash.colApplied'),
                           render: (r) => (
                             <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
                               {new Date(r.submittedAt).toLocaleDateString('en-IN')}

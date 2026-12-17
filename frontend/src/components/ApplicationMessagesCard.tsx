@@ -217,10 +217,10 @@ export function ApplicationMessagesCard({
       setReportTarget(null);
       setReportReason('');
       await queryClient.invalidateQueries({ queryKey: ['application-messages', mode, applicationId] });
-      showToast('Message reported for review');
+      showToast(t('chat.reportSent'));
     },
     onError: (err) => {
-      showToast(err instanceof ApiClientError ? err.message : 'Could not submit report.', 'error');
+      showToast(err instanceof ApiClientError ? err.message : t('chat.reportError'), 'error');
     },
   });
 

@@ -124,7 +124,7 @@ export function HrAssessmentsPage() {
       showToast(t('assessments.createdToast'));
     },
     onError: (err) => {
-      setFormError(err instanceof ApiClientError ? err.message : 'Could not create assessment.');
+      setFormError(err instanceof ApiClientError ? err.message : t('assessments.createError'));
     },
   });
 
@@ -293,7 +293,7 @@ export function HrAssessmentsPage() {
           {assessmentsQuery.isLoading && <Skeleton className="h-36 w-full" />}
           {assessmentsQuery.isError && (
             <ErrorState
-              message="Could not load assessments."
+              message={t('assessments.loadError')}
               onRetry={() => assessmentsQuery.refetch()}
             />
           )}
