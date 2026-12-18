@@ -1,16 +1,32 @@
+import crypto from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 import multer from 'multer';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { AppError } from '../utils/errors.js';
 
-export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+function isDatabaseConnectivityError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = 'name' in err ? String((err as { name?: unknown }).name) : '';
+  const code = 'code' in err ? String((err as { code?: unknown }).code) : '';
+  if (name === 'PrismaClientInitializationError') return true;
+  return ['P1001', 'P1002', 'P1008', 'P1017', 'ECONNREFUSED', 'ETIMEDOUT'].includes(code);
+}
+
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+  const requestId =
+    typeof req.id === 'string' && req.id ? req.id : crypto.randomUUID();
+  if (!res.headersSent) {
+    res.setHeader('X-Request-Id', requestId);
+  }
+
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       res.status(413).json({
         error: {
           code: 'FILE_TOO_LARGE',
           message: `File exceeds maximum size of ${env.MAX_UPLOAD_MB} MB`,
+          requestId,
         },
       });
       return;
@@ -19,6 +35,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
       error: {
         code: 'UPLOAD_ERROR',
         message: err.message,
+        requestId,
       },
     });
     return;
@@ -29,6 +46,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
       error: {
         code: err.code,
         message: err.message,
+        requestId,
         ...(err.fields ? { fields: err.fields } : {}),
       },
     });
@@ -46,12 +64,25 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
       error: {
         code: 'INVALID_CSRF',
         message: 'Invalid or missing CSRF token',
+        requestId,
       },
     });
     return;
   }
 
-  logger.error({ err }, 'Unhandled server error');
+  if (isDatabaseConnectivityError(err)) {
+    logger.error({ err, requestId }, 'Database connectivity error');
+    res.status(503).json({
+      error: {
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'Database connection temporarily unavailable. Please retry in a moment.',
+        requestId,
+      },
+    });
+    return;
+  }
+
+  logger.error({ err, requestId }, 'Unhandled server error');
   res.status(500).json({
     error: {
       code: 'INTERNAL_ERROR',
@@ -61,6 +92,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
           : err instanceof Error
             ? err.message
             : 'An unexpected error occurred',
+      requestId,
     },
   });
 };
