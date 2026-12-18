@@ -1,5 +1,5 @@
-import AdmZip from 'adm-zip';
 import { extractText } from 'unpdf';
+import { validateDocxArchive } from './fileCheck.js';
 
 function decodeXmlEntities(xmlText: string): string {
   return xmlText
@@ -46,10 +46,9 @@ export async function extractResumeTextInMemory(
     mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   ) {
     try {
-      const zip = new AdmZip(buffer);
-      const entry = zip.getEntry('word/document.xml');
-      if (!entry) return '';
-      const xml = entry.getData().toString('utf8');
+      const docxCheck = validateDocxArchive(buffer);
+      if (!docxCheck.ok) return '';
+      const xml = docxCheck.documentXml.toString('utf8');
       return extractDocxXmlText(xml);
     } catch {
       return '';

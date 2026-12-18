@@ -30,7 +30,7 @@ export const createReferralSchema = z
     relationship: ReferralRelationshipSchema,
     note: z.string().trim().max(500).optional(),
     consentConfirmed: z.literal(true, {
-      errorMap: () => ({ message: 'Confirm that your contact agreed to be referred' }),
+      error: 'Confirm that your contact agreed to be referred',
     }),
   })
   .strict();

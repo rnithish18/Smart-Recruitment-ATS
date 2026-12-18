@@ -123,16 +123,16 @@ function optionalUrlField(domain?: string) {
     .string()
     .trim()
     .optional()
-    .refine(
-      (val) => {
-        if (!val) return true;
-        return validateProfileUrl(val, domain).ok;
-      },
-      (val) => {
-        const res = validateProfileUrl(val ?? '', domain);
-        return { message: res.ok ? '' : res.message };
-      },
-    );
+    .superRefine((val, ctx) => {
+      if (!val) return;
+      const res = validateProfileUrl(val, domain);
+      if (!res.ok) {
+        ctx.addIssue({
+          code: 'custom',
+          message: res.message,
+        });
+      }
+    });
 }
 
 const formSchema = z.object({
@@ -209,7 +209,7 @@ export function CandidateProfilePage() {
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<FormValues>({
+  } = useForm<z.input<typeof formSchema>, unknown, FormValues>({
     resolver: zodResolver(formSchema),
   });
 

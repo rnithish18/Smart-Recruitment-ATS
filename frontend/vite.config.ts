@@ -4,6 +4,17 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  optimizeDeps: {
+    include: [
+      'zod',
+      'react-hook-form',
+      '@hookform/resolvers/zod',
+      'recharts',
+      'lucide-react',
+      'socket.io-client',
+      'date-fns',
+    ],
+  },
   build: {
     rollupOptions: {
       output: {

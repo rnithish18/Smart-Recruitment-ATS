@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { z } from 'zod';
 import {
   createJobSchema,
   JOB_APPROVAL_LABELS,
@@ -63,7 +64,7 @@ export function HrJobEditorPage() {
     watch,
     setValue,
     formState: { errors, isDirty, isSubmitting },
-  } = useForm<CreateJobInput>({
+  } = useForm<z.input<typeof createJobSchema>, unknown, CreateJobInput>({
     resolver: zodResolver(createJobSchema),
     defaultValues: {
       title: '',

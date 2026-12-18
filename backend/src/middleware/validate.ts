@@ -1,13 +1,13 @@
 import type { RequestHandler } from 'express';
-import type { ZodSchema } from 'zod';
+import { z } from 'zod';
 import { badRequest } from '../utils/errors.js';
 
-export function validateBody<T>(schema: ZodSchema<T>): RequestHandler {
+export function validateBody<T>(schema: z.ZodType<T>): RequestHandler {
   return (req, _res, next) => {
     const result = schema.safeParse(req.body);
     if (!result.success) {
       const fields: Record<string, string> = {};
-      const flat = result.error.flatten();
+      const flat = z.flattenError(result.error);
       for (const [key, messages] of Object.entries(flat.fieldErrors)) {
         const msgList = messages as string[] | undefined;
         if (msgList && msgList.length > 0 && msgList[0]) {

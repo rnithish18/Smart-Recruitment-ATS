@@ -61,7 +61,7 @@ function optionalHttpsLink(allowedDomain?: string) {
       const checked = validateProfileUrl(val, allowedDomain);
       if (!checked.ok) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: checked.message,
         });
       }

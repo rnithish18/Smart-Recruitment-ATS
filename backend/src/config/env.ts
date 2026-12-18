@@ -84,7 +84,7 @@ export type AppEnv = ReturnType<typeof parseEnv>;
 export function parseEnv(rawInput: Record<string, string | undefined>) {
   const parsed = rawEnvSchema.safeParse(rawInput);
   if (!parsed.success) {
-    const fieldErrors = parsed.error.flatten().fieldErrors;
+    const fieldErrors = z.flattenError(parsed.error).fieldErrors;
     throw new Error(`Invalid environment configuration: ${JSON.stringify(fieldErrors)}`);
   }
 

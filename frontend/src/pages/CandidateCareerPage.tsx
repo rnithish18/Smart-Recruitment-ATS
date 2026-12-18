@@ -169,36 +169,43 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
   const dnaQuery = useQuery({
     queryKey: ['candidate', 'career-dna'],
     queryFn: () => apiRequest<CareerDnaResult>('/api/me/career-dna'),
+    enabled: activeTab === 'dna',
   });
 
   const pathQuery = useQuery({
     queryKey: ['candidate', 'career-path'],
     queryFn: () => apiRequest<CareerPathResult>('/api/me/career-path'),
+    enabled: activeTab === 'path',
   });
 
   const coverLettersQuery = useQuery({
     queryKey: ['candidate', 'cover-letters'],
     queryFn: () => apiRequest<{ data: CoverLetterRow[] }>('/api/me/cover-letters'),
+    enabled: activeTab === 'cover-letters',
   });
 
   const jobsQuery = useQuery({
     queryKey: ['public', 'jobs', 'career-tools-list'],
     queryFn: () => apiRequest<PaginatedResponse<JobOption>>('/api/public/jobs?pageSize=50'),
+    enabled: activeTab === 'cover-letters',
   });
 
   const profileQuery = useQuery({
     queryKey: ['candidate', 'profile'],
     queryFn: () => apiRequest<{ profile: ProfileSeed }>('/api/me/profile'),
+    enabled: activeTab === 'resume-builder',
   });
 
   const skillGapsQuery = useQuery({
     queryKey: ['candidate', 'skill-gaps'],
     queryFn: () => apiRequest<SkillGapsResponse>('/api/me/skill-gaps'),
+    enabled: activeTab === 'skill-gap',
   });
 
   const marketInsightsQuery = useQuery({
     queryKey: ['candidate', 'market-insights'],
     queryFn: () => apiRequest<MarketInsightsResponse>('/api/me/market-insights'),
+    enabled: activeTab === 'market-insights',
   });
 
   const roadmapQuery = useQuery({
@@ -209,12 +216,18 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
         : '';
       return apiRequest<CareerRoadmapApiResponse>(`/api/me/career-roadmap${qs}`);
     },
+    enabled: activeTab === 'dna' || activeTab === 'roadmap',
   });
 
   const achievementsQuery = useQuery({
     queryKey: ['candidate', 'achievements'],
     queryFn: () => apiRequest<CandidateAchievementsResult>('/api/me/achievements'),
+    enabled: activeTab === 'achievements',
   });
+
+  useEffect(() => {
+    void import('../components/SkillConstellation');
+  }, []);
 
   useEffect(() => {
     const badges = achievementsQuery.data?.badges;

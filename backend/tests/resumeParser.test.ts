@@ -45,4 +45,34 @@ describe('extractResumeTextInMemory', () => {
     );
     expect(text).toContain('Hello TypeScript');
   });
+
+  it('returns empty text for a synthetic DOCX zip bomb or traversal entry', async () => {
+    const docxMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+    const bombZip = new AdmZip();
+    bombZip.addFile(
+      'word/document.xml',
+      Buffer.from('<w:document><w:body><w:p><w:r><w:t>Hidden</w:t></w:r></w:p></w:body></w:document>'),
+    );
+    bombZip.addFile('word/bomb.xml', Buffer.alloc(512 * 1024, 0x41));
+    expect(await extractResumeTextInMemory(bombZip.toBuffer(), docxMime)).toBe('');
+
+    const traversalZip = new AdmZip();
+    traversalZip.addFile(
+      'word/document.xml',
+      Buffer.from('<w:document><w:body><w:p><w:r><w:t>Hidden</w:t></w:r></w:p></w:body></w:document>'),
+    );
+    traversalZip.addFile('word/safe_placeholder.xml', Buffer.from('payload'));
+    const rawBuf = Buffer.from(traversalZip.toBuffer());
+    const fromBytes = Buffer.from('word/safe_placeholder.xml', 'utf8');
+    const toBytes = Buffer.from('word/../../../evil001.xml', 'utf8');
+    let offset = 0;
+    while (true) {
+      const idx = rawBuf.indexOf(fromBytes, offset);
+      if (idx === -1) break;
+      toBytes.copy(rawBuf, idx);
+      offset = idx + fromBytes.length;
+    }
+    expect(await extractResumeTextInMemory(rawBuf, docxMime)).toBe('');
+  });
 });
