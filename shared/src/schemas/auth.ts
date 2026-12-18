@@ -14,7 +14,7 @@ export const registerSchema = z
     password: passwordSchema,
     fullName: z.string().trim().min(2, 'Enter your full name').max(120),
     privacyAccepted: z.literal(true, {
-      errorMap: () => ({ message: 'Accept the privacy notice to create an account' }),
+      error: 'Accept the privacy notice to create an account',
     }),
   })
   .strict();
@@ -66,7 +66,7 @@ export const deleteCandidateAccountSchema = z
   .object({
     password: z.string().min(1, 'Enter your password').max(128),
     confirmation: z.literal('DELETE MY ACCOUNT', {
-      errorMap: () => ({ message: 'Type DELETE MY ACCOUNT exactly to confirm deletion' }),
+      error: 'Type DELETE MY ACCOUNT exactly to confirm deletion',
     }),
   })
   .strict();

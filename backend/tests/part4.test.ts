@@ -339,6 +339,49 @@ describe('Part 4 candidate assistance and redesigned analytics', () => {
     expect(docxCheck.status).toBe(200);
     expect(docxCheck.body.analysis.checks.find((c: { id: string }) => c.id === 'readable-text')?.passed).toBe(true);
     expect(docxCheck.body.analysis.checks.find((c: { id: string }) => c.id === 'contact-email')?.passed).toBe(true);
+
+    // Reject synthetic zip-bomb and traversal DOCX uploads at the HTTP boundary (415)
+    const bombZip = new AdmZip();
+    bombZip.addFile(
+      '[Content_Types].xml',
+      Buffer.from('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>'),
+    );
+    bombZip.addFile('word/document.xml', Buffer.from('<w:document><w:body><w:p><w:r><w:t>Ok</w:t></w:r></w:p></w:body></w:document>'));
+    bombZip.addFile('word/bomb.xml', Buffer.alloc(512 * 1024, 0x41));
+    const bombUpload = await cand1.agent
+      .post('/api/me/resumes')
+      .set('x-csrf-token', cand1.csrf)
+      .attach('file', bombZip.toBuffer(), {
+        filename: 'bomb.docx',
+        contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+    expect(bombUpload.status).toBe(415);
+
+    const traversalZip = new AdmZip();
+    traversalZip.addFile(
+      '[Content_Types].xml',
+      Buffer.from('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>'),
+    );
+    traversalZip.addFile('word/document.xml', Buffer.from('<w:document><w:body><w:p><w:r><w:t>Ok</w:t></w:r></w:p></w:body></w:document>'));
+    traversalZip.addFile('word/safe_placeholder.xml', Buffer.from('evil'));
+    const traversalBuf = Buffer.from(traversalZip.toBuffer());
+    const fromBytes = Buffer.from('word/safe_placeholder.xml', 'utf8');
+    const toBytes = Buffer.from('word/../../../evil001.xml', 'utf8');
+    let offset = 0;
+    while (true) {
+      const idx = traversalBuf.indexOf(fromBytes, offset);
+      if (idx === -1) break;
+      toBytes.copy(traversalBuf, idx);
+      offset = idx + fromBytes.length;
+    }
+    const traversalUpload = await cand1.agent
+      .post('/api/me/resumes')
+      .set('x-csrf-token', cand1.csrf)
+      .attach('file', traversalBuf, {
+        filename: 'traversal.docx',
+        contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+    expect(traversalUpload.status).toBe(415);
   });
 
   it('returns stageBreakdown, topSkills, interviewRatings, and period support on analytics', async () => {

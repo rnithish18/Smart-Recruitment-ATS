@@ -1,4 +1,5 @@
 import path from 'node:path';
+import AdmZip from 'adm-zip';
 import sharp from 'sharp';
 
 export interface FileCheckResult {
@@ -6,6 +7,17 @@ export interface FileCheckResult {
   reason?: string;
   extension?: '.pdf' | '.docx';
 }
+
+export const DOCX_ZIP_LIMITS = {
+  maxEntries: 250,
+  maxTotalUncompressedBytes: 20 * 1024 * 1024,
+  maxEntryUncompressedBytes: 20 * 1024 * 1024,
+  maxCompressionRatio: 100,
+} as const;
+
+export type DocxArchiveCheckResult =
+  | { ok: true; documentXml: Buffer }
+  | { ok: false; reason: string };
 
 export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
@@ -15,6 +27,124 @@ export type ImageCheckResult =
 
 const PDF_MIME = 'application/pdf';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+function isUnsafeZipEntryPath(name: string): boolean {
+  if (!name || name.includes('\0')) return true;
+  if (name.startsWith('/') || name.startsWith('\\')) return true;
+  if (/^[a-zA-Z]:/.test(name)) return true;
+  return name.split(/[/\\]+/).some((segment) => segment === '..');
+}
+
+/**
+ * Validates that a buffer is a well-formed DOCX ZIP archive within strict
+ * entry count, uncompressed byte, compression ratio, and path-safety bounds.
+ */
+export function validateDocxArchive(buffer: Buffer): DocxArchiveCheckResult {
+  const isZip =
+    buffer.length >= 4 &&
+    buffer[0] === 0x50 &&
+    buffer[1] === 0x4b &&
+    buffer[2] === 0x03 &&
+    buffer[3] === 0x04;
+  if (!isZip) {
+    return { ok: false, reason: 'File content is not a valid DOCX document' };
+  }
+
+  let zip: AdmZip;
+  let entries: AdmZip.IZipEntry[];
+  try {
+    zip = new AdmZip(buffer);
+    entries = zip.getEntries();
+  } catch {
+    return { ok: false, reason: 'File content is not a valid DOCX document' };
+  }
+
+  if (entries.length === 0 || entries.length > DOCX_ZIP_LIMITS.maxEntries) {
+    return {
+      ok: false,
+      reason: `DOCX archive exceeds maximum allowed entry count (${DOCX_ZIP_LIMITS.maxEntries})`,
+    };
+  }
+
+  let totalUncompressedBytes = 0;
+  let totalCompressedBytes = 0;
+  let documentEntry: AdmZip.IZipEntry | undefined;
+
+  for (const entry of entries) {
+    const rawName = entry.rawEntryName.toString('utf8');
+    if (isUnsafeZipEntryPath(entry.entryName) || isUnsafeZipEntryPath(rawName)) {
+      return { ok: false, reason: 'DOCX archive contains unsafe entry path' };
+    }
+
+    const posixMode = (entry.header.attr >>> 16) & 0o170000;
+    if (posixMode === 0o120000) {
+      return { ok: false, reason: 'DOCX archive must not contain symbolic links' };
+    }
+
+    const isTemporaryFolder = (entry as unknown as { temporary?: boolean }).temporary === true;
+    if (entry.isDirectory || isTemporaryFolder) {
+      continue;
+    }
+
+    if (entry.header.encrypted) {
+      return { ok: false, reason: 'Encrypted DOCX archives are not supported' };
+    }
+
+    const uncompressedSize = entry.header.size;
+    const compressedSize = entry.header.compressedSize;
+    if (compressedSize > buffer.length || uncompressedSize < 0) {
+      return { ok: false, reason: 'File content is not a valid DOCX document' };
+    }
+    if (uncompressedSize > DOCX_ZIP_LIMITS.maxEntryUncompressedBytes) {
+      return { ok: false, reason: 'DOCX archive uncompressed content exceeds allowed limit' };
+    }
+    if (
+      uncompressedSize > 0 &&
+      (compressedSize === 0 || uncompressedSize / compressedSize > DOCX_ZIP_LIMITS.maxCompressionRatio)
+    ) {
+      return { ok: false, reason: 'DOCX archive exceeds maximum allowed compression ratio' };
+    }
+
+    totalUncompressedBytes += uncompressedSize;
+    totalCompressedBytes += compressedSize;
+    if (totalUncompressedBytes > DOCX_ZIP_LIMITS.maxTotalUncompressedBytes) {
+      return { ok: false, reason: 'DOCX archive uncompressed content exceeds allowed limit' };
+    }
+
+    if (entry.entryName === 'word/document.xml') {
+      documentEntry = entry;
+    }
+  }
+
+  if (
+    totalUncompressedBytes > 0 &&
+    (totalCompressedBytes === 0 ||
+      totalUncompressedBytes / totalCompressedBytes > DOCX_ZIP_LIMITS.maxCompressionRatio)
+  ) {
+    return { ok: false, reason: 'DOCX archive exceeds maximum allowed compression ratio' };
+  }
+
+  if (!documentEntry) {
+    return { ok: false, reason: 'File content is not a valid DOCX document' };
+  }
+
+  try {
+    const documentXml = documentEntry.getData();
+    if (documentXml.length > DOCX_ZIP_LIMITS.maxEntryUncompressedBytes) {
+      return { ok: false, reason: 'DOCX archive uncompressed content exceeds allowed limit' };
+    }
+    if (
+      documentXml.length > 0 &&
+      (documentEntry.header.compressedSize === 0 ||
+        documentXml.length / documentEntry.header.compressedSize > DOCX_ZIP_LIMITS.maxCompressionRatio)
+    ) {
+      return { ok: false, reason: 'DOCX archive exceeds maximum allowed compression ratio' };
+    }
+    return { ok: true, documentXml };
+  } catch {
+    return { ok: false, reason: 'File content is not a valid DOCX document' };
+  }
+}
 
 export function validateResumeBuffer(
   originalName: string,
@@ -45,15 +175,9 @@ export function validateResumeBuffer(
     if (mimeType !== DOCX_MIME) {
       return { ok: false, reason: 'Declared MIME type does not match .docx extension' };
     }
-    // Check ZIP magic bytes PK\x03\x04 and presence of word/document.xml
-    const isZip =
-      buffer.length >= 4 &&
-      buffer[0] === 0x50 &&
-      buffer[1] === 0x4b &&
-      buffer[2] === 0x03 &&
-      buffer[3] === 0x04;
-    if (!isZip || !buffer.includes(Buffer.from('word/document.xml', 'utf8'))) {
-      return { ok: false, reason: 'File content is not a valid DOCX document' };
+    const docxCheck = validateDocxArchive(buffer);
+    if (!docxCheck.ok) {
+      return { ok: false, reason: docxCheck.reason };
     }
     return { ok: true, extension: '.docx' };
   }

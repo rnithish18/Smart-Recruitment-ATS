@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../config/env.js';
 
 export interface OutboundEmail {
@@ -26,7 +26,7 @@ export interface SmtpAdapterConfig {
   user?: string;
   pass?: string;
   from: string;
-  transporter?: Pick<nodemailer.Transporter, 'sendMail'>;
+  transporter?: Pick<Transporter, 'sendMail'>;
 }
 
 export class SimulatedMailAdapter implements MailAdapter {
@@ -43,7 +43,7 @@ export class SimulatedMailAdapter implements MailAdapter {
 export class SmtpMailAdapter implements MailAdapter {
   readonly mode = 'smtp' as const;
   private readonly from: string;
-  private readonly transporter: Pick<nodemailer.Transporter, 'sendMail'>;
+  private readonly transporter: Pick<Transporter, 'sendMail'>;
 
   constructor(config: SmtpAdapterConfig) {
     if (!config.host.trim()) {

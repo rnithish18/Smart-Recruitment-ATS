@@ -37,7 +37,7 @@ test.describe('Part 3 & Part 4 Redesign + Candidate Assistance E2E', () => {
   test('verifies public, candidate (Smart Match, Skill Gap, Resume Check, Practice, 1-click apply), HR, and Admin at 1440px & 390px', async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') {

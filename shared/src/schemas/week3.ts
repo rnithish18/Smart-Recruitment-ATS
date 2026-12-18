@@ -82,7 +82,7 @@ export const offerTemplateSchema = z
   .superRefine((data, ctx) => {
     if (hasMalformedMustacheBraces(data.body)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['body'],
         message: 'Only simple {{placeholder}} tokens are allowed',
       });
@@ -90,7 +90,7 @@ export const offerTemplateSchema = z
     const unknown = findUnknownOfferPlaceholders(data.body);
     if (unknown.length > 0) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['body'],
         message: `Unknown placeholders: ${unknown.map((k) => `{{${k}}}`).join(', ')}`,
       });
@@ -107,7 +107,7 @@ export const updateOfferTemplateSchema = z
     if (data.body === undefined) return;
     if (hasMalformedMustacheBraces(data.body)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['body'],
         message: 'Only simple {{placeholder}} tokens are allowed',
       });
@@ -115,7 +115,7 @@ export const updateOfferTemplateSchema = z
     const unknown = findUnknownOfferPlaceholders(data.body);
     if (unknown.length > 0) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['body'],
         message: `Unknown placeholders: ${unknown.map((k) => `{{${k}}}`).join(', ')}`,
       });
@@ -228,7 +228,7 @@ export const shareInterviewSummarySchema = z
   .superRefine((data, ctx) => {
     if (data.shareWithCandidate && (!data.summary || data.summary.trim().length < 5)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['summary'],
         message: 'Write a short candidate-safe summary (at least 5 characters) before sharing',
       });
@@ -247,7 +247,7 @@ export const reviewOnboardingDocumentSchema = z
   .superRefine((data, ctx) => {
     if (data.action === 'REQUEST_REUPLOAD' && (!data.note || data.note.trim().length < 5)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['note'],
         message: 'Enter a clear reason before requesting re-upload',
       });
@@ -275,7 +275,7 @@ export const reviewOnboardingFormSchema = z
   .superRefine((data, ctx) => {
     if (data.action === 'REQUEST_CHANGES' && (!data.note || data.note.trim().length < 5)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['note'],
         message: 'Enter a clear reason before requesting changes',
       });
@@ -294,7 +294,7 @@ export const candidateEducationSchema = z
   .superRefine((data, ctx) => {
     if (data.endYear != null && data.endYear < data.startYear) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['endYear'],
         message: 'End year cannot be earlier than start year',
       });

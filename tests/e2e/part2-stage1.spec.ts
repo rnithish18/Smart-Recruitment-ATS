@@ -95,7 +95,9 @@ test.describe('Part 2 Level 4 Stage 1 E2E', () => {
     // Switch to Hindi and confirm nav + reload persistence
     await page.getByRole('button', { name: 'हिन्दी', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
-    await expect(page.getByRole('link', { name: 'मेरे आवेदन' })).toBeVisible();
+    await expect(
+      page.getByTestId('sidebar-scroll-area').getByRole('link', { name: 'मेरे आवेदन' }),
+    ).toBeVisible();
 
     await page.goto('/candidate/referrals');
     await expect(page.getByRole('heading', { name: 'उम्मीदवार रेफरल' })).toBeVisible();

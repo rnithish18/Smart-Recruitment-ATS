@@ -23,9 +23,7 @@ export const acceptOfferSignatureSchema = z
   .object({
     typedName: z.string().trim().min(2, 'Enter your full name to sign the offer').max(140),
     acknowledged: z.literal(true, {
-      errorMap: () => ({
-        message: 'Confirm your typed electronic signature before accepting the offer',
-      }),
+      error: 'Confirm your typed electronic signature before accepting the offer',
     }),
   })
   .strict();
@@ -92,9 +90,7 @@ export const submitReferenceResponseSchema = z
       .min(10, 'Provide at least 10 characters of reference feedback')
       .max(2000),
     consentConfirmed: z.literal(true, {
-      errorMap: () => ({
-        message: 'Confirm consent to share your feedback with the hiring company',
-      }),
+      error: 'Confirm consent to share your feedback with the hiring company',
     }),
   })
   .strict();

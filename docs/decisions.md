@@ -162,5 +162,27 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Opt-in and zero-ranking rules prevent covert talent scraping and automated scoring bias; gating thin hiring forecasts keeps analytics truthful; storing plain typed acknowledgment metadata creates traceability without overclaiming statutory e-signature status; server-only answer keys prevent client inspection tricks; hashing reference tokens avoids credential exposure in DB snapshots or logs; and keeping speech recognition local respects candidate privacy and free-tier storage limits.
 - **Trade-off:** Speech practice dictation relies on browsers that implement `SpeechRecognition` (falling back gracefully to text notes where unavailable), and candidates can submit each fixed-key assessment once per assessment record.
 
+## 33. Dependency Security Upgrades & DOCX Archive Hardening
+
+- **Choice:**
+  1. Upgraded runtime dependencies to patched major releases: `adm-zip` (`0.5.16` -> `0.6.1`, removing `@types/adm-zip` in favor of native types), `zod` (`3.25.76` -> `4.6.7` across `shared/`, `backend/`, and `frontend/`, paired with `@hookform/resolvers` `4.1.3` -> `5.9.2` and `react-hook-form` `^7.55.0`), and `nodemailer` (`6.10.1` -> `10.6.7`, removing `@types/nodemailer` and using named `Transporter` type imports in `backend/src/services/mailAdapter.ts`).
+  2. Added `validateDocxArchive` and `DOCX_ZIP_LIMITS` in `backend/src/utils/fileCheck.ts` and reused them in both `validateResumeBuffer` (upload boundary) and `extractResumeTextInMemory` (`backend/src/utils/resumeParser.ts`): enforces max `250` archive entries, max `20 MB` per-entry and total uncompressed size, max `100:1` compression ratio, Unix symlink rejection (`0o120000`), encrypted-entry rejection, and path-safety checks (`..`, leading `/` or `\`, drive prefixes, null bytes) on both `entryName` and `rawEntryName`, followed by bounded decompression of `word/document.xml`. Outbound analytics exports in `backend/src/utils/xlsx.ts` only construct new archives in memory from vetted JSON reports.
+  3. Left the test runner `vitest` (`3.2.7`, with `@vitest/mocker` and `tinypool`) at `^3.0.9`.
+- **Why (including unfixed advisory reachability):**
+  - Upgrading `adm-zip`, `zod`, and `nodemailer` eliminates every runtime and high-severity advisory (`npm audit --omit=dev` reports `0 vulnerabilities`) while keeping validation messages, upload size limits (`4 MB` production / `5 MB` dev/test), and Node `>=20` compatibility intact.
+  - Upgrading `vitest` to `5.1.2` spans two breaking major releases (`v4` and `v5`) and raises Node's `engines` floor to `^22.12.0 || ^24.0.0 || >=26.0.0` (dropping Node 20 and Node 22.0–22.11). None of the remaining advisories are reachable in our deployment:
+    - **`vitest`, `@vitest/mocker`, and `tinypool`** are strictly `devDependencies`; they are omitted in `NODE_ENV=production`, never bundled into `backend/dist`, `shared/dist`, or `frontend/dist`, and never shipped to Vercel or Render runtime processes.
+    - **`tinypool <= 2.1.1` (`GHSA-5gmw-xhrv-c9v3`, `GHSA-85c8-ppgw-ccpr` — critical):** Prototype Pollution -> RCE requires attacker-controlled `Tinypool` worker `options` or `run()` options. Local and CI tests only run against static checked-in `vitest.config.ts` options.
+    - **`@vitest/mocker <= 4.1.11` & `vitest 0.0.95 - 4.1.10` (`GHSA-82fw-gwwq-j7x9`, `GHSA-qxg6-89mg-rqv8` — moderate):** Redirect mock path traversal and manual mock RPC code injection require an active Vite dev/test RPC server exposed to untrusted clients. We run `vitest run` strictly as an ephemeral local/CI CLI command, never exposed on any network server.
+- **Trade-off:** Retaining `vitest` at `3.2.7` leaves 3 dev-only audit findings (`1 moderate, 2 critical`) visible in full workspace `npm audit` output until a coordinated `vitest` v5 migration is scheduled with Node `>=22.12` enforcement; production deployments remain free of known vulnerabilities.
+- **Audit Summary (Before):**
+  - `6 vulnerabilities (1 moderate, 3 high, 2 critical)`:
+    - `adm-zip <= 0.6.0` (high): `GHSA-vwc7-r8mq-g2x9`, `GHSA-7q85-xj36-vmfc`, `GHSA-rcw4-f5rp-g42v`, `GHSA-j5f4-cc29-5x44`, `GHSA-p634-w6r4-rjp2`, `GHSA-c6fg-446q-cg94`, `GHSA-8238-w5pm-2374`, `GHSA-xcpc-8h2w-3j85`
+    - `nodemailer <= 10.1.3` (high): 22 advisories including `GHSA-rcmh-qjqh-p98v`, `GHSA-p6gq-j5cr-w38f`, `GHSA-2x7j-588g-ccc2`, `GHSA-v53p-9fqp-m79j`, `GHSA-r7g4-qg5f-qqm2`, `GHSA-6vj9-mwq6-2f5v`
+    - `zod < 4.6.6` (high): `GHSA-mrhx-c7xc-m3w5`
+    - `@vitest/mocker <= 4.1.11` / `vitest 0.0.95 - 4.1.10` / `tinypool <= 2.1.1` (1 moderate, 2 critical): `GHSA-82fw-gwwq-j7x9`, `GHSA-qxg6-89mg-rqv8`, `GHSA-5gmw-xhrv-c9v3`, `GHSA-85c8-ppgw-ccpr`
+- **Audit Summary (After):**
+  - `npm audit --omit=dev`: `found 0 vulnerabilities`
+  - `npm audit`: `3 vulnerabilities (1 moderate, 2 critical)` — strictly dev-only `@vitest/mocker <= 4.1.11` (`GHSA-82fw-gwwq-j7x9`, `GHSA-qxg6-89mg-rqv8`), `tinypool <= 2.1.1` (`GHSA-5gmw-xhrv-c9v3`, `GHSA-85c8-ppgw-ccpr`), and `vitest 0.0.95 - 4.1.10`.
 
 
