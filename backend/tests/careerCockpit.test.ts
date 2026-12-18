@@ -435,17 +435,29 @@ describe('Candidate Career Cockpit Unit & Integration Tests', () => {
     it('enforces Career assistant rate limit cleanly', async () => {
       const rateUser = await loginAs(candRateEmail, pw);
       let got429 = false;
-      for (let i = 0; i < 23; i += 1) {
-        const res = await rateUser.agent
-          .post('/api/me/assistant/messages')
-          .set('x-csrf-token', rateUser.csrf)
-          .send({ content: `Ping ${i}` });
-        if (res.status === 429) {
-          got429 = true;
-          expect(res.body.error.code).toBe('RATE_LIMITED');
-          break;
+      const first = await rateUser.agent
+        .post('/api/me/assistant/messages')
+        .set('x-csrf-token', rateUser.csrf)
+        .send({ content: 'Ping 0' });
+      expect(first.status).toBe(201);
+
+      for (let batch = 0; batch < 5 && !got429; batch += 1) {
+        const responses = await Promise.all(
+          Array.from({ length: 5 }, (_, idx) =>
+            rateUser.agent
+              .post('/api/me/assistant/messages')
+              .set('x-csrf-token', rateUser.csrf)
+              .send({ content: `Ping ${batch * 5 + idx + 1}` }),
+          ),
+        );
+        for (const res of responses) {
+          if (res.status === 429) {
+            got429 = true;
+            expect(res.body.error.code).toBe('RATE_LIMITED');
+            break;
+          }
+          expect(res.status).toBe(201);
         }
-        expect(res.status).toBe(201);
       }
       expect(got429).toBe(true);
     });

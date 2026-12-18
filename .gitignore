@@ -21,6 +21,7 @@ build/
 # Uploads and runtime data (private, never commit)
 uploads/
 backend/uploads/
+backups/
 
 # Logs
 logs/

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
@@ -32,6 +33,15 @@ export function createApp() {
 
   app.set('trust proxy', env.TRUST_PROXY);
 
+  app.use((req, res, next) => {
+    const incoming = req.header('x-request-id');
+    const requestId =
+      incoming && /^[a-zA-Z0-9._-]{8,64}$/.test(incoming) ? incoming : crypto.randomUUID();
+    req.id = requestId;
+    res.setHeader('X-Request-Id', requestId);
+    next();
+  });
+
   app.use(
     helmet({
       strictTransportSecurity: {
@@ -56,6 +66,7 @@ export function createApp() {
     app.use(
       pinoHttp({
         logger,
+        genReqId: (req) => req.id ?? crypto.randomUUID(),
         serializers: {
           req: (req) => ({
             id: req.id,

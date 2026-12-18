@@ -24,15 +24,32 @@ const server = app.listen(env.PORT, () => {
 
 attachSocketServer(server);
 
-async function shutdown() {
+let shuttingDown = false;
+
+async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ signal }, 'Graceful shutdown initiated');
+
+  const forceExitTimer = setTimeout(() => {
+    logger.warn({ signal }, 'Forced exit after shutdown grace timeout');
+    process.exit(1);
+  }, 10_000);
+  forceExitTimer.unref();
+
   stopWorker();
   await closeSocketServer();
+  server.closeIdleConnections?.();
   server.close(async () => {
-    await prisma.$disconnect();
-    await pgPool.end();
-    process.exit(0);
+    try {
+      await prisma.$disconnect();
+      await pgPool.end();
+    } finally {
+      clearTimeout(forceExitTimer);
+      process.exit(0);
+    }
   });
 }
 
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));

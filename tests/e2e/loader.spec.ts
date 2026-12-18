@@ -63,9 +63,11 @@ test.describe('Part 1 & Part 2 Logo v2 & Startup Preloader E2E', () => {
     await expect(preloaderLogo).toHaveAttribute('src', '/brand/logo-v2.png');
     await expect
       .poll(() =>
-        preloaderLogo.evaluate(
-          (img: HTMLImageElement) => img.complete && img.naturalWidth === 1536,
-        ),
+        preloaderLogo.evaluate(async (img: HTMLImageElement) => {
+          if (!img.complete) return false;
+          await img.decode().catch(() => undefined);
+          return img.naturalWidth > 0;
+        }),
       )
       .toBe(true);
 

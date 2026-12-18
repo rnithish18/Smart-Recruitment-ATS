@@ -147,7 +147,22 @@ Check each provider's current pricing and free-tier docs when creating your acco
 
 ---
 
-## Troubleshooting
+## Troubleshooting & Observability (Render Logs)
 
+When an API request fails, every JSON error response includes `error.requestId` and an `X-Request-Id` response header. In the Render **Logs** tab:
+- **Trace a failed request:** Filter Render logs by the `requestId` returned in the browser network tab or `X-Request-Id` header. Pino redacts passwords, tokens, cookies, emails, and document contents automatically (`[REDACTED]`).
+- **Database connectivity errors (`503 DATABASE_UNAVAILABLE`):** Look for `Database connectivity error` (`P1001` / `P1002` / `ECONNREFUSED`). This usually indicates Neon compute is waking up or `DATABASE_URL` needs `sslmode=require`.
+- **Rate limiting (`429 RATE_LIMITED`):** Confirm `TRUST_PROXY=2` is set on Render so rate limits key on the real client IP rather than Vercel's proxy IP.
 - **Render build fails with `Cannot find module 'vitest'` or `Cannot find name 'URL'`:** Render sets `NODE_ENV=production` during the build phase, causing `npm ci` to skip `devDependencies`. Production builds in `shared/` and `backend/` now use `tsconfig.build.json` (excluding test files and test directories), `shared` includes the built-in `"DOM"` lib for `URL`, `prisma`, `typescript`, and backend runtime `@types/*` packages live in `dependencies` so `prisma migrate deploy` and `tsc` work without `devDependencies`, and `render.yaml` also passes `npm ci --include=dev` as a safety net. You can reproduce the Render build and `/healthz` startup locally with `npm run verify:render-build`.
 - **Real-time chat falls back to 10s polling:** Vercel rewrites do not proxy persistent WebSocket connections. Set `SOCKET_PUBLIC_URL` (or rely on Render's built-in `RENDER_EXTERNAL_URL`) and ensure `ALLOWED_ORIGINS` matches your Vercel address and `vercel.json` CSP `connect-src` allows your Render origin. If corporate networks block WebSockets, application messaging automatically falls back to HTTP `POST` and `10s` polling without interrupting delivery.
+
+---
+
+## Optional Keep-Awake Monitor (Free Tier)
+
+Render's free web service spins down after 15 minutes of inactivity. If you want to keep the demo warm during presentation days without upgrading plans, you can point an external uptime monitor at `GET https://<your-vercel-domain>/healthz` (or the Render `/healthz` URL) every **10 minutes**.
+
+**Tradeoffs to weigh first:**
+- **Free instance hours:** Keeping a service awake 24/7 uses ~720–744 instance hours/month, which can exhaust Render's monthly free instance-hour allowance if left enabled all month. Turn the monitor off after your presentation window.
+- **Neon compute wake-ups:** `/healthz` runs `SELECT 1` against PostgreSQL, so pinging every 10 minutes also keeps Neon compute active and consumes Neon compute-hour quota.
+- **Production recommendation:** For real candidates, upgrade to an always-on Render plan rather than relying on keep-awake pings.
