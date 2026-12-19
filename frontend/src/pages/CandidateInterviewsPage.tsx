@@ -28,6 +28,7 @@ import {
 import { Link } from 'react-router-dom';
 import type { InterviewStatus } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
+import { CandidateSlotProposalsSection } from '../components/CandidateSlotProposalsSection';
 import {
   Badge,
   Button,
@@ -316,15 +317,6 @@ export function CandidateInterviewsPage() {
                   <ExternalLink className="h-3.5 w-3.5" />
                   Add to Google Calendar
                 </a>
-                <a
-                  href={buildGoogleCalendarUrl(iv)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  Add to Google Calendar
-                </a>
                 <Link
                   to={`/candidate/practice?jobId=${encodeURIComponent(iv.jobId)}`}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-primary)] hover:bg-[var(--color-sunken)]"
@@ -461,6 +453,12 @@ export function CandidateInterviewsPage() {
             </div>
           </div>
         </section>
+
+        <CandidateSlotProposalsSection
+          onSlotConfirmed={() => {
+            void refetch();
+          }}
+        />
 
         {isLoading && <TableSkeleton rows={4} />}
         {isError && (

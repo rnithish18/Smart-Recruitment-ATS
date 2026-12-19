@@ -17,7 +17,7 @@ export async function listCompanyStaff(companyId: string | null) {
   return { data: users };
 }
 
-function validateLinkOrLocation(type: InterviewType, locationOrLink: string) {
+export function validateLinkOrLocation(type: InterviewType, locationOrLink: string) {
   if (type === 'VIDEO') {
     try {
       const url = new URL(locationOrLink);
@@ -37,7 +37,7 @@ function validateLinkOrLocation(type: InterviewType, locationOrLink: string) {
   }
 }
 
-async function assertNoOverlap(params: {
+export async function assertNoOverlap(params: {
   tx: Prisma.TransactionClient;
   candidateId: string;
   participantIds: string[];

@@ -1,19 +1,40 @@
 import { Router } from 'express';
 import {
   cancelInterviewSchema,
+  chooseInterviewSlotSchema,
   createInterviewSchema,
+  createInterviewSlotBatchSchema,
   interviewFeedbackSchema,
+  requestNewInterviewSlotsSchema,
   rescheduleInterviewSchema,
   shareInterviewSummarySchema,
   updateInterviewChecklistSchema,
 } from '@ats/shared';
 import * as interviewController from '../controllers/interviewController.js';
+import * as interviewSlotController from '../controllers/interviewSlotController.js';
 import { requireRole } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 
 export const interviewRouter = Router();
 
 interviewRouter.get('/staff', requireRole('HR', 'ADMIN'), interviewController.listStaff);
+interviewRouter.get(
+  '/me/interview-slots',
+  requireRole('CANDIDATE'),
+  interviewSlotController.listCandidateSlotBatches,
+);
+interviewRouter.post(
+  '/me/interview-slots/:batchId/choose',
+  requireRole('CANDIDATE'),
+  validateBody(chooseInterviewSlotSchema),
+  interviewSlotController.chooseCandidateInterviewSlot,
+);
+interviewRouter.post(
+  '/me/interview-slots/:batchId/request-new-times',
+  requireRole('CANDIDATE'),
+  validateBody(requestNewInterviewSlotsSchema),
+  interviewSlotController.requestNewCandidateInterviewSlots,
+);
 interviewRouter.get('/me/interviews', requireRole('CANDIDATE'), interviewController.listMyInterviews);
 interviewRouter.put(
   '/me/interviews/:id/checklist',
@@ -25,6 +46,23 @@ interviewRouter.get(
   '/me/interviews/:id/ics',
   requireRole('CANDIDATE'),
   interviewController.downloadMyInterviewIcs,
+);
+
+interviewRouter.get(
+  '/interview-slots',
+  requireRole('HR', 'ADMIN'),
+  interviewSlotController.listCompanySlotBatches,
+);
+interviewRouter.post(
+  '/interview-slots',
+  requireRole('HR', 'ADMIN'),
+  validateBody(createInterviewSlotBatchSchema),
+  interviewSlotController.proposeInterviewSlots,
+);
+interviewRouter.post(
+  '/interview-slots/:batchId/cancel',
+  requireRole('HR', 'ADMIN'),
+  interviewSlotController.cancelInterviewSlotBatch,
 );
 
 interviewRouter.get('/interviews', requireRole('HR', 'ADMIN'), interviewController.listInterviews);

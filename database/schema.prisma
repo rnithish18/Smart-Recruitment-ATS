@@ -164,6 +164,21 @@ enum ReferenceRequestStatus {
   CANCELLED
 }
 
+enum InterviewSlotBatchStatus {
+  OPEN
+  CONFIRMED
+  NEW_TIMES_REQUESTED
+  EXPIRED
+  CANCELLED
+}
+
+enum InterviewSlotOptionStatus {
+  AVAILABLE
+  SELECTED
+  EXPIRED
+  CANCELLED
+}
+
 model Role {
   code  String @id @db.VarChar(32)
   label String @db.VarChar(64)
@@ -194,6 +209,7 @@ model Company {
   assessments          Assessment[]
   referenceRequests    ReferenceRequest[]
   offerSignatureAudits OfferSignatureAudit[]
+  interviewSlotBatches InterviewSlotBatch[]
 
   @@map("companies")
 }
@@ -262,6 +278,8 @@ model User {
   assessmentSubmissions  AssessmentSubmission[]
   requestedReferences    ReferenceRequest[]      @relation("ReferenceRequester")
   offerSignatureAudits   OfferSignatureAudit[]
+  createdSlotBatches     InterviewSlotBatch[]    @relation("SlotBatchCreator")
+  slotParticipations     InterviewSlotParticipant[]
 
   @@index([companyId])
   @@index([roleCode])
@@ -431,6 +449,7 @@ model Application {
   referral           CandidateReferral?
   assessmentSubmissions AssessmentSubmission[]
   referenceRequests  ReferenceRequest[]
+  interviewSlotBatches InterviewSlotBatch[]
 
   @@unique([jobId, candidateId])
   @@index([jobId])
@@ -482,6 +501,7 @@ model Interview {
   participants InterviewParticipant[]
   feedback     InterviewFeedback[]
   prepChecklists InterviewPreparationChecklist[]
+  sourceSlotBatch InterviewSlotBatch?
 
   @@index([applicationId])
   @@index([status])
@@ -1071,4 +1091,60 @@ model ReferenceRequest {
   @@index([applicationId])
   @@index([companyId, status])
   @@map("reference_requests")
+}
+
+model InterviewSlotBatch {
+  id                   String                   @id @default(uuid()) @db.Uuid
+  applicationId        String                   @map("application_id") @db.Uuid
+  companyId            String                   @map("company_id") @db.Uuid
+  createdBy            String                   @map("created_by") @db.Uuid
+  title                String                   @db.VarChar(160)
+  type                 InterviewType
+  timeZone             String                   @map("time_zone") @db.VarChar(64)
+  locationOrLink       String                   @map("location_or_link") @db.VarChar(500)
+  status               InterviewSlotBatchStatus @default(OPEN)
+  expiresAt            DateTime                 @map("expires_at") @db.Timestamptz(6)
+  candidateNote        String?                  @map("candidate_note") @db.Text
+  confirmedInterviewId String?                  @unique @map("confirmed_interview_id") @db.Uuid
+  createdAt            DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application        Application                @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  company            Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  creator            User                       @relation("SlotBatchCreator", fields: [createdBy], references: [id])
+  confirmedInterview Interview?                 @relation(fields: [confirmedInterviewId], references: [id], onDelete: SetNull)
+  participants       InterviewSlotParticipant[]
+  options            InterviewSlotOption[]
+
+  @@index([applicationId])
+  @@index([companyId, status])
+  @@index([status, expiresAt])
+  @@map("interview_slot_batches")
+}
+
+model InterviewSlotParticipant {
+  batchId String @map("batch_id") @db.Uuid
+  userId  String @map("user_id") @db.Uuid
+
+  batch InterviewSlotBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  user  User               @relation(fields: [userId], references: [id])
+
+  @@id([batchId, userId])
+  @@index([userId])
+  @@map("interview_slot_participants")
+}
+
+model InterviewSlotOption {
+  id       String                    @id @default(uuid()) @db.Uuid
+  batchId  String                    @map("batch_id") @db.Uuid
+  startsAt DateTime                  @map("starts_at") @db.Timestamptz(6)
+  endsAt   DateTime                  @map("ends_at") @db.Timestamptz(6)
+  status   InterviewSlotOptionStatus @default(AVAILABLE)
+  chosenAt DateTime?                 @map("chosen_at") @db.Timestamptz(6)
+
+  batch InterviewSlotBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId])
+  @@index([startsAt, endsAt])
+  @@map("interview_slot_options")
 }

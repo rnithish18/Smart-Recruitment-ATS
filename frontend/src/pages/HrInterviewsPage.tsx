@@ -14,9 +14,10 @@ import {
   addWeeks,
 } from 'date-fns';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { InterviewStatus, InterviewType, PaginatedResponse, Recommendation } from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
+import { HrSlotProposalsSection } from '../components/HrSlotProposalsSection';
 import {
   Badge,
   Button,
@@ -34,6 +35,7 @@ import {
   type BadgeTone,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 
 interface InterviewRow {
@@ -283,6 +285,10 @@ export function HrInterviewsPage() {
     return days;
   }, [cursorDate]);
 
+  const { t } = useLanguage();
+  const [searchParams] = useSearchParams();
+  const [proposeSignal, setProposeSignal] = useState(0);
+
   const openScheduleModal = () => {
     setActionError(null);
     const firstApp = interviewAppsQuery.data?.data[0];
@@ -318,6 +324,13 @@ export function HrInterviewsPage() {
           >
             List
           </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setProposeSignal((n) => n + 1)}
+          >
+            {t('slots.hrProposeButton')}
+          </Button>
           <Button variant="primary" size="sm" onClick={openScheduleModal}>
             Schedule interview
           </Button>
@@ -333,6 +346,14 @@ export function HrInterviewsPage() {
             onRetry={() => interviewsQuery.refetch()}
           />
         )}
+
+        <HrSlotProposalsSection
+          openSignal={proposeSignal}
+          initialApplicationId={searchParams.get('proposeAppId')}
+          onConfirmedInterviewChanged={() => {
+            void interviewsQuery.refetch();
+          }}
+        />
 
         {view !== 'list' && (
           <div className="saas-card flex items-center justify-between px-4 py-2.5">

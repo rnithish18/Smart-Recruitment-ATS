@@ -36,6 +36,23 @@ export type InterviewType = z.infer<typeof InterviewTypeSchema>;
 export const InterviewStatusSchema = z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED']);
 export type InterviewStatus = z.infer<typeof InterviewStatusSchema>;
 
+export const InterviewSlotBatchStatusSchema = z.enum([
+  'OPEN',
+  'CONFIRMED',
+  'NEW_TIMES_REQUESTED',
+  'EXPIRED',
+  'CANCELLED',
+]);
+export type InterviewSlotBatchStatus = z.infer<typeof InterviewSlotBatchStatusSchema>;
+
+export const InterviewSlotOptionStatusSchema = z.enum([
+  'AVAILABLE',
+  'SELECTED',
+  'EXPIRED',
+  'CANCELLED',
+]);
+export type InterviewSlotOptionStatus = z.infer<typeof InterviewSlotOptionStatusSchema>;
+
 export const RecommendationSchema = z.enum(['STRONG_YES', 'YES', 'NO', 'STRONG_NO']);
 export type Recommendation = z.infer<typeof RecommendationSchema>;
 

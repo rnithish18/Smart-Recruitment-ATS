@@ -13,6 +13,7 @@ export default defineConfig({
       'lucide-react',
       'socket.io-client',
       'date-fns',
+      '@date-fns/tz',
     ],
   },
   build: {
