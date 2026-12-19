@@ -403,7 +403,13 @@ export function HrApplicationDetailPage() {
                   content: (
                     <div className="space-y-4">
                       {app.status === 'INTERVIEW' && (
-                        <div className="flex justify-end">
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Link
+                            to={`/hr/interviews?proposeAppId=${encodeURIComponent(app.id)}`}
+                            className="inline-flex min-h-[38px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                          >
+                            Propose time slots
+                          </Link>
                           <Link
                             to="/hr/interviews"
                             className="inline-flex min-h-[38px] items-center rounded-[10px] px-4 text-[13px] font-medium text-white"

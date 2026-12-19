@@ -63,6 +63,13 @@ async function checkIntegrity() {
     issues.push(`Interviews with ends_at <= starts_at: ${badInterviewTimes.length}`);
   }
 
+  const badSlotTimes = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM interview_slot_options WHERE ends_at <= starts_at
+  `;
+  if (badSlotTimes.length > 0) {
+    issues.push(`Interview slot options with ends_at <= starts_at: ${badSlotTimes.length}`);
+  }
+
   if (issues.length > 0) {
     console.error('Data integrity check failed:\n' + issues.map((i) => `- ${i}`).join('\n'));
     process.exit(1);
