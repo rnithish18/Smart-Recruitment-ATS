@@ -26,6 +26,8 @@ export function FileUpload({
   const resolvedHint = hint ?? `PDF or DOCX up to ${maxUploadMb} MB`;
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
+  const errorId = `${inputId}-error`;
+  const hintId = `${inputId}-hint`;
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -48,7 +50,7 @@ export function FileUpload({
           <p className="truncate text-[14px] text-[var(--color-text)]">
             {fileName ?? 'No file selected'}
           </p>
-          <p className="text-[12px] text-[var(--color-text-muted)]">{resolvedHint}</p>
+          <p id={hintId} className="text-[12px] text-[var(--color-text-muted)]">{resolvedHint}</p>
         </div>
         <input
           ref={inputRef}
@@ -56,6 +58,8 @@ export function FileUpload({
           type="file"
           accept={accept}
           disabled={disabled}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : hintId}
           onChange={handleChange}
           className="sr-only"
         />
@@ -71,7 +75,7 @@ export function FileUpload({
         </Button>
       </div>
       {error && (
-        <p role="alert" className="text-[12px] text-[var(--color-danger)]">
+        <p id={errorId} role="alert" className="text-[12px] text-[var(--color-danger)]">
           {error}
         </p>
       )}

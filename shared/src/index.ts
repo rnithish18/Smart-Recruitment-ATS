@@ -1,3 +1,5 @@
+import './zodCompat.js';
+export * from './zodCompat.js';
 export * from './enums.js';
 export * from './types.js';
 export * from './transitions.js';
