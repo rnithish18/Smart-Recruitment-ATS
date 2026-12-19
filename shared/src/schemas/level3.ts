@@ -1,3 +1,4 @@
+import '../zodCompat.js';
 import { z } from 'zod';
 
 export const CompanyVerificationStatusSchema = z.enum([

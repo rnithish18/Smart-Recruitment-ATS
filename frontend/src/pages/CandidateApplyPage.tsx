@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { submitApplicationSchema } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
   Button,
@@ -31,8 +32,11 @@ export function CandidateApplyPage() {
   const [coverNote, setCoverNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ resumeId?: string; coverNote?: string }>({});
 
   const startedRef = useRef<string | null>(null);
+  const resumeTriggerRef = useRef<HTMLButtonElement>(null);
+  const coverNoteRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (jobId && startedRef.current !== jobId) {
@@ -73,16 +77,36 @@ export function CandidateApplyPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const effectiveResumeId = resumeId === 'NONE' ? '' : resumeId;
+    const trimmedNote = coverNote.trim();
+    const parsed = submitApplicationSchema.safeParse({
+      resumeId: effectiveResumeId,
+      coverNote: trimmedNote || undefined,
+    });
+    if (!parsed.success) {
+      const nextErrors: { resumeId?: string; coverNote?: string } = {};
+      for (const iss of parsed.error.issues) {
+        const key = iss.path[0];
+        if (key === 'resumeId' && !nextErrors.resumeId) nextErrors.resumeId = iss.message;
+        if (key === 'coverNote' && !nextErrors.coverNote) nextErrors.coverNote = iss.message;
+      }
+      setFieldErrors(nextErrors);
+      if (nextErrors.resumeId) {
+        resumeTriggerRef.current?.focus();
+      } else if (nextErrors.coverNote) {
+        coverNoteRef.current?.focus();
+      }
+      return;
+    }
+
+    setFieldErrors({});
     setSubmitting(true);
     try {
       const res = await apiRequest<{ application: { id: string } }>(
         `/api/me/jobs/${jobId}/applications`,
         {
           method: 'POST',
-          body: JSON.stringify({
-            resumeId,
-            coverNote: coverNote.trim() || undefined,
-          }),
+          body: JSON.stringify(parsed.data),
         },
       );
       await queryClient.invalidateQueries({ queryKey: ['candidate'] });
@@ -133,19 +157,30 @@ export function CandidateApplyPage() {
             />
           ) : (
             <form
+              noValidate
               onSubmit={handleSubmit}
               className="saas-card space-y-4 p-6"
             >
               {error && <ErrorState message={error} />}
 
               <Select
+                ref={resumeTriggerRef}
                 label="Resume"
-                value={resumeId}
-                onValueChange={setResumeId}
-                options={resumesQuery.data.data.map((r) => ({
-                  value: r.id,
-                  label: r.label ? `${r.label} (${r.originalName})` : r.originalName,
-                }))}
+                value={resumeId || 'NONE'}
+                onValueChange={(val) => {
+                  setResumeId(val);
+                  if (fieldErrors.resumeId) {
+                    setFieldErrors((prev) => ({ ...prev, resumeId: undefined }));
+                  }
+                }}
+                error={fieldErrors.resumeId}
+                options={[
+                  { value: 'NONE', label: 'Select a resume' },
+                  ...resumesQuery.data.data.map((r) => ({
+                    value: r.id,
+                    label: r.label ? `${r.label} (${r.originalName})` : r.originalName,
+                  })),
+                ]}
               />
 
               <div className="space-y-1.5">
@@ -183,11 +218,17 @@ export function CandidateApplyPage() {
               </div>
 
               <Textarea
+                ref={coverNoteRef}
                 label="Cover note (optional)"
                 rows={5}
-                maxLength={2000}
                 value={coverNote}
-                onChange={(e) => setCoverNote(e.target.value)}
+                onChange={(e) => {
+                  setCoverNote(e.target.value);
+                  if (fieldErrors.coverNote && e.target.value.trim().length <= 2000) {
+                    setFieldErrors((prev) => ({ ...prev, coverNote: undefined }));
+                  }
+                }}
+                error={fieldErrors.coverNote}
                 hint={`${coverNote.length}/2000 characters`}
               />
 

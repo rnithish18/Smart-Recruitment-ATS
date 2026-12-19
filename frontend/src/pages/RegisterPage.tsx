@@ -134,9 +134,12 @@ export function RegisterPage() {
                   control={control}
                   render={({ field }) => (
                     <Checkbox
+                      ref={field.ref}
                       id="privacy-consent"
                       label=""
                       aria-label="I accept the Privacy notice and consent to recruitment data processing"
+                      aria-invalid={errors.privacyAccepted ? true : undefined}
+                      aria-describedby={errors.privacyAccepted ? 'privacy-consent-error' : undefined}
                       checked={field.value === true}
                       onCheckedChange={(checked) => field.onChange(checked)}
                     />
@@ -157,7 +160,11 @@ export function RegisterPage() {
                 </label>
               </div>
               {errors.privacyAccepted?.message && (
-                <p role="alert" className="text-[12px] font-medium text-[var(--color-danger)]">
+                <p
+                  id="privacy-consent-error"
+                  role="alert"
+                  className="text-[12px] font-medium text-[var(--color-danger)]"
+                >
                   {errors.privacyAccepted.message}
                 </p>
               )}

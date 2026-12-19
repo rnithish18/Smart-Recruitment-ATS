@@ -54,6 +54,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       if (user) {
         apiRequest('/api/me/language', {
           method: 'PATCH',
+          keepalive: true,
           body: JSON.stringify({ language: next }),
         }).catch(() => undefined);
       }

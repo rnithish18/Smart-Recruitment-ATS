@@ -208,6 +208,8 @@ export function CandidateProfilePage() {
     register,
     handleSubmit,
     reset,
+    setError,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<z.input<typeof formSchema>, unknown, FormValues>({
     resolver: zodResolver(formSchema),
@@ -254,7 +256,8 @@ export function CandidateProfilePage() {
       .map((s) => s.trim())
       .filter(Boolean);
     if (skills.length === 0) {
-      setFormError('Add at least one skill');
+      setError('skillsText', { type: 'manual', message: 'Add at least one skill' });
+      setFocus('skillsText');
       return;
     }
 
@@ -833,6 +836,7 @@ export function CandidateProfilePage() {
               )}
               {profileQuery.data && (
                 <form
+                  noValidate
                   onSubmit={handleSubmit(onSaveProfile)}
                   className="saas-card space-y-4 p-6"
                 >

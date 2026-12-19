@@ -75,7 +75,9 @@ export function HrJobEditorPage() {
       description: '',
       requirements: '',
       skills: [],
-      minExperienceYears: undefined,
+      minExperienceYears: '',
+      salaryMin: '',
+      salaryMax: '',
       salaryCurrency: 'INR',
       openingsCount: 1,
       closingAt: '',
@@ -95,9 +97,9 @@ export function HrJobEditorPage() {
         description: job.description,
         requirements: job.requirements,
         skills: job.skills ?? [],
-        minExperienceYears: job.minExperienceYears ?? undefined,
-        salaryMin: job.salaryMin ?? undefined,
-        salaryMax: job.salaryMax ?? undefined,
+        minExperienceYears: job.minExperienceYears ?? '',
+        salaryMin: job.salaryMin ?? '',
+        salaryMax: job.salaryMax ?? '',
         salaryCurrency: job.salaryCurrency ?? 'INR',
         openingsCount: job.openingsCount,
         closingAt: job.closingAt ? job.closingAt.slice(0, 10) : '',
@@ -314,7 +316,7 @@ export function HrJobEditorPage() {
 
           {formError && <ErrorState message={formError} />}
 
-          <form className="saas-card space-y-5 p-6" onSubmit={handleSubmit((v) => saveJob(v, false))}>
+          <form noValidate className="saas-card space-y-5 p-6" onSubmit={handleSubmit((v) => saveJob(v, false))}>
             <Input
               label="Job title"
               disabled={isReadOnly}
@@ -343,10 +345,12 @@ export function HrJobEditorPage() {
                 name="workMode"
                 render={({ field }) => (
                   <Select
+                    ref={field.ref}
                     label="Work mode"
                     disabled={isReadOnly}
                     value={field.value}
                     onValueChange={field.onChange}
+                    error={errors.workMode?.message}
                     options={[
                       { value: 'ONSITE', label: 'Onsite' },
                       { value: 'HYBRID', label: 'Hybrid' },
@@ -360,10 +364,12 @@ export function HrJobEditorPage() {
                 name="employmentType"
                 render={({ field }) => (
                   <Select
+                    ref={field.ref}
                     label="Employment type"
                     disabled={isReadOnly}
                     value={field.value}
                     onValueChange={field.onChange}
+                    error={errors.employmentType?.message}
                     options={[
                       { value: 'FULL_TIME', label: 'Full-time' },
                       { value: 'PART_TIME', label: 'Part-time' },

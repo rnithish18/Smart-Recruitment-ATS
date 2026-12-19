@@ -185,4 +185,14 @@ This file records non-obvious technical and product decisions in plain English: 
   - `npm audit --omit=dev`: `found 0 vulnerabilities`
   - `npm audit`: `3 vulnerabilities (1 moderate, 2 critical)` — strictly dev-only `@vitest/mocker <= 4.1.11` (`GHSA-82fw-gwwq-j7x9`, `GHSA-qxg6-89mg-rqv8`), `tinypool <= 2.1.1` (`GHSA-5gmw-xhrv-c9v3`, `GHSA-85c8-ppgw-ccpr`), and `vitest 0.0.95 - 4.1.10`.
 
+## 34. Zod 4 Compatibility Locale, Error Handling Hardening & Accessible Validation Parity
+
+- **Choice:**
+  1. Configured a package-wide Zod compatibility error mapper (`shared/src/zodCompat.ts` via `z.config({ localeError })`, imported by all `@ats/shared` entry points) restoring Zod 3 default error messages (`Required`, single-quoted enum messages with `<oversized>` truncation above 64 chars, strict unrecognized-key wording, `Invalid uuid`/`Invalid email`/`Invalid url`/`Invalid datetime`, and pattern-safe `Invalid` instead of raw regex leakage) while keeping Zod 4's strict RFC 4122/9562 `uuid()` enforcement and partial `updateJobSchema` omitted-key preservation.
+  2. Normalized `express.json()` malformed JSON (`SyntaxError` -> `400 INVALID_JSON` static message with `requestId`), oversized JSON (`413 PAYLOAD_TOO_LARGE`), and direct controller `ZodError` throws in `backend/src/middleware/errorHandler.ts` using `flattenZodError` (`backend/src/middleware/validate.ts`), and added `err.body` redaction to `backend/src/config/logger.ts`.
+  3. Forwarded refs and wired `aria-invalid` + `aria-describedby` across `Select`, `Checkbox`, `FileUpload`, `RegisterPage`, `HrJobEditorPage`, `CandidateProfilePage`, `CandidateApplyPage`, `ApplicationMessagesCard`, and `CandidateAssessmentsPage`, and normalized empty optional numeric defaults (`minExperienceYears`, `salaryMin`, `salaryMax`) to `''` on `HrJobEditorPage` so `isDirty` and `beforeunload` reset cleanly.
+- **Why:** Comparing 91 targets across 481 synthetic inputs against pre-Zod-4 baseline `228a5ea` identified 312 differences (301 default message regressions and 11 intentional parser differences). Restoring messages in one shared module keeps existing UI copy and test assertions stable without duplicating custom strings across dozens of optional schema rules, while returning `400 INVALID_JSON` and redacting `err.body` prevents `500` responses or submitted secret fragments from reaching callers or logs.
+- **Trade-off:** Any brand-new shared schema relies on the compatibility locale's Zod 3 wording unless overridden with an explicit per-field message (custom messages remain recommended for user-facing forms), and synthetic malformed non-RFC UUID placeholders such as `00000000-0000-0000-0000-000000000001` are now rejected in favor of standard UUIDv4 values or the nil UUID.
+
+
 

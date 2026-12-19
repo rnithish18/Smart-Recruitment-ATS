@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { submitAssessmentSchema } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import { Badge, Button, EmptyState, ErrorState, Skeleton, useToast } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
@@ -38,6 +39,8 @@ export function CandidateAssessmentsPage() {
 
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, Record<number, number>>>({});
   const [submitError, setSubmitError] = useState<Record<string, string>>({});
+  const [invalidQuestionIdx, setInvalidQuestionIdx] = useState<Record<string, number>>({});
+  const radioRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const assessmentsQuery = useQuery({
     queryKey: ['candidate', 'assessments'],
@@ -98,7 +101,7 @@ export function CandidateAssessmentsPage() {
           {assessments.map((a) => {
             const draft = selectedAnswers[a.id] ?? {};
             const err = submitError[a.id];
-            const isComplete = a.questions.every((_, qIdx) => draft[qIdx] !== undefined);
+            const firstInvalidIdx = invalidQuestionIdx[a.id];
 
             return (
               <section key={a.id} className="saas-card p-6 space-y-4">
@@ -124,69 +127,130 @@ export function CandidateAssessmentsPage() {
 
                 {err && <ErrorState message={err} />}
 
-                <div className="space-y-4">
-                  {a.questions.map((q, qIdx) => {
-                    const submittedChoice = a.submission?.answers[qIdx];
-                    const currentChoice = a.submission ? submittedChoice : draft[qIdx];
-                    return (
-                      <fieldset
-                        key={q.id}
-                        className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 space-y-2.5"
-                      >
-                        <legend className="text-[14px] font-medium text-[var(--color-text)]">
-                          {qIdx + 1}. {q.prompt}{' '}
-                          <span className="text-[12px] text-[var(--color-text-muted)]">
-                            ({q.points} pt)
-                          </span>
-                        </legend>
-                        <div className="space-y-2">
-                          {q.options.map((opt, optIdx) => (
-                            <label
-                              key={optIdx}
-                              className="flex min-h-[38px] cursor-pointer items-center gap-2.5 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-[13px] text-[var(--color-text)]"
+                <form
+                  noValidate
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const missingIdx = a.questions.findIndex((_, qIdx) => draft[qIdx] === undefined);
+                    if (missingIdx >= 0) {
+                      setSubmitError((prev) => ({
+                        ...prev,
+                        [a.id]: `Answer question ${missingIdx + 1} before submitting`,
+                      }));
+                      setInvalidQuestionIdx((prev) => ({ ...prev, [a.id]: missingIdx }));
+                      radioRefs.current[`${a.id}:${missingIdx}:0`]?.focus();
+                      return;
+                    }
+                    const answers = a.questions.map((_, i) => draft[i] ?? -1);
+                    const parsed = submitAssessmentSchema.safeParse({
+                      applicationId: null,
+                      answers,
+                    });
+                    if (!parsed.success) {
+                      setSubmitError((prev) => ({
+                        ...prev,
+                        [a.id]: parsed.error.issues[0]?.message ?? t('assessments.submitError'),
+                      }));
+                      setInvalidQuestionIdx((prev) => ({ ...prev, [a.id]: 0 }));
+                      radioRefs.current[`${a.id}:0:0`]?.focus();
+                      return;
+                    }
+                    setInvalidQuestionIdx((prev) => {
+                      const next = { ...prev };
+                      delete next[a.id];
+                      return next;
+                    });
+                    submitMutation.mutate({ assessmentId: a.id, answers: parsed.data.answers });
+                  }}
+                  className="space-y-4"
+                >
+                  <div className="space-y-4">
+                    {a.questions.map((q, qIdx) => {
+                      const submittedChoice = a.submission?.answers[qIdx];
+                      const currentChoice = a.submission ? submittedChoice : draft[qIdx];
+                      const isQInvalid = firstInvalidIdx === qIdx;
+                      const qErrorId = `assess-${a.id}-q-${q.id}-error`;
+                      return (
+                        <fieldset
+                          key={q.id}
+                          aria-invalid={isQInvalid ? true : undefined}
+                          aria-describedby={isQInvalid ? qErrorId : undefined}
+                          className={`rounded-[12px] border bg-[var(--color-canvas)] p-4 space-y-2.5 ${
+                            isQInvalid
+                              ? 'border-[var(--color-danger)]'
+                              : 'border-[var(--color-border)]'
+                          }`}
+                        >
+                          <legend className="text-[14px] font-medium text-[var(--color-text)]">
+                            {qIdx + 1}. {q.prompt}{' '}
+                            <span className="text-[12px] text-[var(--color-text-muted)]">
+                              ({q.points} pt)
+                            </span>
+                          </legend>
+                          <div className="space-y-2">
+                            {q.options.map((opt, optIdx) => (
+                              <label
+                                key={optIdx}
+                                className="flex min-h-[38px] cursor-pointer items-center gap-2.5 rounded-[8px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-[13px] text-[var(--color-text)]"
+                              >
+                                <input
+                                  ref={(el) => {
+                                    radioRefs.current[`${a.id}:${qIdx}:${optIdx}`] = el;
+                                  }}
+                                  type="radio"
+                                  name={`assess-${a.id}-q-${q.id}`}
+                                  aria-describedby={isQInvalid ? qErrorId : undefined}
+                                  aria-invalid={isQInvalid ? true : undefined}
+                                  checked={currentChoice === optIdx}
+                                  disabled={Boolean(a.submission)}
+                                  onChange={() => {
+                                    setSubmitError((prev) => {
+                                      const next = { ...prev };
+                                      delete next[a.id];
+                                      return next;
+                                    });
+                                    setInvalidQuestionIdx((prev) => {
+                                      if (prev[a.id] !== qIdx) return prev;
+                                      const next = { ...prev };
+                                      delete next[a.id];
+                                      return next;
+                                    });
+                                    setSelectedAnswers((prev) => ({
+                                      ...prev,
+                                      [a.id]: { ...(prev[a.id] ?? {}), [qIdx]: optIdx },
+                                    }));
+                                  }}
+                                />
+                                <span>{opt}</span>
+                              </label>
+                            ))}
+                          </div>
+                          {isQInvalid && (
+                            <p
+                              id={qErrorId}
+                              role="alert"
+                              className="text-[12px] font-medium text-[var(--color-danger)]"
                             >
-                              <input
-                                type="radio"
-                                name={`assess-${a.id}-q-${q.id}`}
-                                checked={currentChoice === optIdx}
-                                disabled={Boolean(a.submission)}
-                                onChange={() => {
-                                  setSubmitError((prev) => {
-                                    const next = { ...prev };
-                                    delete next[a.id];
-                                    return next;
-                                  });
-                                  setSelectedAnswers((prev) => ({
-                                    ...prev,
-                                    [a.id]: { ...(prev[a.id] ?? {}), [qIdx]: optIdx },
-                                  }));
-                                }}
-                              />
-                              <span>{opt}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </fieldset>
-                    );
-                  })}
-                </div>
-
-                {!a.submission && (
-                  <div className="flex justify-end">
-                    <Button
-                      type="button"
-                      variant="primary"
-                      disabled={!isComplete}
-                      loading={submitMutation.isPending}
-                      onClick={() => {
-                        const answers = a.questions.map((_, i) => draft[i] ?? 0);
-                        submitMutation.mutate({ assessmentId: a.id, answers });
-                      }}
-                    >
-                      {t('assessments.submitBtn')}
-                    </Button>
+                              Select an answer for question {qIdx + 1}
+                            </p>
+                          )}
+                        </fieldset>
+                      );
+                    })}
                   </div>
-                )}
+
+                  {!a.submission && (
+                    <div className="flex justify-end">
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        loading={submitMutation.isPending}
+                      >
+                        {t('assessments.submitBtn')}
+                      </Button>
+                    </div>
+                  )}
+                </form>
               </section>
             );
           })}

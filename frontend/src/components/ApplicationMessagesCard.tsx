@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flag, MessageSquare, Radio, Send } from 'lucide-react';
 import { io, type Socket } from 'socket.io-client';
+import { createApplicationMessageSchema } from '@ats/shared';
 import {
   Badge,
   Button,
@@ -49,10 +50,12 @@ export function ApplicationMessagesCard({
 
   const [body, setBody] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<AppMessageRow | null>(null);
   const [reportReason, setReportReason] = useState('');
   const [socketConnected, setSocketConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
+  const messageTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const basePath =
     mode === 'candidate'
@@ -304,20 +307,34 @@ export function ApplicationMessagesCard({
       )}
 
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (body.trim()) sendMutation.mutate();
+          const parsed = createApplicationMessageSchema.safeParse({ body });
+          if (!parsed.success) {
+            setFieldError(parsed.error.issues[0]?.message ?? 'Enter a message');
+            messageTextareaRef.current?.focus();
+            return;
+          }
+          setFieldError(null);
+          sendMutation.mutate();
         }}
         className="space-y-3 border-t border-[var(--color-border)] pt-3"
       >
         {sendError && <ErrorState message={sendError} />}
         <Textarea
+          ref={messageTextareaRef}
           label={t('chat.writeMessage')}
           rows={3}
-          maxLength={2000}
           placeholder={t('chat.placeholder')}
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => {
+            setBody(e.target.value);
+            if (fieldError && e.target.value.trim().length > 0 && e.target.value.trim().length <= 2000) {
+              setFieldError(null);
+            }
+          }}
+          error={fieldError ?? undefined}
           hint={`${body.length}/2000 ${t('chat.limitHint')}`}
         />
         <div className="flex justify-end">
@@ -326,7 +343,6 @@ export function ApplicationMessagesCard({
             variant="primary"
             size="sm"
             loading={sendMutation.isPending}
-            disabled={body.trim().length === 0}
           >
             <Send className="h-3.5 w-3.5" />
             {t('chat.send')}

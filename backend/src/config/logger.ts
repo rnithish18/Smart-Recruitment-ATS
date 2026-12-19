@@ -42,6 +42,7 @@ export const logger = pino({
       'refreshToken',
       'idToken',
       'secret',
+      'err.body',
     ],
     censor: '[REDACTED]',
   },

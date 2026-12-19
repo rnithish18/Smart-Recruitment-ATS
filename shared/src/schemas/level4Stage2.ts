@@ -1,3 +1,4 @@
+import '../zodCompat.js';
 import { z } from 'zod';
 
 export const OFFER_ESIGNATURE_NOTICE =

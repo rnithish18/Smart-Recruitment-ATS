@@ -143,7 +143,10 @@ test.describe('Level 4 Verification & Additions (B & D1-D4)', () => {
     await expect(page.getByText(/cannot refer yourself/i)).toBeVisible();
 
     // Hindi language switch + persistence across reload & sign-in + full D3 screens
-    await page.getByRole('button', { name: 'हिन्दी', exact: true }).click();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/me/language') && r.ok()),
+      page.getByRole('button', { name: 'हिन्दी', exact: true }).click(),
+    ]);
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
@@ -172,7 +175,10 @@ test.describe('Level 4 Verification & Additions (B & D1-D4)', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
 
     // Restore EN cleanly
-    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/me/language') && r.ok()),
+      page.getByRole('button', { name: 'EN', exact: true }).click(),
+    ]);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await page.getByRole('button', { name: 'Sign out' }).first().click();
 
@@ -232,12 +238,19 @@ test.describe('Level 4 Verification & Additions (B & D1-D4)', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // D3: HR Pipeline in Hindi
-    await page.getByRole('button', { name: 'हिन्दी', exact: true }).click();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/me/language') && r.ok()),
+      page.getByRole('button', { name: 'हिन्दी', exact: true }).click(),
+    ]);
     await page.goto('/hr/pipeline');
     assertNoRawKeys(await page.locator('body').innerText(), 'HR Pipeline HI');
     await page.goto('/hr/candidates?tab=talent-pool');
     assertNoRawKeys(await page.locator('body').innerText(), 'HR Talent Pool HI');
-    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/me/language') && r.ok()),
+      page.getByRole('button', { name: 'EN', exact: true }).click(),
+    ]);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
     // Reused reference link refusal in browser
     await page.goto('/hr/candidates?q=Asha');

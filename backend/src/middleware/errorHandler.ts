@@ -1,9 +1,28 @@
 import crypto from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 import multer from 'multer';
+import { ZodError } from 'zod';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { AppError } from '../utils/errors.js';
+import { flattenZodError } from './validate.js';
+
+function isMalformedJsonError(err: unknown): boolean {
+  if (!(err instanceof SyntaxError) || typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const typed = err as { type?: unknown; status?: unknown; statusCode?: unknown };
+  if (typed.type === 'entity.parse.failed') {
+    return true;
+  }
+  return (typed.status === 400 || typed.statusCode === 400) && 'body' in err;
+}
+
+function isPayloadTooLargeError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const typed = err as { type?: unknown; status?: unknown; statusCode?: unknown };
+  return typed.type === 'entity.too.large' || typed.status === 413 || typed.statusCode === 413;
+}
 
 function isDatabaseConnectivityError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
@@ -36,6 +55,41 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
         code: 'UPLOAD_ERROR',
         message: err.message,
         requestId,
+      },
+    });
+    return;
+  }
+
+  if (isMalformedJsonError(err)) {
+    // Do not echo or log body-parser's raw err.body or message (may include secret fragments)
+    res.status(400).json({
+      error: {
+        code: 'INVALID_JSON',
+        message: 'Request body must be valid JSON',
+        requestId,
+      },
+    });
+    return;
+  }
+
+  if (isPayloadTooLargeError(err)) {
+    res.status(413).json({
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request payload exceeds maximum allowed size',
+        requestId,
+      },
+    });
+    return;
+  }
+
+  if (err instanceof ZodError) {
+    res.status(400).json({
+      error: {
+        code: 'BAD_REQUEST',
+        message: 'Invalid input',
+        requestId,
+        fields: flattenZodError(err),
       },
     });
     return;
