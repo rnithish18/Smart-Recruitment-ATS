@@ -13,6 +13,7 @@ import {
   type JobStatus,
 } from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
+import { JobRubricEditor, type DraftRubricCriterion } from '../components/JobRubricEditor';
 import {
   Badge,
   Button,
@@ -46,6 +47,7 @@ export function HrJobEditorPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<'close' | 'archive' | null>(null);
   const [skillDraft, setSkillDraft] = useState('');
+  const [draftCriteria, setDraftCriteria] = useState<DraftRubricCriterion[]>([]);
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['hr', 'job', id],
@@ -139,6 +141,21 @@ export function HrJobEditorPage() {
 
   const saveJob = async (values: CreateJobInput, publishAfter = false) => {
     setFormError(null);
+    if (isNew && draftCriteria.length > 0) {
+      const seen = new Set<string>();
+      for (const c of draftCriteria) {
+        if (c.name.trim().length < 2 || c.description.trim().length < 3 || /[\r\n]/.test(c.description)) {
+          setFormError('Complete each rubric criterion name and single-line description before saving.');
+          return;
+        }
+        const key = c.name.trim().toLowerCase();
+        if (seen.has(key)) {
+          setFormError('Rubric criterion names must be unique.');
+          return;
+        }
+        seen.add(key);
+      }
+    }
     try {
       const payload = {
         ...values,
@@ -161,6 +178,17 @@ export function HrJobEditorPage() {
           body: JSON.stringify(payload),
         });
         savedId = res.job.id;
+        if (draftCriteria.length > 0 && savedId) {
+          await apiRequest(`/api/jobs/${savedId}/rubric`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              criteria: draftCriteria.map((c) => ({
+                name: c.name.trim(),
+                description: c.description.trim(),
+              })),
+            }),
+          });
+        }
       } else {
         await apiRequest<{ job: JobDetail }>(`/api/jobs/${id}`, {
           method: 'PATCH',
@@ -501,6 +529,13 @@ export function HrJobEditorPage() {
               {...register('requirements')}
             />
           </form>
+
+          <JobRubricEditor
+            jobId={isNew ? undefined : id}
+            readOnly={isReadOnly}
+            draftCriteria={draftCriteria}
+            onDraftCriteriaChange={setDraftCriteria}
+          />
 
           {job && (
             <Dialog

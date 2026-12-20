@@ -579,7 +579,7 @@ export async function getCompanyAnalytics(companyId: string | null, filters: Ana
         status: iv.status,
         rescheduleCount: iv.rescheduleCount,
         participantsCount: iv._count.participants,
-        feedbackRatings: iv.feedback.map((f) => f.rating),
+        feedbackRatings: iv.feedback.flatMap((f) => (typeof f.rating === 'number' ? [f.rating] : [])),
       })),
       notificationsInRange,
     }),

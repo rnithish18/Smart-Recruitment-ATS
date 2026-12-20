@@ -10,15 +10,18 @@ const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
 
 async function checkA11yAndOverflow(page: Page, label: string) {
   await page.evaluate(() =>
-    Promise.all(
-      document.getAnimations().map((anim) => {
-        const timing = anim.effect?.getComputedTiming();
-        if (timing && timing.iterations === Infinity) {
-          return Promise.resolve();
-        }
-        return anim.finished.catch(() => undefined);
-      }),
-    ),
+    Promise.race([
+      Promise.all(
+        document.getAnimations().map((anim) => {
+          const timing = anim.effect?.getComputedTiming();
+          if ((timing && timing.iterations === Infinity) || anim.playState !== 'running') {
+            return Promise.resolve();
+          }
+          return anim.finished.catch(() => undefined);
+        }),
+      ),
+      new Promise<void>((resolve) => setTimeout(resolve, 1000)),
+    ]),
   );
   await page.waitForTimeout(100);
   const results = await new AxeBuilder({ page })
@@ -48,8 +51,8 @@ async function signIn(page: Page, email: string, password: string, expectedUrl: 
   await expect(page).toHaveURL(expectedUrl);
 }
 
-test.describe('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1–9)', () => {
-  test('verifies SEO, shell collapse/theme, jobs filters/compare, applications, interviews calendar & shared feedback, onboarding full lifecycle, profile CRUD, career hub, practice, and 1440/390 light/dark a11y', async ({
+test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1–9)', () => {
+  test('verifies SEO, shell collapse/theme, jobs filters/compare, and 1440/390 light/dark a11y (Parts 1–3)', async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -154,6 +157,28 @@ test.describe('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1–9)', (
       await expect(page.getByRole('heading', { name: /Compare saved roles/ })).toBeVisible();
     }
     await checkA11yAndOverflow(page, 'Candidate Saved Jobs 1440 Light');
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/(login)?$/);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('verifies applications PDF, profile CRUD, career hub, practice timer, and 1440/390 light/dark a11y (Parts 4–6)', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        const text = msg.text();
+        if (!text.includes('status of 401') && !text.includes('status of 403')) {
+          consoleErrors.push(text);
+        }
+      }
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
+
+    await signIn(page, 'candidate1@example.com', SEED_PASSWORD, /\/candidate$/);
 
     // 4. My Applications insights & PDF summary download
     await page.goto('/candidate/applications');
@@ -212,7 +237,10 @@ test.describe('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1–9)', (
       const confirmDlg = page.getByRole('dialog');
       if ((await confirmDlg.count()) > 0) {
         const confirmBtn = confirmDlg.getByRole('button', { name: /Delete|Confirm|Remove/i }).last();
-        if ((await confirmBtn.count()) > 0) await confirmBtn.click();
+        if ((await confirmBtn.count()) > 0) {
+          await confirmBtn.click();
+          await expect(confirmDlg).toBeHidden();
+        }
       }
     }
 
@@ -240,6 +268,25 @@ test.describe('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1–9)', (
     await checkA11yAndOverflow(page, 'Candidate Practice 1440 Light');
 
     await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/(login)?$/);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('verifies HR shared interview summary, candidate interviews calendar, and onboarding full lifecycle + PDF certificate (Parts 7–9)', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        const text = msg.text();
+        if (!text.includes('status of 401') && !text.includes('status of 403')) {
+          consoleErrors.push(text);
+        }
+      }
+    });
+    page.on('pageerror', (err) => consoleErrors.push(err.message));
 
     // 7. HR shares respectful interview summary -> Candidate 6 completes Interviews & Full Onboarding Lifecycle
     await signIn(page, 'hr1@tidewell.example.com', SEED_PASSWORD, /\/hr$/);

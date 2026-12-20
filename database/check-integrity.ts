@@ -70,6 +70,24 @@ async function checkIntegrity() {
     issues.push(`Interview slot options with ends_at <= starts_at: ${badSlotTimes.length}`);
   }
 
+  // 6. Rubric criteria limits and scorecard score range (1 to 5)
+  const badRubricJobs = await prisma.$queryRaw<Array<{ job_id: string }>>`
+    SELECT job_id
+    FROM job_rubric_criteria
+    GROUP BY job_id
+    HAVING COUNT(*) > 6
+  `;
+  if (badRubricJobs.length > 0) {
+    issues.push(`Jobs exceeding 6 rubric criteria: ${badRubricJobs.length}`);
+  }
+
+  const badScorecardScores = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM interview_scorecard_ratings WHERE score < 1 OR score > 5
+  `;
+  if (badScorecardScores.length > 0) {
+    issues.push(`Interview scorecard ratings outside 1..5: ${badScorecardScores.length}`);
+  }
+
   if (issues.length > 0) {
     console.error('Data integrity check failed:\n' + issues.map((i) => `- ${i}`).join('\n'));
     process.exit(1);

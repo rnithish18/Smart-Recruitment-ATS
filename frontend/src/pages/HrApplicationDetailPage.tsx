@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   OFFER_ESIGNATURE_NOTICE,
   getAllowedTransitions,
@@ -10,6 +10,7 @@ import {
   type RejectionReasonCode,
 } from '@ats/shared';
 import { ApplicationMessagesCard } from '../components/ApplicationMessagesCard';
+import { ApplicationScorecardsSection } from '../components/ApplicationScorecardsSection';
 import { StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -86,9 +87,8 @@ interface ApplicationDetailResponse {
       timeZone: string;
       feedback: Array<{
         id: string;
-        rating: number;
-        recommendation: string;
-        notes: string;
+        notes: string | null;
+        notesCleared?: boolean;
         author: { fullName: string };
       }>;
     }>;
@@ -133,6 +133,10 @@ const ACTION_LABELS: Partial<Record<ApplicationStatus, string>> = {
 
 export function HrApplicationDetailPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab');
+  const validTabs = ['overview', 'interviews', 'offer', 'activity', 'messages', 'references'];
+  const defaultTab = initialTab && validTabs.includes(initialTab) ? initialTab : 'overview';
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -336,6 +340,7 @@ export function HrApplicationDetailPage() {
             {actionError && <ErrorState message={actionError} />}
 
             <Tabs
+              defaultValue={defaultTab}
               items={[
                 {
                   value: 'overview',
@@ -438,21 +443,11 @@ export function HrApplicationDetailPage() {
                                 {new Date(iv.startsAt).toLocaleString('en-IN')} ({iv.timeZone}) ·{' '}
                                 {iv.type}
                               </p>
-                              {iv.feedback.map((fb) => (
-                                <div
-                                  key={fb.id}
-                                  className="border-t border-[var(--color-border)] pt-2 text-[13px]"
-                                >
-                                  <p className="font-medium text-[var(--color-text)]">
-                                    {fb.author.fullName}: {fb.rating}/5 ({fb.recommendation})
-                                  </p>
-                                  <p className="text-[var(--color-text-muted)]">{fb.notes}</p>
-                                </div>
-                              ))}
                             </div>
                           ))}
                         </div>
                       )}
+                      <ApplicationScorecardsSection applicationId={app.id} />
                     </div>
                   ),
                 },
