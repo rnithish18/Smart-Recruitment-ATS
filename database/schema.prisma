@@ -334,6 +334,7 @@ model Job {
   coverLetters      CoverLetter[]
   referrals         CandidateReferral[]
   assessments       Assessment[]
+  rubricCriteria    JobRubricCriterion[]
 
   @@index([companyId])
   @@index([status])
@@ -540,17 +541,18 @@ model InterviewParticipant {
 }
 
 model InterviewFeedback {
-  id             String         @id @default(uuid()) @db.Uuid
-  interviewId    String         @map("interview_id") @db.Uuid
-  authorId       String         @map("author_id") @db.Uuid
-  rating         Int
-  recommendation Recommendation
-  notes          String         @db.Text
-  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id             String          @id @default(uuid()) @db.Uuid
+  interviewId    String          @map("interview_id") @db.Uuid
+  authorId       String          @map("author_id") @db.Uuid
+  rating         Int?
+  recommendation Recommendation?
+  notes          String?         @db.Text
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
-  author    User      @relation(fields: [authorId], references: [id])
+  interview        Interview                  @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  author           User                       @relation(fields: [authorId], references: [id])
+  scorecardRatings InterviewScorecardRating[]
 
   @@unique([interviewId, authorId])
   @@map("interview_feedback")
@@ -1147,4 +1149,39 @@ model InterviewSlotOption {
   @@index([batchId])
   @@index([startsAt, endsAt])
   @@map("interview_slot_options")
+}
+
+model JobRubricCriterion {
+  id          String   @id @default(uuid()) @db.Uuid
+  jobId       String   @map("job_id") @db.Uuid
+  sortOrder   Int      @map("sort_order")
+  name        String   @db.VarChar(80)
+  description String   @db.VarChar(240)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  job              Job                        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  scorecardRatings InterviewScorecardRating[]
+
+  @@unique([jobId, sortOrder])
+  @@index([jobId])
+  @@map("job_rubric_criteria")
+}
+
+model InterviewScorecardRating {
+  id                   String   @id @default(uuid()) @db.Uuid
+  feedbackId           String   @map("feedback_id") @db.Uuid
+  criterionId          String?  @map("criterion_id") @db.Uuid
+  criterionName        String   @map("criterion_name") @db.VarChar(80)
+  criterionDescription String   @map("criterion_description") @db.VarChar(240)
+  sortOrder            Int      @map("sort_order")
+  score                Int
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  feedback  InterviewFeedback   @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  criterion JobRubricCriterion? @relation(fields: [criterionId], references: [id], onDelete: SetNull)
+
+  @@index([feedbackId])
+  @@map("interview_scorecard_ratings")
 }

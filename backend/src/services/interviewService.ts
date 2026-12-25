@@ -103,12 +103,27 @@ export async function listCompanyInterviews(
         application: {
           select: {
             id: true,
+            status: true,
             candidate: { select: { id: true, fullName: true } },
-            job: { select: { id: true, title: true } },
+            job: {
+              select: {
+                id: true,
+                title: true,
+                rubricCriteria: {
+                  orderBy: { sortOrder: 'asc' },
+                  select: { id: true, sortOrder: true, name: true, description: true },
+                },
+              },
+            },
           },
         },
         participants: { include: { user: { select: { id: true, fullName: true } } } },
-        feedback: { include: { author: { select: { id: true, fullName: true } } } },
+        feedback: {
+          include: {
+            author: { select: { id: true, fullName: true } },
+            scorecardRatings: { orderBy: { sortOrder: 'asc' } },
+          },
+        },
       },
       orderBy: { startsAt: 'asc' },
       skip: (page - 1) * pageSize,
@@ -120,6 +135,8 @@ export async function listCompanyInterviews(
     data: rows.map((iv) => ({
       id: iv.id,
       applicationId: iv.applicationId,
+      applicationStatus: iv.application.status,
+      jobId: iv.application.job.id,
       candidateName: iv.application.candidate.fullName,
       jobTitle: iv.application.job.title,
       title: iv.title,
@@ -133,15 +150,23 @@ export async function listCompanyInterviews(
       cancelReason: iv.cancelReason,
       shareSummaryWithCandidate: iv.shareSummaryWithCandidate,
       sharedSummary: iv.sharedSummary,
+      rubricCriteria: iv.application.job.rubricCriteria,
       participants: iv.participants.map((p) => p.user),
       feedback: iv.feedback.map((f) => ({
         id: f.id,
         authorId: f.authorId,
         authorName: f.author.fullName,
-        rating: f.rating,
-        recommendation: f.recommendation,
         notes: f.notes,
+        notesCleared: f.notes === null,
+        scorecardRatings: f.scorecardRatings.map((r) => ({
+          criterionId: r.criterionId,
+          criterionName: r.criterionName,
+          criterionDescription: r.criterionDescription,
+          sortOrder: r.sortOrder,
+          score: r.score,
+        })),
         createdAt: f.createdAt.toISOString(),
+        updatedAt: f.updatedAt.toISOString(),
       })),
     })),
     page,

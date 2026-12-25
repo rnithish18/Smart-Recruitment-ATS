@@ -119,7 +119,17 @@ test.describe('Level 4 Verification & Additions (B & D1-D4)', () => {
     }
 
     // Chat with Socket.IO blocked -> polling fallback delivers messages + length check
-    await page.route('**/socket.io/**', (route) => route.abort());
+    let blockSocket = true;
+    await page.route('**/socket.io/**', (route) =>
+      blockSocket ? route.abort() : route.continue(),
+    );
+    await page.routeWebSocket(/\/socket\.io\//, (ws) => {
+      if (blockSocket) {
+        void ws.close();
+      } else {
+        ws.connectToServer();
+      }
+    });
     await page.goto('/candidate/applications');
     await page.locator('tbody tr').first().click();
     await expect(page).toHaveURL(/\/candidate\/applications\//);
@@ -128,6 +138,7 @@ test.describe('Level 4 Verification & Additions (B & D1-D4)', () => {
     await page.getByLabel('Write a message').fill(fallbackMsg);
     await page.getByRole('button', { name: 'Send message' }).click();
     await expect(page.getByText(fallbackMsg).first()).toBeVisible();
+    blockSocket = false;
     await page.unroute('**/socket.io/**');
 
     // Self-referral blocked

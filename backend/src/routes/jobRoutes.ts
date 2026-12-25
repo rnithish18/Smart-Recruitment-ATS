@@ -3,9 +3,11 @@ import {
   createJobSchema,
   csvJobImportCommitSchema,
   csvJobImportPreviewSchema,
+  putJobRubricSchema,
   updateJobSchema,
 } from '@ats/shared';
 import * as jobController from '../controllers/jobController.js';
+import * as scorecardController from '../controllers/scorecardController.js';
 import { requireRole } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 
@@ -36,6 +38,13 @@ jobRouter.post(
   jobController.createJob,
 );
 jobRouter.get('/jobs/:id', requireRole('HR', 'ADMIN'), jobController.getJob);
+jobRouter.get('/jobs/:id/rubric', requireRole('HR', 'ADMIN'), scorecardController.getJobRubric);
+jobRouter.put(
+  '/jobs/:id/rubric',
+  requireRole('HR', 'ADMIN'),
+  validateBody(putJobRubricSchema),
+  scorecardController.putJobRubric,
+);
 jobRouter.patch(
   '/jobs/:id',
   requireRole('HR', 'ADMIN'),

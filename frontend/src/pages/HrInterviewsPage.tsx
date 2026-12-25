@@ -15,9 +15,10 @@ import {
 } from 'date-fns';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { InterviewStatus, InterviewType, PaginatedResponse, Recommendation } from '@ats/shared';
+import type { InterviewStatus, InterviewType, PaginatedResponse } from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
 import { HrSlotProposalsSection } from '../components/HrSlotProposalsSection';
+import { ScorecardDialog } from '../components/ScorecardDialog';
 import {
   Badge,
   Button,
@@ -41,6 +42,8 @@ import { ApiClientError, apiRequest } from '../lib/api';
 interface InterviewRow {
   id: string;
   applicationId: string;
+  applicationStatus?: string;
+  jobId?: string;
   candidateName: string;
   jobTitle: string;
   title: string;
@@ -58,9 +61,8 @@ interface InterviewRow {
     id: string;
     authorId: string;
     authorName: string;
-    rating: number;
-    recommendation: Recommendation;
-    notes: string;
+    notes: string | null;
+    notesCleared?: boolean;
   }>;
 }
 
@@ -117,9 +119,6 @@ export function HrInterviewsPage() {
   const [locationOrLink, setLocationOrLink] = useState('https://meet.example.com/ats-interview');
   const [participantIds, setParticipantIds] = useState<string[]>([]);
   const [cancelReason, setCancelReason] = useState('');
-  const [rating, setRating] = useState('4');
-  const [recommendation, setRecommendation] = useState<Recommendation>('YES');
-  const [notes, setNotes] = useState('');
 
   const interviewsQuery = useQuery({
     queryKey: ['hr', 'interviews'],
@@ -218,29 +217,6 @@ export function HrInterviewsPage() {
     },
     onError: (err) => {
       setActionError(err instanceof ApiClientError ? err.message : 'Could not complete interview.');
-    },
-  });
-
-  const feedbackMutation = useMutation({
-    mutationFn: () =>
-      apiRequest(`/api/interviews/${feedbackTarget!.id}/feedback`, {
-        method: 'POST',
-        body: JSON.stringify({
-          rating: Number(rating),
-          recommendation,
-          notes,
-        }),
-      }),
-    onSuccess: async () => {
-      setActionError(null);
-      setFeedbackTarget(null);
-      setNotes('');
-      showToast('Interview feedback submitted');
-      await queryClient.invalidateQueries({ queryKey: ['hr', 'interviews'] });
-      await queryClient.invalidateQueries({ queryKey: ['hr', 'dashboard'] });
-    },
-    onError: (err) => {
-      setActionError(err instanceof ApiClientError ? err.message : 'Could not submit feedback.');
     },
   });
 
@@ -553,15 +529,28 @@ export function HrInterviewsPage() {
                               </Button>
                             </>
                           )}
-                          {r.status === 'COMPLETED' && isAssigned && !hasMyFeedback && (
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() => setFeedbackTarget(r)}
-                            >
-                              Add feedback
-                            </Button>
-                          )}
+                          {r.status === 'COMPLETED' &&
+                            isAssigned &&
+                            r.applicationStatus === 'INTERVIEW' && (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => setFeedbackTarget(r)}
+                              >
+                                {hasMyFeedback ? t('scorecards.editBtn') : t('scorecards.recordBtn')}
+                              </Button>
+                            )}
+                          {r.status === 'COMPLETED' &&
+                            (!isAssigned || r.applicationStatus !== 'INTERVIEW') &&
+                            r.feedback.length > 0 && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setFeedbackTarget(r)}
+                              >
+                                {t('scorecards.viewBtn')}
+                              </Button>
+                            )}
                           {r.status === 'COMPLETED' && (
                             <Button
                               variant="secondary"
@@ -769,60 +758,14 @@ export function HrInterviewsPage() {
         </div>
       </Dialog>
 
-      {/* Feedback Modal */}
-      <Dialog
+      {/* Interview Scorecard Modal */}
+      <ScorecardDialog
         open={feedbackTarget !== null}
         onOpenChange={(open) => !open && setFeedbackTarget(null)}
-        title={`Interview feedback for ${feedbackTarget?.candidateName ?? ''}`}
-      >
-        <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Select
-              label="Rating (1 to 5)"
-              value={rating}
-              onValueChange={setRating}
-              options={[
-                { value: '5', label: '5 - Exceptional' },
-                { value: '4', label: '4 - Strong' },
-                { value: '3', label: '3 - Meets expectations' },
-                { value: '2', label: '2 - Concerns' },
-                { value: '1', label: '1 - Does not meet' },
-              ]}
-            />
-            <Select
-              label="Recommendation"
-              value={recommendation}
-              onValueChange={(v) => setRecommendation(v as Recommendation)}
-              options={[
-                { value: 'STRONG_YES', label: 'Strong yes' },
-                { value: 'YES', label: 'Yes' },
-                { value: 'NO', label: 'No' },
-                { value: 'STRONG_NO', label: 'Strong no' },
-              ]}
-            />
-          </div>
-          <Textarea
-            label="Notes"
-            rows={4}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="e.g. Strong SQL modeling and clear architecture explanations"
-          />
-          <div className="flex justify-end gap-2">
-            <Button variant="quiet" onClick={() => setFeedbackTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={notes.trim().length < 5}
-              loading={feedbackMutation.isPending}
-              onClick={() => feedbackMutation.mutate()}
-            >
-              Submit feedback
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+        interviewId={feedbackTarget?.id ?? null}
+        interviewTitle={feedbackTarget?.title}
+        candidateName={feedbackTarget?.candidateName}
+      />
     </StaffShell>
   );
 }

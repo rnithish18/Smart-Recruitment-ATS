@@ -48,6 +48,7 @@ interface RetentionCleanupSummary {
   defaultRetentionDays: number;
   cutoffAt: string;
   expiredCoverNotes: number;
+  expiredInterviewNotes: number;
   expiredNotifications: number;
   expiredAbandonedStarts: number;
 }
@@ -427,7 +428,7 @@ export function AdminCompanyPage() {
                   </span>
                 </div>
                 <p className="text-[var(--color-text)] tabular-nums">
-                  Closed application cover notes: {retentionResult.expiredCoverNotes} · Old outbound notifications: {retentionResult.expiredNotifications} · Abandoned drafts: {retentionResult.expiredAbandonedStarts}
+                  Closed application cover notes: {retentionResult.expiredCoverNotes} · Old interview notes: {retentionResult.expiredInterviewNotes} · Old outbound notifications: {retentionResult.expiredNotifications} · Abandoned drafts: {retentionResult.expiredAbandonedStarts}
                 </p>
               </div>
             )}

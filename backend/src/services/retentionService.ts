@@ -30,29 +30,42 @@ export async function runCompanyRetentionCleanup(
   const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000);
 
   if (input.dryRun) {
-    const [expiredCoverNotes, expiredNotifications, expiredAbandonedStarts] = await Promise.all([
-      prisma.application.count({
-        where: {
-          job: { companyId },
-          status: { in: ['REJECTED', 'WITHDRAWN', 'HIRED'] },
-          updatedAt: { lt: cutoff },
-          coverNote: { not: null },
-        },
-      }),
-      prisma.notification.count({
-        where: {
-          companyId,
-          createdAt: { lt: cutoff },
-        },
-      }),
-      prisma.applicationStart.count({
-        where: {
-          job: { companyId },
-          completedAt: null,
-          startedAt: { lt: cutoff },
-        },
-      }),
-    ]);
+    const [expiredCoverNotes, expiredInterviewNotes, expiredNotifications, expiredAbandonedStarts] =
+      await Promise.all([
+        prisma.application.count({
+          where: {
+            job: { companyId },
+            status: { in: ['REJECTED', 'WITHDRAWN', 'HIRED'] },
+            updatedAt: { lt: cutoff },
+            coverNote: { not: null },
+          },
+        }),
+        prisma.interviewFeedback.count({
+          where: {
+            interview: {
+              application: {
+                job: { companyId },
+                status: { in: ['REJECTED', 'WITHDRAWN', 'HIRED'] },
+                updatedAt: { lt: cutoff },
+              },
+            },
+            notes: { not: null },
+          },
+        }),
+        prisma.notification.count({
+          where: {
+            companyId,
+            createdAt: { lt: cutoff },
+          },
+        }),
+        prisma.applicationStart.count({
+          where: {
+            job: { companyId },
+            completedAt: null,
+            startedAt: { lt: cutoff },
+          },
+        }),
+      ]);
 
     return {
       dryRun: true,
@@ -62,36 +75,51 @@ export async function runCompanyRetentionCleanup(
       defaultRetentionDays: env.DATA_RETENTION_DAYS,
       cutoffAt: cutoff.toISOString(),
       expiredCoverNotes,
+      expiredInterviewNotes,
       expiredNotifications,
       expiredAbandonedStarts,
     };
   }
 
   return prisma.$transaction(async (tx) => {
-    const [clearedCoverNotes, deletedNotifications, deletedAbandonedStarts] = await Promise.all([
-      tx.application.updateMany({
-        where: {
-          job: { companyId },
-          status: { in: ['REJECTED', 'WITHDRAWN', 'HIRED'] },
-          updatedAt: { lt: cutoff },
-          coverNote: { not: null },
-        },
-        data: { coverNote: null },
-      }),
-      tx.notification.deleteMany({
-        where: {
-          companyId,
-          createdAt: { lt: cutoff },
-        },
-      }),
-      tx.applicationStart.deleteMany({
-        where: {
-          job: { companyId },
-          completedAt: null,
-          startedAt: { lt: cutoff },
-        },
-      }),
-    ]);
+    const [clearedCoverNotes, clearedInterviewNotes, deletedNotifications, deletedAbandonedStarts] =
+      await Promise.all([
+        tx.application.updateMany({
+          where: {
+            job: { companyId },
+            status: { in: ['REJECTED', 'WITHDRAWN', 'HIRED'] },
+            updatedAt: { lt: cutoff },
+            coverNote: { not: null },
+          },
+          data: { coverNote: null },
+        }),
+        tx.interviewFeedback.updateMany({
+          where: {
+            interview: {
+              application: {
+                job: { companyId },
+                status: { in: ['REJECTED', 'WITHDRAWN', 'HIRED'] },
+                updatedAt: { lt: cutoff },
+              },
+            },
+            notes: { not: null },
+          },
+          data: { notes: null },
+        }),
+        tx.notification.deleteMany({
+          where: {
+            companyId,
+            createdAt: { lt: cutoff },
+          },
+        }),
+        tx.applicationStart.deleteMany({
+          where: {
+            job: { companyId },
+            completedAt: null,
+            startedAt: { lt: cutoff },
+          },
+        }),
+      ]);
 
     await tx.activityLog.create({
       data: {
@@ -104,6 +132,7 @@ export async function runCompanyRetentionCleanup(
           retentionDays,
           cutoffAt: cutoff.toISOString(),
           expiredCoverNotes: clearedCoverNotes.count,
+          expiredInterviewNotes: clearedInterviewNotes.count,
           expiredNotifications: deletedNotifications.count,
           expiredAbandonedStarts: deletedAbandonedStarts.count,
         },
@@ -118,6 +147,7 @@ export async function runCompanyRetentionCleanup(
       defaultRetentionDays: env.DATA_RETENTION_DAYS,
       cutoffAt: cutoff.toISOString(),
       expiredCoverNotes: clearedCoverNotes.count,
+      expiredInterviewNotes: clearedInterviewNotes.count,
       expiredNotifications: deletedNotifications.count,
       expiredAbandonedStarts: deletedAbandonedStarts.count,
     };

@@ -9,9 +9,11 @@ import {
   rescheduleInterviewSchema,
   shareInterviewSummarySchema,
   updateInterviewChecklistSchema,
+  upsertInterviewScorecardSchema,
 } from '@ats/shared';
 import * as interviewController from '../controllers/interviewController.js';
 import * as interviewSlotController from '../controllers/interviewSlotController.js';
+import * as scorecardController from '../controllers/scorecardController.js';
 import { requireRole } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 
@@ -100,6 +102,33 @@ interviewRouter.post(
   requireRole('HR', 'ADMIN'),
   validateBody(interviewFeedbackSchema),
   interviewController.submitFeedback,
+);
+interviewRouter.get(
+  '/applications/:id/scorecards',
+  requireRole('HR', 'ADMIN'),
+  scorecardController.listApplicationScorecards,
+);
+interviewRouter.get(
+  '/applications/:id/scorecards/export.csv',
+  requireRole('HR', 'ADMIN'),
+  scorecardController.exportApplicationScorecardsCsv,
+);
+interviewRouter.get(
+  '/interviews/:id/scorecards',
+  requireRole('HR', 'ADMIN'),
+  scorecardController.listInterviewScorecards,
+);
+interviewRouter.put(
+  '/interviews/:id/scorecard',
+  requireRole('HR', 'ADMIN'),
+  validateBody(upsertInterviewScorecardSchema),
+  scorecardController.upsertInterviewScorecard,
+);
+interviewRouter.put(
+  '/scorecards/:feedbackId',
+  requireRole('HR', 'ADMIN'),
+  validateBody(upsertInterviewScorecardSchema),
+  scorecardController.updateScorecardById,
 );
 interviewRouter.patch(
   '/interviews/:id/shared-summary',

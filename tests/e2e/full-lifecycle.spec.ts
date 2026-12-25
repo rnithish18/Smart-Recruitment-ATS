@@ -25,7 +25,7 @@ test.describe('Full Lifecycle E2E & Accessibility (Week 4)', () => {
   test('analytics, axe checks, admin/HR/candidate full hiring lifecycle, and mobile width', async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') {

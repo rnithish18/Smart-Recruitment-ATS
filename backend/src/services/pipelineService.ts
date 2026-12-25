@@ -331,7 +331,12 @@ export async function getStaffApplicationDetail(companyId: string | null, applic
       interviews: {
         include: {
           participants: { include: { user: { select: { id: true, fullName: true } } } },
-          feedback: { include: { author: { select: { id: true, fullName: true } } } },
+          feedback: {
+            include: {
+              author: { select: { id: true, fullName: true } },
+              scorecardRatings: { orderBy: { sortOrder: 'asc' } },
+            },
+          },
         },
         orderBy: { startsAt: 'desc' },
       },
@@ -366,6 +371,20 @@ export async function getStaffApplicationDetail(companyId: string | null, applic
   return {
     application: {
       ...app,
+      interviews: app.interviews.map((iv) => ({
+        ...iv,
+        feedback: iv.feedback.map((f) => ({
+          id: f.id,
+          interviewId: f.interviewId,
+          authorId: f.authorId,
+          author: f.author,
+          notes: f.notes,
+          notesCleared: f.notes === null,
+          scorecardRatings: f.scorecardRatings,
+          createdAt: f.createdAt,
+          updatedAt: f.updatedAt,
+        })),
+      })),
       referralSource: app.referral
         ? {
             id: app.referral.id,
@@ -660,6 +679,13 @@ export async function compareCompanyApplications(companyId: string | null, rawId
               recommendation: true,
               notes: true,
               author: { select: { fullName: true } },
+              scorecardRatings: {
+                orderBy: { sortOrder: 'asc' },
+                select: {
+                  criterionName: true,
+                  score: true,
+                },
+              },
             },
           },
         },
@@ -677,13 +703,22 @@ export async function compareCompanyApplications(companyId: string | null, rawId
     const a = byId.get(id)!;
     const cp = a.candidate.candidateProfile;
     const feedbackList = a.interviews.flatMap((iv) =>
-      iv.feedback.map((f) => ({
-        interviewTitle: iv.title,
-        rating: f.rating,
-        recommendation: f.recommendation,
-        notes: f.notes,
-        authorName: f.author.fullName,
-      })),
+      iv.feedback.map((f) =>
+        f.scorecardRatings.length > 0
+          ? {
+              interviewTitle: iv.title,
+              criteriaRatings: f.scorecardRatings,
+              notes: f.notes,
+              authorName: f.author.fullName,
+            }
+          : {
+              interviewTitle: iv.title,
+              rating: f.rating,
+              recommendation: f.recommendation,
+              notes: f.notes,
+              authorName: f.author.fullName,
+            },
+      ),
     );
     return {
       applicationId: a.id,

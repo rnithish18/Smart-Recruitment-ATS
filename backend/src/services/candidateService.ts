@@ -1251,6 +1251,10 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
       where: { candidateId: user.id },
       data: { coverNote: null },
     });
+    await tx.interviewFeedback.updateMany({
+      where: { interview: { application: { candidateId: user.id } } },
+      data: { notes: null },
+    });
     await tx.user.update({
       where: { id: user.id },
       data: {
