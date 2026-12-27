@@ -62,7 +62,12 @@ test.describe('Level 2 Medium Features E2E (#8–#17)', () => {
     await expect(page).toHaveURL(/\/candidate$/);
 
     // Toggle dark theme, reload to verify persistence, check preloader stays dark & axe passes
-    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().endsWith('/api/me/theme') && r.request().method() === 'PATCH' && r.status() === 200,
+      ),
+      page.getByRole('button', { name: 'Switch to dark theme' }).click(),
+    ]);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');

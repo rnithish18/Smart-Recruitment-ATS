@@ -458,20 +458,87 @@ describe('Level 2 Medium Features (#8–#17)', () => {
     const hrForbid = await clients.hrA.agent.get('/api/me/job-alerts');
     expect(hrForbid.status).toBe(403);
 
+    // Reject empty alert with zero search filters (400) and staff access (403)
+    const hrAlertForbid = await clients.hrA.agent.get('/api/me/job-alerts');
+    expect(hrAlertForbid.status).toBe(403);
+
+    const noFilters = await clients.cand1.agent
+      .post('/api/me/job-alerts')
+      .set('x-csrf-token', clients.cand1.csrf)
+      .send({ label: 'Empty Criteria' });
+    expect(noFilters.status).toBe(400);
+
     const alertRes = await clients.cand1.agent
       .post('/api/me/job-alerts')
       .set('x-csrf-token', clients.cand1.csrf)
-      .send({ label: 'QuantumGrid Remote', q: 'QuantumGrid', workMode: 'REMOTE' });
+      .send({ label: 'QuantumGrid Remote', q: 'QuantumGrid', workMode: 'REMOTE', employmentType: 'FULL_TIME' });
     expect(alertRes.status).toBe(201);
+    expect(alertRes.body.alert.isActive).toBe(true);
     const alertId = alertRes.body.alert.id as string;
 
-    // Candidate 2 gets 404 deleting Candidate 1's alert
+    // Candidate 2 gets 404 pausing or deleting Candidate 1's alert
+    const crossPause = await clients.cand2.agent
+      .patch(`/api/me/job-alerts/${alertId}`)
+      .set('x-csrf-token', clients.cand2.csrf)
+      .send({ isActive: false });
+    expect(crossPause.status).toBe(404);
+
     const crossDel = await clients.cand2.agent
       .delete(`/api/me/job-alerts/${alertId}`)
       .set('x-csrf-token', clients.cand2.csrf);
     expect(crossDel.status).toBe(404);
 
-    // HR creates and publishes matching job
+    // Pause alert -> paused alert stays listed (isActive: false) and receives ZERO notifications when matching job publishes
+    const pausedRes = await clients.cand1.agent
+      .patch(`/api/me/job-alerts/${alertId}`)
+      .set('x-csrf-token', clients.cand1.csrf)
+      .send({ isActive: false });
+    expect(pausedRes.status).toBe(200);
+    expect(pausedRes.body.alert.isActive).toBe(false);
+
+    const listPaused = await clients.cand1.agent.get('/api/me/job-alerts');
+    expect(listPaused.status).toBe(200);
+    expect(listPaused.body.limit).toBe(10);
+    expect(
+      (listPaused.body.data as Array<{ id: string; isActive: boolean }>).find((a) => a.id === alertId)
+        ?.isActive,
+    ).toBe(false);
+
+    const pausedDraft = await clients.hrA.agent
+      .post('/api/jobs')
+      .set('x-csrf-token', clients.hrA.csrf)
+      .send({
+        title: `QuantumGrid Paused Role ${suffix}`,
+        department: 'Engineering',
+        location: 'Bengaluru',
+        workMode: 'REMOTE',
+        employmentType: 'FULL_TIME',
+        openingsCount: 1,
+        skills: ['TypeScript'],
+        description: 'Paused alert test job.',
+        requirements: 'Three years of backend services experience.',
+      });
+    expect(pausedDraft.status).toBe(201);
+    const pausedPub = await clients.hrA.agent
+      .post(`/api/jobs/${pausedDraft.body.job.id}/publish`)
+      .set('x-csrf-token', clients.hrA.csrf);
+    expect(pausedPub.status).toBe(200);
+
+    const notifsWhilePaused = await clients.cand1.agent.get('/api/notifications');
+    expect(
+      (notifsWhilePaused.body.data as Array<{ kind: string; title: string }>).some((n) =>
+        n.title.includes('QuantumGrid Paused Role'),
+      ),
+    ).toBe(false);
+
+    // Resume alert and publish another matching job -> creates IN-APP notification ONLY (zero emails)
+    const resumedRes = await clients.cand1.agent
+      .patch(`/api/me/job-alerts/${alertId}`)
+      .set('x-csrf-token', clients.cand1.csrf)
+      .send({ isActive: true });
+    expect(resumedRes.status).toBe(200);
+    expect(resumedRes.body.alert.isActive).toBe(true);
+
     const draft = await clients.hrA.agent
       .post('/api/jobs')
       .set('x-csrf-token', clients.hrA.csrf)
@@ -488,6 +555,10 @@ describe('Level 2 Medium Features (#8–#17)', () => {
       });
     expect(draft.status).toBe(201);
 
+    const emailOutboxBefore = await prisma.notification.count({
+      where: { recipientUserId: cand1Id, eventType: 'JOB_ALERT' },
+    });
+
     const pub = await clients.hrA.agent
       .post(`/api/jobs/${draft.body.job.id}/publish`)
       .set('x-csrf-token', clients.hrA.csrf);
@@ -499,6 +570,32 @@ describe('Level 2 Medium Features (#8–#17)', () => {
         (n) => n.kind === 'JOB_ALERT' && n.title.includes('QuantumGrid Architect'),
       ),
     ).toBe(true);
+
+    const emailOutboxAfter = await prisma.notification.count({
+      where: { recipientUserId: cand1Id, eventType: 'JOB_ALERT' },
+    });
+    expect(emailOutboxAfter).toBe(emailOutboxBefore);
+
+    // Enforces 10-alert maximum per candidate and frees a slot on delete
+    const extraIds: string[] = [];
+    for (let i = 2; i <= 10; i += 1) {
+      const r = await clients.cand1.agent
+        .post('/api/me/job-alerts')
+        .set('x-csrf-token', clients.cand1.csrf)
+        .send({ label: `Cap Alert ${i}`, q: `keyword-${i}` });
+      expect(r.status).toBe(201);
+      extraIds.push(r.body.alert.id as string);
+    }
+    const overCap = await clients.cand1.agent
+      .post('/api/me/job-alerts')
+      .set('x-csrf-token', clients.cand1.csrf)
+      .send({ label: 'Eleventh Alert', q: 'overflow' });
+    expect(overCap.status).toBe(409);
+
+    const delLast = await clients.cand1.agent
+      .delete(`/api/me/job-alerts/${extraIds[extraIds.length - 1]}`)
+      .set('x-csrf-token', clients.cand1.csrf);
+    expect(delLast.status).toBe(204);
   });
 
   it('compares 2-3 applicants factually without scores (#15) and enforces fixed rejection reasons (#16)', async () => {

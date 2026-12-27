@@ -5,6 +5,7 @@ import {
   jobAlertSchema,
   resetPasswordSchema,
   transitionApplicationSchema,
+  updateJobAlertSchema,
   updateNotificationPreferencesSchema,
   updateResumeSchema,
   updateThemeSchema,
@@ -51,9 +52,15 @@ describe('Level 2 Schemas (#8-#17)', () => {
       jobAlertSchema.safeParse({
         label: 'Remote TypeScript',
         workMode: 'REMOTE',
+        employmentType: 'FULL_TIME',
         skills: ['TypeScript', 'Node.js'],
       }).success,
     ).toBe(true);
+    expect(jobAlertSchema.safeParse({ label: 'No Filters Only Label' }).success).toBe(false);
+    expect(updateJobAlertSchema.safeParse({ isActive: false }).success).toBe(true);
+    expect(updateJobAlertSchema.safeParse({ label: 'Renamed alert', isActive: true }).success).toBe(true);
+    expect(updateJobAlertSchema.safeParse({}).success).toBe(false);
+    expect(updateJobAlertSchema.safeParse({ isActive: false, userId: 'abc' }).success).toBe(false);
 
     expect(
       transitionApplicationSchema.safeParse({

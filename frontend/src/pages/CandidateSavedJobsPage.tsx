@@ -1,8 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellPlus, Bookmark, Clock, GitCompare, Trash2 } from 'lucide-react';
+import { BellPlus, Bookmark, Clock, GitCompare, Pause, Play, Search, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { formatClosingCountdown, type SmartMatchResult, type WorkMode } from '@ats/shared';
+import {
+  MAX_JOB_ALERTS_PER_CANDIDATE,
+  formatClosingCountdown,
+  type EmploymentType,
+  type SmartMatchResult,
+  type WorkMode,
+} from '@ats/shared';
 import { CandidatePageBanner } from '../components/CandidatePageBanner';
 import { CandidateShell } from '../components/layout/AppShell';
 import {
@@ -10,6 +16,7 @@ import {
   Button,
   Checkbox,
   CompanyTile,
+  Dialog,
   EmptyState,
   ErrorState,
   Input,
@@ -18,6 +25,7 @@ import {
   TableSkeleton,
   useToast,
 } from '../components/ui';
+import { useLanguage } from '../context/LanguageContext';
 import { ApiClientError, apiRequest } from '../lib/api';
 import { formatSalaryRange, type PublicJobSummary } from '../lib/jobs';
 
@@ -40,12 +48,13 @@ interface JobAlertItem {
   department: string | null;
   location: string | null;
   workMode: WorkMode | null;
-  employmentType: string | null;
-  active: boolean;
+  employmentType: EmploymentType | null;
+  isActive: boolean;
   createdAt: string;
 }
 
 export function CandidateSavedJobsPage() {
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const [alertLabel, setAlertLabel] = useState('');
@@ -53,7 +62,9 @@ export function CandidateSavedJobsPage() {
   const [alertDept, setAlertDept] = useState('');
   const [alertLocation, setAlertLocation] = useState('');
   const [alertWorkMode, setAlertWorkMode] = useState<'ANY' | WorkMode>('ANY');
+  const [alertEmploymentType, setAlertEmploymentType] = useState<'ANY' | EmploymentType>('ANY');
   const [alertError, setAlertError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<JobAlertItem | null>(null);
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [locationFilter, setLocationFilter] = useState('ALL');
   const [page, setPage] = useState(1);
@@ -67,7 +78,8 @@ export function CandidateSavedJobsPage() {
 
   const alertsQuery = useQuery({
     queryKey: ['candidate', 'job-alerts'],
-    queryFn: () => apiRequest<{ data: JobAlertItem[] }>('/api/me/job-alerts'),
+    queryFn: () =>
+      apiRequest<{ data: JobAlertItem[]; limit?: number }>('/api/me/job-alerts'),
   });
 
   const overviewQuery = useQuery({
@@ -103,6 +115,7 @@ export function CandidateSavedJobsPage() {
           ...(alertDept.trim() ? { department: alertDept.trim() } : {}),
           ...(alertLocation.trim() ? { location: alertLocation.trim() } : {}),
           ...(alertWorkMode !== 'ANY' ? { workMode: alertWorkMode } : {}),
+          ...(alertEmploymentType !== 'ANY' ? { employmentType: alertEmploymentType } : {}),
         }),
       }),
     onSuccess: async () => {
@@ -112,12 +125,33 @@ export function CandidateSavedJobsPage() {
       setAlertDept('');
       setAlertLocation('');
       setAlertWorkMode('ANY');
+      setAlertEmploymentType('ANY');
       await queryClient.invalidateQueries({ queryKey: ['candidate', 'job-alerts'] });
-      showToast('Job alert created');
+      showToast(t('savedAlerts.createdToast'));
     },
     onError: (err) => {
       setAlertError(
-        err instanceof ApiClientError ? err.message : 'Enter at least one alert filter.',
+        err instanceof ApiClientError ? err.message : t('jobsBoard.saveSearchNeedFilter'),
+      );
+    },
+  });
+
+  const toggleAlertMutation = useMutation({
+    mutationFn: (vars: { id: string; isActive: boolean }) =>
+      apiRequest<{ alert: JobAlertItem }>(`/api/me/job-alerts/${vars.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: vars.isActive }),
+      }),
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ['candidate', 'job-alerts'] });
+      showToast(
+        res.alert.isActive ? t('savedAlerts.resumedToast') : t('savedAlerts.pausedToast'),
+      );
+    },
+    onError: (err) => {
+      showToast(
+        err instanceof ApiClientError ? err.message : 'Could not update alert status',
+        'error',
       );
     },
   });
@@ -125,13 +159,16 @@ export function CandidateSavedJobsPage() {
   const deleteAlertMutation = useMutation({
     mutationFn: (id: string) => apiRequest<void>(`/api/me/job-alerts/${id}`, { method: 'DELETE' }),
     onSuccess: async () => {
+      setDeleteTarget(null);
       await queryClient.invalidateQueries({ queryKey: ['candidate', 'job-alerts'] });
-      showToast('Job alert removed');
+      showToast(t('savedAlerts.deletedToast'));
     },
   });
 
   const rows = useMemo(() => savedQuery.data?.data ?? [], [savedQuery.data]);
   const alerts = alertsQuery.data?.data ?? [];
+  const alertLimit = alertsQuery.data?.limit ?? MAX_JOB_ALERTS_PER_CANDIDATE;
+  const activeAlertsCount = alerts.filter((a) => a.isActive).length;
 
   const departments = useMemo(
     () => Array.from(new Set(rows.map((r) => r.job.department))).sort(),
@@ -483,21 +520,28 @@ export function CandidateSavedJobsPage() {
         </div>
       )}
 
-      {/* Saved job alerts (#14) */}
-      <section className="mt-8 max-w-[920px] saas-card p-6 space-y-5">
-        <div className="flex items-start justify-between gap-3">
+      {/* Saved searches & job alerts */}
+      <section id="saved-alerts" className="mt-8 max-w-[920px] saas-card p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <BellPlus className="h-4 w-4 text-[var(--color-primary)]" />
               <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                Saved job alerts
+                {t('savedAlerts.title')}
               </h2>
             </div>
             <p className="text-[13px] text-[var(--color-text-muted)]">
-              Receive an in-app notification in your Notification centre when a published role matches these filters.
+              {t('savedAlerts.subtitle')}
             </p>
           </div>
-          <Badge tone="neutral">{alerts.length} active</Badge>
+          <div className="flex items-center gap-2">
+            <Badge tone="neutral" className="tabular-nums">
+              {alerts.length} / {alertLimit} {t('savedAlerts.quotaSuffix')}
+            </Badge>
+            <Badge tone="info" className="tabular-nums">
+              {activeAlertsCount} {t('savedAlerts.activeSuffix')}
+            </Badge>
+          </div>
         </div>
 
         <form
@@ -505,83 +549,117 @@ export function CandidateSavedJobsPage() {
             e.preventDefault();
             createAlertMutation.mutate();
           }}
-          className="grid gap-3 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 sm:grid-cols-2 lg:grid-cols-5"
+          className="grid gap-3 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 sm:grid-cols-2 lg:grid-cols-6"
         >
           <Input
-            label="Alert name"
+            label={t('savedAlerts.labelInput')}
             placeholder="e.g. Bengaluru Engineering"
             value={alertLabel}
             onChange={(e) => setAlertLabel(e.target.value)}
           />
           <Input
-            label="Keywords"
+            label={t('savedAlerts.keywordsInput')}
             placeholder="e.g. TypeScript"
             value={alertQueryText}
             onChange={(e) => setAlertQueryText(e.target.value)}
           />
           <Input
-            label="Department"
+            label={t('savedAlerts.departmentInput')}
             placeholder="e.g. Engineering"
             value={alertDept}
             onChange={(e) => setAlertDept(e.target.value)}
           />
           <Input
-            label="Location"
+            label={t('savedAlerts.locationInput')}
             placeholder="e.g. Bengaluru"
             value={alertLocation}
             onChange={(e) => setAlertLocation(e.target.value)}
           />
           <Select
-            label="Work mode"
+            label={t('savedAlerts.workModeInput')}
             value={alertWorkMode}
             onValueChange={(val) => setAlertWorkMode(val as 'ANY' | WorkMode)}
             options={[
-              { value: 'ANY', label: 'Any mode' },
+              { value: 'ANY', label: t('savedAlerts.anyMode') },
               { value: 'REMOTE', label: 'Remote' },
               { value: 'HYBRID', label: 'Hybrid' },
               { value: 'ONSITE', label: 'On-site' },
             ]}
           />
-          <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center justify-between gap-2 pt-1">
-            {alertError ? <ErrorState message={alertError} /> : <span />}
+          <Select
+            label={t('savedAlerts.workTypeInput')}
+            value={alertEmploymentType}
+            onValueChange={(val) => setAlertEmploymentType(val as 'ANY' | EmploymentType)}
+            options={[
+              { value: 'ANY', label: t('savedAlerts.anyType') },
+              { value: 'FULL_TIME', label: 'Full-time' },
+              { value: 'PART_TIME', label: 'Part-time' },
+              { value: 'CONTRACT', label: 'Contract' },
+              { value: 'INTERNSHIP', label: 'Internship' },
+            ]}
+          />
+          <div className="sm:col-span-2 lg:col-span-6 flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="space-y-1">
+              {alerts.length >= alertLimit && <ErrorState message={t('savedAlerts.limitReached')} />}
+              {alertError && <ErrorState message={alertError} />}
+            </div>
             <Button
               type="submit"
               variant="primary"
               size="sm"
               loading={createAlertMutation.isPending}
               disabled={
+                alerts.length >= alertLimit ||
                 alertLabel.trim().length < 2 ||
                 (!alertQueryText.trim() &&
                   !alertDept.trim() &&
                   !alertLocation.trim() &&
-                  alertWorkMode === 'ANY')
+                  alertWorkMode === 'ANY' &&
+                  alertEmploymentType === 'ANY')
               }
             >
-              Create job alert
+              {t('savedAlerts.createBtn')}
             </Button>
           </div>
         </form>
 
         {alerts.length === 0 ? (
-          <p className="text-[13px] text-[var(--color-text-muted)]">
-            No job alerts created yet.
-          </p>
+          <EmptyState illustration="search" message={t('savedAlerts.empty')} />
         ) : (
           <div className="divide-y divide-[var(--color-border)] rounded-[12px] border border-[var(--color-border)]">
             {alerts.map((alert) => {
               const parts = [
-                alert.q ? `Keyword: ${alert.q}` : null,
-                alert.department ? `Dept: ${alert.department}` : null,
-                alert.location ? `Location: ${alert.location}` : null,
-                alert.workMode ? `Mode: ${alert.workMode}` : null,
+                alert.q ? `${t('savedAlerts.keywordsInput')}: ${alert.q}` : null,
+                alert.department ? `${t('savedAlerts.departmentInput')}: ${alert.department}` : null,
+                alert.location ? `${t('savedAlerts.locationInput')}: ${alert.location}` : null,
+                alert.workMode ? `${t('savedAlerts.workModeInput')}: ${alert.workMode}` : null,
+                alert.employmentType
+                  ? `${t('savedAlerts.workTypeInput')}: ${alert.employmentType.replace('_', ' ')}`
+                  : null,
               ].filter(Boolean);
+              const searchQs = new URLSearchParams();
+              if (alert.q) searchQs.set('q', alert.q);
+              if (alert.department) searchQs.set('department', alert.department);
+              if (alert.location) searchQs.set('location', alert.location);
+              if (alert.workMode) searchQs.set('workMode', alert.workMode);
+              if (alert.employmentType) searchQs.set('employmentType', alert.employmentType);
+              const jobsHref = `/jobs${searchQs.toString() ? `?${searchQs.toString()}` : ''}`;
+
               return (
                 <div
                   key={alert.id}
+                  data-testid={`job-alert-row-${alert.id}`}
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]"
                 >
-                  <div className="space-y-0.5">
-                    <p className="font-semibold text-[var(--color-text)]">{alert.label}</p>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-[var(--color-text)]">{alert.label}</p>
+                      <Badge tone={alert.isActive ? 'success' : 'warning'}>
+                        {alert.isActive
+                          ? t('savedAlerts.statusActive')
+                          : t('savedAlerts.statusPaused')}
+                      </Badge>
+                    </div>
                     <p className="text-[12px] text-[var(--color-text-muted)]">
                       {parts.join(' · ') || 'All published jobs'}
                     </p>
@@ -589,15 +667,48 @@ export function CandidateSavedJobsPage() {
                       Created {new Date(alert.createdAt).toLocaleDateString('en-IN')}
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="quiet"
-                    size="sm"
-                    onClick={() => deleteAlertMutation.mutate(alert.id)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete alert
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to={jobsHref}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[12px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                      {t('savedAlerts.viewMatches')}
+                    </Link>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={
+                        toggleAlertMutation.isPending &&
+                        toggleAlertMutation.variables?.id === alert.id
+                      }
+                      onClick={() =>
+                        toggleAlertMutation.mutate({ id: alert.id, isActive: !alert.isActive })
+                      }
+                    >
+                      {alert.isActive ? (
+                        <>
+                          <Pause className="h-3.5 w-3.5" />
+                          {t('savedAlerts.pauseBtn')}
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3.5 w-3.5" />
+                          {t('savedAlerts.resumeBtn')}
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="sm"
+                      onClick={() => setDeleteTarget(alert)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {t('savedAlerts.deleteBtn')}
+                    </Button>
+                  </div>
                 </div>
               );
             })}
@@ -605,6 +716,35 @@ export function CandidateSavedJobsPage() {
         )}
       </section>
       </div>
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title={
+          deleteTarget
+            ? `${t('savedAlerts.deleteTitle')}: "${deleteTarget.label}"`
+            : t('savedAlerts.deleteTitle')
+        }
+        description={t('savedAlerts.deleteConfirmDesc')}
+      >
+        {deleteTarget && (
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="quiet" onClick={() => setDeleteTarget(null)}>
+              {t('savedAlerts.cancelBtn')}
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              loading={deleteAlertMutation.isPending}
+              onClick={() => deleteAlertMutation.mutate(deleteTarget.id)}
+            >
+              {t('savedAlerts.deleteBtn')}
+            </Button>
+          </div>
+        )}
+      </Dialog>
     </CandidateShell>
   );
 }

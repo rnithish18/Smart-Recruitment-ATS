@@ -85,7 +85,6 @@ export function CandidateOfferPage() {
       setSignatureError(null);
       showToast('Offer accepted. Onboarding tasks are ready.');
       await queryClient.invalidateQueries({ queryKey: ['candidate'] });
-      navigate('/candidate/onboarding');
     },
     onError: (err) => {
       setConfirmMode(null);
