@@ -59,6 +59,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       );
       void apiRequest('/api/me/theme', {
         method: 'PATCH',
+        keepalive: true,
         body: JSON.stringify({ themePreference: next }),
       }).catch(() => {
         // local preference stays applied if network call fails

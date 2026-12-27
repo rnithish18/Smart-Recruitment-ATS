@@ -99,6 +99,17 @@ async function checkIntegrity() {
     issues.push(`Companies exceeding 25 message templates: ${badMessageTemplates.length}`);
   }
 
+  // 8. Candidate saved job alert limits
+  const badJobAlertUsers = await prisma.$queryRaw<Array<{ user_id: string }>>`
+    SELECT user_id
+    FROM job_alerts
+    GROUP BY user_id
+    HAVING COUNT(*) > 10
+  `;
+  if (badJobAlertUsers.length > 0) {
+    issues.push(`Users exceeding 10 saved job alerts: ${badJobAlertUsers.length}`);
+  }
+
   if (issues.length > 0) {
     console.error('Data integrity check failed:\n' + issues.map((i) => `- ${i}`).join('\n'));
     process.exit(1);

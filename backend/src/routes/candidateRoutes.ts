@@ -17,6 +17,7 @@ import {
   reportApplicationMessageSchema,
   resumeBuilderSchema,
   submitApplicationSchema,
+  updateJobAlertSchema,
   updateResumeSchema,
   withdrawApplicationSchema,
 } from '@ats/shared';
@@ -147,6 +148,12 @@ candidateRouter.post(
   requireRole('CANDIDATE'),
   validateBody(jobAlertSchema),
   candidateController.createJobAlert,
+);
+candidateRouter.patch(
+  '/me/job-alerts/:id',
+  requireRole('CANDIDATE'),
+  validateBody(updateJobAlertSchema),
+  candidateController.updateJobAlert,
 );
 candidateRouter.delete('/me/job-alerts/:id', requireRole('CANDIDATE'), candidateController.deleteJobAlert);
 

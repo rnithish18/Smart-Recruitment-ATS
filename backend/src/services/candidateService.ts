@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import argon2 from 'argon2';
 import {
+  MAX_JOB_ALERTS_PER_CANDIDATE,
   analyzeResumeText,
   buildApplicationJourneySteps,
   computeProfileStrength,
@@ -10,6 +11,7 @@ import {
   type CandidateProfileInput,
   type JobAlertInput,
   type SubmitApplicationInput,
+  type UpdateJobAlertInput,
   type UpdateResumeInput,
 } from '@ats/shared';
 import { env } from '../config/env.js';
@@ -1287,12 +1289,19 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
   };
 }
 
-export async function listCandidateJobAlerts(candidateId: string) {
-  const rows = await prisma.jobAlert.findMany({
-    where: { userId: candidateId, isActive: true },
-    orderBy: { createdAt: 'desc' },
-  });
-  return rows.map((a) => ({
+function formatJobAlertRow(a: {
+  id: string;
+  label: string;
+  q: string | null;
+  department: string | null;
+  location: string | null;
+  workMode: string | null;
+  employmentType: string | null;
+  skills: string[];
+  isActive: boolean;
+  createdAt: Date;
+}) {
+  return {
     id: a.id,
     label: a.label,
     q: a.q,
@@ -1301,34 +1310,66 @@ export async function listCandidateJobAlerts(candidateId: string) {
     workMode: a.workMode,
     employmentType: a.employmentType,
     skills: a.skills,
+    isActive: a.isActive,
     createdAt: a.createdAt.toISOString(),
-  }));
+  };
+}
+
+export async function listCandidateJobAlerts(candidateId: string) {
+  const rows = await prisma.jobAlert.findMany({
+    where: { userId: candidateId },
+    orderBy: [{ isActive: 'desc' }, { createdAt: 'desc' }],
+  });
+  return rows.map(formatJobAlertRow);
 }
 
 export async function createCandidateJobAlert(candidateId: string, input: JobAlertInput) {
-  const created = await prisma.jobAlert.create({
+  const created = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${candidateId}::uuid FOR UPDATE`;
+    const count = await tx.jobAlert.count({ where: { userId: candidateId } });
+    if (count >= MAX_JOB_ALERTS_PER_CANDIDATE) {
+      throw conflict(
+        `Maximum of ${MAX_JOB_ALERTS_PER_CANDIDATE} saved job alerts reached. Delete an existing alert first.`,
+      );
+    }
+    return tx.jobAlert.create({
+      data: {
+        userId: candidateId,
+        label: input.label.trim(),
+        q: input.q?.trim() || null,
+        department: input.department?.trim() || null,
+        location: input.location?.trim() || null,
+        workMode: input.workMode ?? null,
+        employmentType: input.employmentType ?? null,
+        skills: input.skills ?? [],
+        isActive: true,
+      },
+    });
+  });
+  return formatJobAlertRow(created);
+}
+
+export async function updateCandidateJobAlert(
+  candidateId: string,
+  alertId: string,
+  input: UpdateJobAlertInput,
+) {
+  if (!UUID_REGEX.test(alertId)) {
+    throw notFound('Job alert not found');
+  }
+  const existing = await prisma.jobAlert.findFirst({
+    where: { id: alertId, userId: candidateId },
+  });
+  if (!existing) throw notFound('Job alert not found');
+
+  const updated = await prisma.jobAlert.update({
+    where: { id: existing.id },
     data: {
-      userId: candidateId,
-      label: input.label.trim(),
-      q: input.q?.trim() || null,
-      department: input.department?.trim() || null,
-      location: input.location?.trim() || null,
-      workMode: input.workMode ?? null,
-      employmentType: input.employmentType ?? null,
-      skills: input.skills ?? [],
+      ...(input.label !== undefined ? { label: input.label.trim() } : {}),
+      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
     },
   });
-  return {
-    id: created.id,
-    label: created.label,
-    q: created.q,
-    department: created.department,
-    location: created.location,
-    workMode: created.workMode,
-    employmentType: created.employmentType,
-    skills: created.skills,
-    createdAt: created.createdAt.toISOString(),
-  };
+  return formatJobAlertRow(updated);
 }
 
 export async function deleteCandidateJobAlert(candidateId: string, alertId: string) {

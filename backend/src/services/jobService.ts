@@ -528,6 +528,7 @@ function jobMatchesAlert(
     workMode: string;
     employmentType: string;
     skills: string[];
+    company?: { name: string } | null;
   },
   alert: {
     q: string | null;
@@ -552,7 +553,7 @@ function jobMatchesAlert(
   }
   if (alert.q) {
     const qLower = alert.q.toLowerCase();
-    const haystack = `${job.title} ${job.department} ${job.location} ${job.description} ${job.skills.join(' ')}`.toLowerCase();
+    const haystack = `${job.title} ${job.department} ${job.location} ${job.description} ${job.company?.name ?? ''} ${job.skills.join(' ')}`.toLowerCase();
     if (!haystack.includes(qLower)) return false;
   }
   if (alert.skills.length > 0) {

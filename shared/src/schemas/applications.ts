@@ -169,6 +169,8 @@ const optionalShortText = (maxLen: number) =>
     z.string().trim().max(maxLen).nullable().optional(),
   );
 
+export const MAX_JOB_ALERTS_PER_CANDIDATE = 10;
+
 export const jobAlertSchema = z
   .object({
     label: z.string().trim().min(2, 'Enter an alert name').max(100),
@@ -179,7 +181,32 @@ export const jobAlertSchema = z
     employmentType: EmploymentTypeSchema.nullable().optional(),
     skills: z.array(z.string().trim().min(1).max(50)).max(20).default([]),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) =>
+      Boolean(
+        data.q ||
+          data.department ||
+          data.location ||
+          data.workMode ||
+          data.employmentType ||
+          data.skills.length > 0,
+      ),
+    {
+      message: 'Enter at least one search filter',
+      path: ['q'],
+    },
+  );
+
+export const updateJobAlertSchema = z
+  .object({
+    label: z.string().trim().min(2, 'Enter an alert name').max(100).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => data.label !== undefined || data.isActive !== undefined, {
+    message: 'Provide at least one field to update',
+  });
 
 export const analyzeResumeSchema = z
   .object({
@@ -196,3 +223,4 @@ export type AnalyzeResumeInput = z.infer<typeof analyzeResumeSchema>;
 export type UpdateResumeInput = z.infer<typeof updateResumeSchema>;
 export type UpdateNotificationPreferencesInput = z.infer<typeof updateNotificationPreferencesSchema>;
 export type JobAlertInput = z.infer<typeof jobAlertSchema>;
+export type UpdateJobAlertInput = z.infer<typeof updateJobAlertSchema>;

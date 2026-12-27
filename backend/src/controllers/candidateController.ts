@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import {
+  MAX_JOB_ALERTS_PER_CANDIDATE,
   analyzeResumeSchema,
   candidateCertificationSchema,
   candidateEducationSchema,
@@ -15,6 +16,7 @@ import {
   reportApplicationMessageSchema,
   resumeBuilderSchema,
   submitApplicationSchema,
+  updateJobAlertSchema,
   updateResumeSchema,
   withdrawApplicationSchema,
 } from '@ats/shared';
@@ -344,7 +346,7 @@ export const deleteMyAccount: RequestHandler = async (req, res, next) => {
 export const listJobAlerts: RequestHandler = async (req, res, next) => {
   try {
     const data = await candidateService.listCandidateJobAlerts(req.currentUser!.id);
-    res.json({ data });
+    res.json({ data, limit: MAX_JOB_ALERTS_PER_CANDIDATE });
   } catch (err) {
     next(err);
   }
@@ -355,6 +357,20 @@ export const createJobAlert: RequestHandler = async (req, res, next) => {
     const input = jobAlertSchema.parse(req.body);
     const alert = await candidateService.createCandidateJobAlert(req.currentUser!.id, input);
     res.status(201).json({ alert });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateJobAlert: RequestHandler = async (req, res, next) => {
+  try {
+    const input = updateJobAlertSchema.parse(req.body);
+    const alert = await candidateService.updateCandidateJobAlert(
+      req.currentUser!.id,
+      String(req.params.id),
+      input,
+    );
+    res.json({ alert });
   } catch (err) {
     next(err);
   }

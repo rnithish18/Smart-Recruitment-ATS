@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, Check, Clock, Share2 } from 'lucide-react';
+import { BellPlus, Bookmark, Check, Clock, Share2 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  MAX_JOB_ALERTS_PER_CANDIDATE,
   formatClosingCountdown,
+  type EmploymentType,
   type PaginatedResponse,
   type SmartMatchResult,
+  type WorkMode,
 } from '@ats/shared';
 import { CandidateShell } from '../components/layout/AppShell';
 import { PublicHeader } from '../components/layout/PublicHeader';
@@ -74,6 +77,61 @@ export function PublicJobsPage() {
   const [quickApplyJob, setQuickApplyJob] = useState<PublicJobSummary | null>(null);
   const [quickApplyError, setQuickApplyError] = useState<string | null>(null);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+  const [saveSearchOpen, setSaveSearchOpen] = useState(false);
+  const [saveSearchLabel, setSaveSearchLabel] = useState('');
+  const [saveSearchError, setSaveSearchError] = useState<string | null>(null);
+
+  const hasAlertCriteria = Boolean(
+    q.trim() ||
+      department.trim() ||
+      location.trim() ||
+      workMode !== 'ALL' ||
+      employmentType !== 'ALL',
+  );
+
+  const alertsQuery = useQuery({
+    queryKey: ['candidate', 'job-alerts'],
+    queryFn: () =>
+      apiRequest<{ data: Array<{ id: string }>; limit?: number }>('/api/me/job-alerts'),
+    enabled: isCandidate,
+  });
+  const alertLimit = alertsQuery.data?.limit ?? MAX_JOB_ALERTS_PER_CANDIDATE;
+  const alertCount = alertsQuery.data?.data.length ?? 0;
+
+  const openSaveSearchDialog = () => {
+    const parts = [q.trim(), department.trim(), location.trim()].filter(Boolean);
+    setSaveSearchLabel(parts.join(' · ') || 'Saved job search');
+    setSaveSearchError(null);
+    setSaveSearchOpen(true);
+  };
+
+  const saveSearchMutation = useMutation({
+    mutationFn: () =>
+      apiRequest<{ alert: { id: string } }>('/api/me/job-alerts', {
+        method: 'POST',
+        body: JSON.stringify({
+          label: saveSearchLabel.trim(),
+          ...(q.trim() ? { q: q.trim() } : {}),
+          ...(department.trim() ? { department: department.trim() } : {}),
+          ...(location.trim() ? { location: location.trim() } : {}),
+          ...(workMode !== 'ALL' ? { workMode: workMode as WorkMode } : {}),
+          ...(employmentType !== 'ALL'
+            ? { employmentType: employmentType as EmploymentType }
+            : {}),
+        }),
+      }),
+    onSuccess: async () => {
+      setSaveSearchOpen(false);
+      setSaveSearchError(null);
+      await queryClient.invalidateQueries({ queryKey: ['candidate', 'job-alerts'] });
+      showToast(t('jobsBoard.saveSearchCreatedToast'));
+    },
+    onError: (err) => {
+      setSaveSearchError(
+        err instanceof ApiClientError ? err.message : t('jobsBoard.saveSearchNeedFilter'),
+      );
+    },
+  });
 
   const handleCopyJobLink = async (slug: string) => {
     const url = `${window.location.origin}/jobs/${slug}`;
@@ -241,6 +299,12 @@ export function PublicJobsPage() {
           >
             {t('feeds.rssFeed')}
           </a>
+          {isCandidate && (
+            <Button type="button" variant="secondary" size="sm" onClick={openSaveSearchDialog}>
+              <BellPlus className="h-3.5 w-3.5" />
+              {t('jobsBoard.saveSearchBtn')}
+            </Button>
+          )}
           {hasActiveFilters && (
             <Button variant="quiet" size="sm" onClick={() => setSearchParams({})}>
               {t('jobsBoard.clearFilters')}
@@ -652,6 +716,68 @@ export function PublicJobsPage() {
             )}
           </div>
         )}
+      </Dialog>
+
+      <Dialog
+        open={saveSearchOpen}
+        onOpenChange={setSaveSearchOpen}
+        title={t('jobsBoard.saveSearchTitle')}
+        description={t('jobsBoard.saveSearchDesc')}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!hasAlertCriteria) {
+              setSaveSearchError(t('jobsBoard.saveSearchNeedFilter'));
+              return;
+            }
+            saveSearchMutation.mutate();
+          }}
+          className="space-y-4"
+        >
+          <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--color-text-muted)]">
+            <span className="tabular-nums">
+              {alertCount} / {alertLimit} {t('savedAlerts.quotaSuffix')}
+            </span>
+            <Link to="/candidate/saved-jobs#saved-alerts" className="font-medium text-[var(--color-primary)] hover:underline">
+              {t('savedAlerts.title')}
+            </Link>
+          </div>
+          {alertCount >= alertLimit && <ErrorState message={t('savedAlerts.limitReached')} />}
+          {!hasAlertCriteria && <ErrorState message={t('jobsBoard.saveSearchNeedFilter')} />}
+          {saveSearchError && <ErrorState message={saveSearchError} />}
+          <Input
+            label={t('savedAlerts.labelInput')}
+            value={saveSearchLabel}
+            onChange={(e) => setSaveSearchLabel(e.target.value)}
+          />
+          <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-[12px] text-[var(--color-text-muted)] space-y-1">
+            {q.trim() && <p>{t('savedAlerts.keywordsInput')}: {q.trim()}</p>}
+            {department.trim() && <p>{t('savedAlerts.departmentInput')}: {department.trim()}</p>}
+            {location.trim() && <p>{t('savedAlerts.locationInput')}: {location.trim()}</p>}
+            {workMode !== 'ALL' && <p>{t('savedAlerts.workModeInput')}: {workMode}</p>}
+            {employmentType !== 'ALL' && (
+              <p>{t('savedAlerts.workTypeInput')}: {employmentType.replace('_', ' ')}</p>
+            )}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="quiet" onClick={() => setSaveSearchOpen(false)}>
+              {t('savedAlerts.cancelBtn')}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={saveSearchMutation.isPending}
+              disabled={
+                !hasAlertCriteria ||
+                saveSearchLabel.trim().length < 2 ||
+                alertCount >= alertLimit
+              }
+            >
+              {t('savedAlerts.createBtn')}
+            </Button>
+          </div>
+        </form>
       </Dialog>
     </div>
   );
