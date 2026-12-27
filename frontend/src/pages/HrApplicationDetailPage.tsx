@@ -11,6 +11,7 @@ import {
 } from '@ats/shared';
 import { ApplicationMessagesCard } from '../components/ApplicationMessagesCard';
 import { ApplicationScorecardsSection } from '../components/ApplicationScorecardsSection';
+import { MessageTemplatePickerDialog } from '../components/MessageTemplatePickerDialog';
 import { StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -212,6 +213,8 @@ export function HrApplicationDetailPage() {
   });
 
   const [actionError, setActionError] = useState<string | null>(null);
+  const [stageNote, setStageNote] = useState('');
+  const [stageTemplateTarget, setStageTemplateTarget] = useState<'stage' | 'reject' | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReasonCode, setRejectReasonCode] = useState<RejectionReasonCode>('ROLE_FILLED');
   const [rejectReason, setRejectReason] = useState('');
@@ -264,6 +267,7 @@ export function HrApplicationDetailPage() {
       setActionError(null);
       setRejectOpen(false);
       setRejectReason('');
+      setStageNote('');
       showToast(`Application moved to ${vars.toStatus}`);
       await queryClient.invalidateQueries({ queryKey: ['hr', 'application', id] });
       await queryClient.invalidateQueries({ queryKey: ['hr', 'pipeline'] });
@@ -756,16 +760,42 @@ export function HrApplicationDetailPage() {
                 </div>
               </div>
 
-              <div className="space-y-2 pt-1">
+              <div className="space-y-3 pt-1">
                 {nextForward && (
-                  <Button
-                    variant="primary"
-                    className="w-full"
-                    loading={transitionMutation.isPending}
-                    onClick={() => transitionMutation.mutate({ toStatus: nextForward })}
-                  >
-                    {ACTION_LABELS[nextForward] ?? `Move to ${nextForward}`}
-                  </Button>
+                  <div className="space-y-2">
+                    <Textarea
+                      label={t('msgTemplates.stageNoteLabel')}
+                      rows={2}
+                      maxLength={1000}
+                      value={stageNote}
+                      placeholder={t('msgTemplates.stageNotePlaceholder')}
+                      onChange={(e) => setStageNote(e.target.value)}
+                    />
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="sm"
+                        className="min-h-[34px]"
+                        onClick={() => setStageTemplateTarget('stage')}
+                      >
+                        {t('msgTemplates.insertBtn')}
+                      </Button>
+                    </div>
+                    <Button
+                      variant="primary"
+                      className="w-full"
+                      loading={transitionMutation.isPending}
+                      onClick={() =>
+                        transitionMutation.mutate({
+                          toStatus: nextForward,
+                          ...(stageNote.trim() ? { reason: stageNote.trim() } : {}),
+                        })
+                      }
+                    >
+                      {ACTION_LABELS[nextForward] ?? `Move to ${nextForward}`}
+                    </Button>
+                  </div>
                 )}
                 {canReject && (
                   <Button
@@ -821,13 +851,29 @@ export function HrApplicationDetailPage() {
               label: REJECTION_REASON_LABELS[code],
             }))}
           />
-          <Textarea
-            label="Internal note (optional)"
-            rows={3}
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
-            placeholder="e.g. Strong background, but role requires deeper database tuning experience"
-          />
+          <div className="space-y-2">
+            <Textarea
+              label="Internal note (optional)"
+              rows={3}
+              maxLength={1000}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="e.g. Strong background, but role requires deeper database tuning experience"
+            />
+            {app && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-[34px]"
+                  onClick={() => setStageTemplateTarget('reject')}
+                >
+                  {t('msgTemplates.insertBtn')}
+                </Button>
+              </div>
+            )}
+          </div>
           <div className="flex justify-end gap-2">
             <Button variant="quiet" onClick={() => setRejectOpen(false)}>
               Cancel
@@ -873,6 +919,23 @@ export function HrApplicationDetailPage() {
           </Button>
         </div>
       </Dialog>
+      {app && (
+        <MessageTemplatePickerDialog
+          open={stageTemplateTarget !== null}
+          onOpenChange={(open) => !open && setStageTemplateTarget(null)}
+          applicationId={app.id}
+          target="stageNote"
+          defaultCategory={stageTemplateTarget === 'reject' ? 'POLITE_REJECTION' : 'ALL'}
+          onInsert={(draft) => {
+            if (stageTemplateTarget === 'reject') {
+              setRejectReason(draft.slice(0, 1000));
+            } else {
+              setStageNote(draft.slice(0, 1000));
+            }
+            showToast(t('msgTemplates.insertedToast'));
+          }}
+        />
+      )}
     </StaffShell>
   );
 }

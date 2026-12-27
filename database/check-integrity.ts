@@ -88,6 +88,17 @@ async function checkIntegrity() {
     issues.push(`Interview scorecard ratings outside 1..5: ${badScorecardScores.length}`);
   }
 
+  // 7. Company message template limits
+  const badMessageTemplates = await prisma.$queryRaw<Array<{ company_id: string }>>`
+    SELECT company_id
+    FROM message_templates
+    GROUP BY company_id
+    HAVING COUNT(*) > 25
+  `;
+  if (badMessageTemplates.length > 0) {
+    issues.push(`Companies exceeding 25 message templates: ${badMessageTemplates.length}`);
+  }
+
   if (issues.length > 0) {
     console.error('Data integrity check failed:\n' + issues.map((i) => `- ${i}`).join('\n'));
     process.exit(1);

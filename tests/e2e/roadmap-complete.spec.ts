@@ -48,7 +48,7 @@ async function signIn(page: Page, email: string, password: string, expectedUrl: 
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(expectedUrl);
+  await expect(page).toHaveURL(expectedUrl, { timeout: 25_000 });
 }
 
 test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€“9)', () => {
@@ -345,7 +345,12 @@ test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€
     await page.getByLabel('Emergency contact name', { exact: true }).fill('Meera Kulkarni');
     await page.getByLabel('Relationship', { exact: true }).fill('Sibling');
     await page.getByLabel('Emergency contact phone', { exact: true }).fill('+91-9800000099');
-    await page.getByRole('button', { name: 'Submit employee info form' }).click();
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/form') && r.request().method() === 'PUT' && r.ok(),
+      ),
+      page.getByRole('button', { name: 'Submit employee info form' }).click(),
+    ]);
     await expect(page.getByText('Employee information submitted for HR review')).toBeVisible();
 
     const candTasks = page.getByRole('checkbox', { name: /^Mark / });

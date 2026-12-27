@@ -22,6 +22,7 @@ import {
   type PaginatedResponse,
   type RejectionReasonCode,
 } from '@ats/shared';
+import { MessageTemplatePickerDialog } from '../components/MessageTemplatePickerDialog';
 import { StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -253,6 +254,7 @@ export function HrPipelinePage() {
   const [rejectTarget, setRejectTarget] = useState<PipelineAppRow | null>(null);
   const [rejectReasonCode, setRejectReasonCode] = useState<RejectionReasonCode>('ROLE_FILLED');
   const [rejectReason, setRejectReason] = useState('');
+  const [rejectTemplateOpen, setRejectTemplateOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedCompareIds, setSelectedCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -732,13 +734,29 @@ export function HrPipelinePage() {
               label: REJECTION_REASON_LABELS[code],
             }))}
           />
-          <Textarea
-            label="Internal note (optional)"
-            rows={3}
-            value={rejectReason}
-            onChange={(e) => setRejectReason(e.target.value)}
-            placeholder="e.g. Role requirements matched other candidates more closely"
-          />
+          <div className="space-y-2">
+            <Textarea
+              label="Internal note (optional)"
+              rows={3}
+              maxLength={1000}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="e.g. Role requirements matched other candidates more closely"
+            />
+            {rejectTarget && (
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-[34px]"
+                  onClick={() => setRejectTemplateOpen(true)}
+                >
+                  {t('msgTemplates.insertBtn')}
+                </Button>
+              </div>
+            )}
+          </div>
           <div className="flex justify-end gap-2">
             <Button variant="quiet" onClick={() => setRejectTarget(null)}>
               Cancel
@@ -761,6 +779,19 @@ export function HrPipelinePage() {
           </div>
         </div>
       </Dialog>
+      {rejectTarget && (
+        <MessageTemplatePickerDialog
+          open={rejectTemplateOpen}
+          onOpenChange={setRejectTemplateOpen}
+          applicationId={rejectTarget.id}
+          target="stageNote"
+          defaultCategory="POLITE_REJECTION"
+          onInsert={(draft) => {
+            setRejectReason(draft.slice(0, 1000));
+            showToast(t('msgTemplates.insertedToast'));
+          }}
+        />
+      )}
     </StaffShell>
   );
 }

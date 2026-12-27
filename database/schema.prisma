@@ -208,8 +208,10 @@ model Company {
   talentPoolEntries    TalentPoolEntry[]
   assessments          Assessment[]
   referenceRequests    ReferenceRequest[]
-  offerSignatureAudits OfferSignatureAudit[]
-  interviewSlotBatches InterviewSlotBatch[]
+  offerSignatureAudits     OfferSignatureAudit[]
+  interviewSlotBatches     InterviewSlotBatch[]
+  messageTemplatesSeededAt DateTime?                 @map("message_templates_seeded_at") @db.Timestamptz(6)
+  messageTemplates         MessageTemplate[]
 
   @@map("companies")
 }
@@ -278,8 +280,10 @@ model User {
   assessmentSubmissions  AssessmentSubmission[]
   requestedReferences    ReferenceRequest[]      @relation("ReferenceRequester")
   offerSignatureAudits   OfferSignatureAudit[]
-  createdSlotBatches     InterviewSlotBatch[]    @relation("SlotBatchCreator")
-  slotParticipations     InterviewSlotParticipant[]
+  createdSlotBatches        InterviewSlotBatch[]       @relation("SlotBatchCreator")
+  slotParticipations        InterviewSlotParticipant[]
+  createdMessageTemplates   MessageTemplate[]          @relation("MessageTemplateCreator")
+  updatedMessageTemplates   MessageTemplate[]          @relation("MessageTemplateUpdater")
 
   @@index([companyId])
   @@index([roleCode])
@@ -1184,4 +1188,26 @@ model InterviewScorecardRating {
 
   @@index([feedbackId])
   @@map("interview_scorecard_ratings")
+}
+
+model MessageTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  category  String   @default("GENERAL") @db.VarChar(48)
+  name      String   @db.VarChar(80)
+  subject   String   @db.VarChar(100)
+  body      String   @db.Text
+  isStarter Boolean  @default(false) @map("is_starter")
+  createdBy String   @map("created_by") @db.Uuid
+  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company Company @relation(fields: [companyId], references: [id])
+  creator User    @relation("MessageTemplateCreator", fields: [createdBy], references: [id])
+  updater User?   @relation("MessageTemplateUpdater", fields: [updatedBy], references: [id])
+
+  @@unique([companyId, name])
+  @@index([companyId, updatedAt])
+  @@map("message_templates")
 }

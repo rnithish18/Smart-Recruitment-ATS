@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Flag, MessageSquare, Radio, Send } from 'lucide-react';
+import { FileText, Flag, MessageSquare, Radio, Send } from 'lucide-react';
 import { io, type Socket } from 'socket.io-client';
 import { createApplicationMessageSchema } from '@ats/shared';
+import { MessageTemplatePickerDialog } from './MessageTemplatePickerDialog';
 import {
   Badge,
   Button,
@@ -53,6 +54,7 @@ export function ApplicationMessagesCard({
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<AppMessageRow | null>(null);
   const [reportReason, setReportReason] = useState('');
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const messageTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -337,11 +339,26 @@ export function ApplicationMessagesCard({
           error={fieldError ?? undefined}
           hint={`${body.length}/2000 ${t('chat.limitHint')}`}
         />
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {mode === 'staff' ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="min-h-[44px] sm:min-h-[36px]"
+              onClick={() => setTemplatePickerOpen(true)}
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('msgTemplates.insertBtn')}
+            </Button>
+          ) : (
+            <span />
+          )}
           <Button
             type="submit"
             variant="primary"
             size="sm"
+            className="min-h-[44px] sm:min-h-[36px]"
             loading={sendMutation.isPending}
           >
             <Send className="h-3.5 w-3.5" />
@@ -349,6 +366,21 @@ export function ApplicationMessagesCard({
           </Button>
         </div>
       </form>
+
+      {mode === 'staff' && (
+        <MessageTemplatePickerDialog
+          open={templatePickerOpen}
+          onOpenChange={setTemplatePickerOpen}
+          applicationId={applicationId}
+          target="chat"
+          onInsert={(draft) => {
+            setBody((prev) => (prev.trim().length > 0 ? `${prev.trim()}\n\n${draft}` : draft));
+            setFieldError(null);
+            showToast(t('msgTemplates.insertedToast'));
+            requestAnimationFrame(() => messageTextareaRef.current?.focus());
+          }}
+        />
+      )}
 
       <Dialog
         open={reportTarget !== null}
