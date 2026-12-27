@@ -23,3 +23,4 @@ export * from './schemas/level4Stage1.js';
 export * from './schemas/level4Stage2.js';
 export * from './schemas/interviewSlots.js';
 export * from './schemas/scorecards.js';
+export * from './schemas/messageTemplates.js';

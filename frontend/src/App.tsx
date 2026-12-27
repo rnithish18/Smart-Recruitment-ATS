@@ -102,6 +102,9 @@ const HrJobEditorPage = lazy(() =>
 const HrJobsPage = lazy(() =>
   import('./pages/HrJobsPage').then((m) => ({ default: m.HrJobsPage })),
 );
+const HrMessageTemplatesPage = lazy(() =>
+  import('./pages/HrMessageTemplatesPage').then((m) => ({ default: m.HrMessageTemplatesPage })),
+);
 const HrOfferTemplatesPage = lazy(() =>
   import('./pages/HrOfferTemplatesPage').then((m) => ({ default: m.HrOfferTemplatesPage })),
 );
@@ -552,6 +555,14 @@ export function App() {
                 element={
                   <RequireRole roles={['HR', 'ADMIN']}>
                     <HrOfferTemplatesPage />
+                  </RequireRole>
+                }
+              />
+              <Route
+                path="/hr/message-templates"
+                element={
+                  <RequireRole roles={['HR', 'ADMIN']}>
+                    <HrMessageTemplatesPage />
                   </RequireRole>
                 }
               />

@@ -19,6 +19,7 @@ import { dashboardRouter } from './routes/dashboardRoutes.js';
 import { healthRouter, publicConfigHandler } from './routes/healthRoutes.js';
 import { interviewRouter } from './routes/interviewRoutes.js';
 import { jobRouter } from './routes/jobRoutes.js';
+import { messageTemplateRouter } from './routes/messageTemplateRoutes.js';
 import { offerRouter } from './routes/offerRoutes.js';
 import { pipelineRouter } from './routes/pipelineRoutes.js';
 import { publicApiRouter } from './routes/publicApiRoutes.js';
@@ -127,6 +128,7 @@ export function createApp() {
   app.use('/api', jobRouter);
   app.use('/api', candidateRouter);
   app.use('/api', pipelineRouter);
+  app.use('/api', messageTemplateRouter);
   app.use('/api', interviewRouter);
   app.use('/api', adminRouter);
   app.use('/api', offerRouter);

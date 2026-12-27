@@ -115,7 +115,9 @@ test.describe('Level 3 Harder Features E2E (#18–#24)', () => {
 
     await page.getByLabel('Write a message').fill('Excited to connect with the Tidewell engineering team.');
     await page.getByRole('button', { name: 'Send message' }).click();
-    await expect(page.getByText('Excited to connect with the Tidewell engineering team.')).toBeVisible();
+    await expect(
+      page.locator('p', { hasText: 'Excited to connect with the Tidewell engineering team.' }).first(),
+    ).toBeVisible();
     await checkSeriousA11y(page, 'Candidate Application Messaging 1440');
 
     // 4. HR (#22 Reports, #24 Reply & Message tab)
