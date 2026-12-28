@@ -218,5 +218,11 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Reusing `job_alerts` keeps existing notifications, candidate deletion cleanup, and zero-schema-churn compatibility on live PostgreSQL intact while allowing candidates to turn live job-board searches into paused or active in-app alerts with zero ranking/scoring copy and zero outbound email sends.
 - **Trade-off:** Because `publishStaffJob` fans out matching `InAppNotification` entries synchronously on publish while keeping `MAIL_MODE=simulated`, publishing matching jobs creates at most one `JOB_ALERT` in-app notification per active subscriber per job even if multiple active alerts match the same posting.
 
+## 39. Admin Audit Log CSV Export, Details Sanitization & CSV Formula Protection
+
+- **Choice:** Added `GET /api/admin/activity/export.csv` (`exportActivityLogsCsv`) sharing `buildActivityLogWhere` filtering (`actorId`, `action`, `entityType`, `dateFrom`, `dateTo`, capped at 5,000 rows) with `GET /api/admin/activity`, stripped sensitive keys (`password`, `secret`, `token`, `cookie`, `body`, `content`, `resume`, `document`, `file`, `photo`) from `ActivityLog.details` in `listActivityLogs`, excluded `details` and email addresses from the CSV columns (`Log ID`, `Actor`, `Action`, `Entity Type`, `Record ID`, `Timestamp`), verified HR applications CSV (`GET /api/applications/export.csv`) excludes match scores and photos, and upgraded `AdminActivityPage.tsx` with bilingual English/Hindi copy and filtered CSV export.
+- **Why:** Reusing the existing `escapeCsvCell` / `buildCsv` utility (`=`, `+`, `-`, `@`, `\t`, `\r` prefixing) and shared filter builder keeps Admin and HR exports consistent, prevents spreadsheet formula injection even in actor or candidate names, and guarantees private document contents, message bodies, and credentials never leak into audit logs or downloaded CSV files.
+- **Trade-off:** CSV exports flatten audit records to identity, action, entity, record ID, and timestamp columns (omitting raw JSON `details`) so spreadsheet downloads remain compact, formula-safe, and free of nested payloads.
+
 
 

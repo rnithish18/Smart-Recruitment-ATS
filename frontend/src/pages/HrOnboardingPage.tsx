@@ -302,7 +302,11 @@ export function HrOnboardingPage() {
                                 type="button"
                                 variant="primary"
                                 size="sm"
-                                loading={reviewDocMutation.isPending}
+                                loading={
+                                  reviewDocMutation.isPending &&
+                                  reviewDocMutation.variables?.docId === doc.id &&
+                                  reviewDocMutation.variables?.action === 'VERIFY'
+                                }
                                 onClick={() =>
                                   reviewDocMutation.mutate({ docId: doc.id, action: 'VERIFY' })
                                 }
