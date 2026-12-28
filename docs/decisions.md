@@ -224,5 +224,11 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Reusing the existing `escapeCsvCell` / `buildCsv` utility (`=`, `+`, `-`, `@`, `\t`, `\r` prefixing) and shared filter builder keeps Admin and HR exports consistent, prevents spreadsheet formula injection even in actor or candidate names, and guarantees private document contents, message bodies, and credentials never leak into audit logs or downloaded CSV files.
 - **Trade-off:** CSV exports flatten audit records to identity, action, entity, record ID, and timestamp columns (omitting raw JSON `details`) so spreadsheet downloads remain compact, formula-safe, and free of nested payloads.
 
+## 40. Command Palette (ARIA 1.2 Combobox Pattern & Strict Role/Company Query Isolation)
+
+- **Choice:** Upgraded `QuickSearchDialog.tsx` and `AppShell.tsx` into a bilingual (English/Hindi) ARIA 1.2 combobox command palette opened via `Ctrl+K`, `Cmd+K`, or the header search button. The input carries `role="combobox"`, `aria-autocomplete="list"`, `aria-expanded`, `aria-controls`, and `aria-activedescendant`, announces result counts via a polite live region, supports `ArrowDown`/`ArrowUp`/`Home`/`End`/`Enter`/`Escape`, and mounts `<div role="listbox">` only when options exist so empty states never violate ARIA required-children rules. Queries split strictly by role: Candidates search published roles (`/api/public/jobs`) and Candidate routes/actions only, whereas `HR` and `ADMIN` search company-scoped applications (`/api/applications?q=...&includeClosed=true`), candidates (`/api/candidates?q=...`), company jobs (`/api/jobs?q=...`), and authorized role routes (exposing `adminNav` only to `ADMIN`).
+- **Why:** Splitting staff search onto company-scoped endpoints instead of `/api/public/jobs` prevents cross-company results in recruiter palettes, while keeping the existing `'Quick search'` English dialog title and input label preserves compatibility with existing end-to-end shortcuts and cockpit tests.
+- **Trade-off:** Staff live searches wait for at least 2 characters before querying applications, candidates, and jobs so opening the palette shows instant role-scoped navigation links and quick actions without unnecessary backend queries.
+
 
 
