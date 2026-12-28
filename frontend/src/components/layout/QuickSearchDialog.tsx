@@ -1,11 +1,20 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Briefcase, Compass, Search, Sparkles, Users } from 'lucide-react';
+import {
+  ArrowRight,
+  Briefcase,
+  Compass,
+  FileText,
+  Search,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { PaginatedResponse, RoleCode } from '@ats/shared';
+import { useLanguage } from '../../context/LanguageContext';
 import { apiRequest } from '../../lib/api';
 import type { PublicJobSummary } from '../../lib/jobs';
-import { Dialog } from '../ui';
+import { Badge, Dialog } from '../ui';
 
 export interface QuickNavEntry {
   to: string;
@@ -27,6 +36,32 @@ interface StaffCandidateHit {
   latestApplication: { id: string; jobTitle: string } | null;
 }
 
+interface StaffApplicationHit {
+  id: string;
+  jobId: string;
+  jobTitle: string;
+  candidateName: string;
+  status: string;
+}
+
+interface StaffJobHit {
+  id: string;
+  title: string;
+  department: string;
+  status: string;
+}
+
+type PaletteResultKind = 'page' | 'action' | 'job' | 'application' | 'candidate';
+
+interface PaletteResultItem {
+  key: string;
+  to: string;
+  title: string;
+  subtitle: string;
+  kind: PaletteResultKind;
+  onSelect?: () => void;
+}
+
 export function QuickSearchDialog({
   open,
   onOpenChange,
@@ -40,12 +75,17 @@ export function QuickSearchDialog({
   pages: QuickNavEntry[];
   quickActions?: QuickActionEntry[];
 }) {
+  const { t } = useLanguage();
   const navigate = useNavigate();
+  const listboxId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
   const trimmed = query.trim();
+  const isCandidate = role === 'CANDIDATE';
+  const isStaff = role === 'HR' || role === 'ADMIN';
 
   useEffect(() => {
     if (open) {
@@ -55,19 +95,31 @@ export function QuickSearchDialog({
     }
   }, [open]);
 
-  const jobsQuery = useQuery({
-    queryKey: ['quick-search', 'jobs', trimmed],
+  const publicJobsQuery = useQuery({
+    queryKey: ['quick-search', 'candidate-jobs', trimmed],
     queryFn: () => {
-      const qs = new URLSearchParams({ ...(trimmed ? { q: trimmed } : {}), pageSize: '5' }).toString();
+      const qs = new URLSearchParams({
+        ...(trimmed ? { q: trimmed } : {}),
+        pageSize: '5',
+      }).toString();
       return apiRequest<PaginatedResponse<PublicJobSummary>>(`/api/public/jobs?${qs}`);
     },
-    enabled: open,
+    enabled: open && isCandidate,
     staleTime: 15_000,
   });
 
-  const isStaff = role === 'HR' || role === 'ADMIN';
-  const candidatesQuery = useQuery({
-    queryKey: ['quick-search', 'candidates', trimmed],
+  const staffApplicationsQuery = useQuery({
+    queryKey: ['quick-search', 'staff-applications', trimmed],
+    queryFn: () =>
+      apiRequest<PaginatedResponse<StaffApplicationHit>>(
+        `/api/applications?q=${encodeURIComponent(trimmed)}&includeClosed=true&page=1&pageSize=5`,
+      ),
+    enabled: open && isStaff && trimmed.length >= 2,
+    staleTime: 15_000,
+  });
+
+  const staffCandidatesQuery = useQuery({
+    queryKey: ['quick-search', 'staff-candidates', trimmed],
     queryFn: () =>
       apiRequest<PaginatedResponse<StaffCandidateHit>>(
         `/api/candidates?q=${encodeURIComponent(trimmed)}&pageSize=4`,
@@ -76,14 +128,25 @@ export function QuickSearchDialog({
     staleTime: 15_000,
   });
 
-  const results = useMemo(() => {
+  const staffJobsQuery = useQuery({
+    queryKey: ['quick-search', 'staff-jobs', trimmed],
+    queryFn: () =>
+      apiRequest<PaginatedResponse<StaffJobHit>>(
+        `/api/jobs?q=${encodeURIComponent(trimmed)}&page=1&pageSize=4`,
+      ),
+    enabled: open && isStaff && trimmed.length >= 2,
+    staleTime: 15_000,
+  });
+
+  const results = useMemo<PaletteResultItem[]>(() => {
     const qLower = trimmed.toLowerCase();
-    const matchedPages = pages
+    const matchedPages: PaletteResultItem[] = pages
       .filter(
         (p) =>
           !qLower ||
           p.label.toLowerCase().includes(qLower) ||
-          p.section.toLowerCase().includes(qLower),
+          p.section.toLowerCase().includes(qLower) ||
+          p.to.toLowerCase().includes(qLower),
       )
       .slice(0, 6)
       .map((p) => ({
@@ -91,11 +154,10 @@ export function QuickSearchDialog({
         to: p.to,
         title: p.label,
         subtitle: p.section,
-        kind: 'page' as const,
-        onSelect: undefined as (() => void) | undefined,
+        kind: 'page',
       }));
 
-    const matchedActions = quickActions
+    const matchedActions: PaletteResultItem[] = quickActions
       .filter(
         (a) =>
           !qLower ||
@@ -107,36 +169,82 @@ export function QuickSearchDialog({
         to: '',
         title: a.label,
         subtitle: a.subtitle,
-        kind: 'action' as const,
+        kind: 'action',
         onSelect: a.onSelect,
       }));
 
-    const matchedJobs = (jobsQuery.data?.data ?? []).map((j) => ({
-      key: `job-${j.id}`,
-      to: `/jobs/${j.slug}`,
-      title: j.title,
-      subtitle: `${j.companyName} · ${j.location}`,
-      kind: 'job' as const,
-      onSelect: undefined as (() => void) | undefined,
-    }));
+    const matchedPublicJobs: PaletteResultItem[] = isCandidate
+      ? (publicJobsQuery.data?.data ?? []).map((j) => ({
+          key: `job-${j.id}`,
+          to: `/jobs/${j.slug}`,
+          title: j.title,
+          subtitle: `${j.companyName} · ${j.location}`,
+          kind: 'job',
+        }))
+      : [];
 
-    const matchedCandidates = (candidatesQuery.data?.data ?? []).map((c) => ({
-      key: `cand-${c.id}`,
-      to: c.latestApplication ? `/hr/applications/${c.latestApplication.id}` : '/hr/candidates',
-      title: c.fullName,
-      subtitle: c.headline || c.latestApplication?.jobTitle || 'Applicant',
-      kind: 'candidate' as const,
-      onSelect: undefined as (() => void) | undefined,
-    }));
+    const matchedApplications: PaletteResultItem[] = isStaff
+      ? (staffApplicationsQuery.data?.data ?? []).map((app) => ({
+          key: `app-${app.id}`,
+          to: `/hr/applications/${app.id}`,
+          title: `${app.candidateName} — ${app.jobTitle}`,
+          subtitle: `${t('palette.kindApplication')} · ${app.status}`,
+          kind: 'application',
+        }))
+      : [];
 
-    return [...matchedPages, ...matchedActions, ...matchedJobs, ...matchedCandidates];
-  }, [trimmed, pages, quickActions, jobsQuery.data, candidatesQuery.data]);
+    const matchedCandidates: PaletteResultItem[] = isStaff
+      ? (staffCandidatesQuery.data?.data ?? []).map((c) => ({
+          key: `cand-${c.id}`,
+          to: c.latestApplication ? `/hr/applications/${c.latestApplication.id}` : '/hr/candidates',
+          title: c.fullName,
+          subtitle: c.headline || c.latestApplication?.jobTitle || t('palette.kindCandidate'),
+          kind: 'candidate',
+        }))
+      : [];
+
+    const matchedStaffJobs: PaletteResultItem[] = isStaff
+      ? (staffJobsQuery.data?.data ?? []).map((j) => ({
+          key: `staff-job-${j.id}`,
+          to: `/hr/jobs/${j.id}`,
+          title: j.title,
+          subtitle: `${j.department} · ${j.status}`,
+          kind: 'job',
+        }))
+      : [];
+
+    return [
+      ...matchedPages,
+      ...matchedActions,
+      ...matchedApplications,
+      ...matchedPublicJobs,
+      ...matchedCandidates,
+      ...matchedStaffJobs,
+    ];
+  }, [
+    trimmed,
+    pages,
+    quickActions,
+    isCandidate,
+    isStaff,
+    publicJobsQuery.data,
+    staffApplicationsQuery.data,
+    staffCandidatesQuery.data,
+    staffJobsQuery.data,
+    t,
+  ]);
 
   useEffect(() => {
     setActiveIndex(0);
   }, [trimmed, results.length]);
 
-  const selectResult = (item: { to: string; onSelect?: () => void }) => {
+  useEffect(() => {
+    if (results.length > 0 && activeIndex >= 0 && activeIndex < results.length) {
+      optionRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeIndex, results.length]);
+
+  const selectResult = (item: PaletteResultItem) => {
     onOpenChange(false);
     if (item.onSelect) {
       window.setTimeout(() => item.onSelect?.(), 0);
@@ -153,6 +261,12 @@ export function QuickSearchDialog({
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((prev) => (prev - 1 + results.length) % results.length);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setActiveIndex(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setActiveIndex(results.length - 1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const chosen = results[activeIndex] ?? results[0];
@@ -160,12 +274,37 @@ export function QuickSearchDialog({
     }
   };
 
+  const isSearchingRecords =
+    (isCandidate && publicJobsQuery.isFetching) ||
+    (isStaff &&
+      trimmed.length >= 2 &&
+      (staffApplicationsQuery.isFetching ||
+        staffCandidatesQuery.isFetching ||
+        staffJobsQuery.isFetching));
+
+  const kindLabel = (kind: PaletteResultKind): string => {
+    switch (kind) {
+      case 'job':
+        return t('palette.kindJob');
+      case 'application':
+        return t('palette.kindApplication');
+      case 'candidate':
+        return t('palette.kindCandidate');
+      case 'action':
+        return t('palette.kindAction');
+      default:
+        return t('palette.kindPage');
+    }
+  };
+
+  const activeOptionId = results.length > 0 ? `${listboxId}-opt-${activeIndex}` : undefined;
+
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Quick search"
-      description="Jump to workspace pages or search open jobs by title, department, or city."
+      title={t('palette.title')}
+      description={isStaff ? t('palette.descriptionStaff') : t('palette.descriptionCandidate')}
     >
       <div className="space-y-4">
         <div className="relative">
@@ -176,8 +315,13 @@ export function QuickSearchDialog({
           <input
             ref={inputRef}
             type="search"
-            aria-label="Search pages and open jobs"
-            placeholder="e.g. Backend Engineer, Saved jobs, Interview practice"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={results.length > 0}
+            aria-controls={results.length > 0 ? listboxId : undefined}
+            aria-activedescendant={activeOptionId}
+            aria-label={isStaff ? t('palette.staffInputAria') : t('palette.candidateInputAria')}
+            placeholder={isStaff ? t('palette.staffPlaceholder') : t('palette.candidatePlaceholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -185,23 +329,33 @@ export function QuickSearchDialog({
           />
         </div>
 
-        <div
-          role="listbox"
-          aria-label="Quick search results"
-          className="max-h-[300px] overflow-y-auto space-y-1.5"
-        >
-          {results.length === 0 ? (
-            <p className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-4 py-6 text-center text-[13px] text-[var(--color-text-muted)]">
-              No matching pages or open jobs found.
-            </p>
-          ) : (
-            results.map((item, idx) => {
+        <div role="status" aria-live="polite" className="sr-only">
+          {open ? `${results.length} ${t('palette.resultsCountSuffix')}` : ''}
+        </div>
+
+        {results.length === 0 ? (
+          <p className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] px-4 py-6 text-center text-[13px] text-[var(--color-text-muted)]">
+            {isSearchingRecords ? t('palette.loadingRecords') : t('palette.empty')}
+          </p>
+        ) : (
+          <div
+            id={listboxId}
+            role="listbox"
+            aria-label={t('palette.resultsAria')}
+            className="max-h-[300px] overflow-y-auto space-y-1.5"
+          >
+            {results.map((item, idx) => {
               const selected = idx === activeIndex;
               return (
                 <button
                   key={item.key}
+                  ref={(el) => {
+                    optionRefs.current[idx] = el;
+                  }}
+                  id={`${listboxId}-opt-${idx}`}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={selected}
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => selectResult(item)}
@@ -211,35 +365,38 @@ export function QuickSearchDialog({
                       : 'border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-sunken)]'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex items-center gap-2.5 min-w-0">
                     {item.kind === 'job' ? (
-                      <Briefcase className="h-4 w-4 shrink-0 text-[var(--color-primary)]" />
+                      <Briefcase className="h-4 w-4 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
+                    ) : item.kind === 'application' ? (
+                      <FileText className="h-4 w-4 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
                     ) : item.kind === 'candidate' ? (
-                      <Users className="h-4 w-4 shrink-0 text-[var(--color-violet)]" />
+                      <Users className="h-4 w-4 shrink-0 text-[var(--color-violet)]" aria-hidden="true" />
                     ) : item.kind === 'action' ? (
-                      <Sparkles className="h-4 w-4 shrink-0 text-[var(--color-primary)]" />
+                      <Sparkles className="h-4 w-4 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
                     ) : (
-                      <Compass className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
+                      <Compass className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" />
                     )}
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] font-semibold text-[var(--color-text)]">
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] font-semibold text-[var(--color-text)]">
                         {item.title}
-                      </p>
-                      <p className="truncate text-[12px] text-[var(--color-text-muted)]">
+                      </span>
+                      <span className="block truncate text-[12px] text-[var(--color-text-muted)]">
                         {item.subtitle}
-                      </p>
-                    </div>
-                  </div>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-muted)]" />
+                      </span>
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <Badge tone="neutral">{kindLabel(item.kind)}</Badge>
+                    <ArrowRight className="h-3.5 w-3.5 text-[var(--color-text-muted)]" aria-hidden="true" />
+                  </span>
                 </button>
               );
-            })
-          )}
-        </div>
+            })}
+          </div>
+        )}
 
-        <p className="text-[11px] text-[var(--color-text-muted)]">
-          Use Up/Down arrows to highlight, Enter to open, Escape to close.
-        </p>
+        <p className="text-[11px] text-[var(--color-text-muted)]">{t('palette.helpHint')}</p>
       </div>
     </Dialog>
   );

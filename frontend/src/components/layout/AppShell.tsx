@@ -295,18 +295,30 @@ function UnifiedShell({
   const quickSearchPages: QuickNavEntry[] =
     mode === 'candidate'
       ? [
-          ...candidateNav.map((n) => ({ to: n.to, label: n.label, section: 'Candidate workspace' })),
-          { to: '/candidate/referrals', label: t('nav.referrals'), section: 'Candidate workspace' },
-          { to: '/candidate/assessments', label: t('nav.assessments'), section: 'Candidate workspace' },
+          ...candidateNav.map((n) => ({
+            to: n.to,
+            label: n.label,
+            section: t('palette.sectionCandidate'),
+          })),
+          { to: '/candidate/referrals', label: t('nav.referrals'), section: t('palette.sectionCandidate') },
+          { to: '/candidate/assessments', label: t('nav.assessments'), section: t('palette.sectionCandidate') },
         ]
       : [
-          ...hrNav.map((n) => ({ to: n.to, label: n.label, section: 'Hiring workspace' })),
-          { to: '/hr/candidates?tab=referrals', label: t('hrReferrals.title'), section: 'Hiring workspace' },
-          { to: '/hr/candidates?tab=talent-pool', label: t('talentPool.title'), section: 'Hiring workspace' },
-          { to: '/hr/assessments', label: t('nav.assessments'), section: 'Hiring workspace' },
-          { to: '/hr/jobs/new', label: 'Post a job', section: 'Hiring workspace' },
+          ...hrNav.map((n) => ({ to: n.to, label: n.label, section: t('palette.sectionHiring') })),
+          {
+            to: '/hr/candidates?tab=referrals',
+            label: t('hrReferrals.title'),
+            section: t('palette.sectionHiring'),
+          },
+          {
+            to: '/hr/candidates?tab=talent-pool',
+            label: t('talentPool.title'),
+            section: t('palette.sectionHiring'),
+          },
+          { to: '/hr/assessments', label: t('nav.assessments'), section: t('palette.sectionHiring') },
+          { to: '/hr/jobs/new', label: t('palette.postJob'), section: t('palette.sectionHiring') },
           ...(user?.role === 'ADMIN'
-            ? adminNav.map((n) => ({ to: n.to, label: n.label, section: 'Administration' }))
+            ? adminNav.map((n) => ({ to: n.to, label: n.label, section: t('palette.sectionAdmin') }))
             : []),
         ];
 
@@ -615,21 +627,29 @@ function UnifiedShell({
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <button
                 type="button"
-                aria-label="Quick search"
-                onClick={() => setQuickSearchOpen(true)}
+                aria-label={t('palette.openBtnAria')}
+                onClick={() => {
+                  setBellOpen(false);
+                  setUserMenuOpen(false);
+                  setSidebarMenuOpen(false);
+                  setDrawerOpen(false);
+                  setQuickSearchOpen(true);
+                }}
                 className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-between gap-3 rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[13px] text-[var(--color-text-muted)] hover:border-[var(--color-primary)] hover:text-[var(--color-text)] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2">
                   <Search className="h-4 w-4 text-[var(--color-text-muted)]" />
                   <span className="hidden sm:inline">
                     {mode === 'candidate'
-                      ? 'Search jobs or pages...'
-                      : 'Search candidates, jobs, pages...'}
+                      ? t('palette.triggerCandidate')
+                      : t('palette.triggerStaff')}
                   </span>
-                  <span className="sm:hidden">Search</span>
+                  <span className="sm:hidden">{t('palette.triggerShort')}</span>
                 </span>
                 <kbd className="hidden md:inline-flex items-center rounded border border-[var(--color-border)] bg-[var(--color-sunken)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)]">
-                  Ctrl+K
+                  {typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform)
+                    ? 'Cmd+K'
+                    : 'Ctrl+K'}
                 </kbd>
               </button>
 
@@ -872,40 +892,58 @@ function UnifiedShell({
             ? ([
                 {
                   id: 'browse-jobs',
-                  label: 'Action: Browse jobs',
-                  subtitle: 'Open published job board filters',
+                  label: t('palette.actionBrowseJobs'),
+                  subtitle: t('palette.actionBrowseJobsSub'),
                   onSelect: () => navigate('/jobs'),
                 },
                 {
                   id: 'update-profile',
-                  label: 'Action: Update profile',
-                  subtitle: 'Edit skills, resume, links, and photo',
+                  label: t('palette.actionUpdateProfile'),
+                  subtitle: t('palette.actionUpdateProfileSub'),
                   onSelect: () => navigate('/candidate/profile'),
                 },
                 {
                   id: 'start-practice',
-                  label: 'Action: Start practice',
-                  subtitle: 'Open interview practice questions and STAR checklist',
+                  label: t('palette.actionStartPractice'),
+                  subtitle: t('palette.actionStartPracticeSub'),
                   onSelect: () => navigate('/candidate/practice'),
                 },
                 {
                   id: 'open-assistant',
-                  label: 'Action: Open Career assistant',
-                  subtitle: 'Ask rule-based questions about matches and applications',
+                  label: t('palette.actionOpenAssistant'),
+                  subtitle: t('palette.actionOpenAssistantSub'),
                   onSelect: () => window.dispatchEvent(new CustomEvent('ats:open-assistant')),
                 },
                 {
                   id: 'toggle-theme',
-                  label: 'Action: Toggle theme',
-                  subtitle: `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`,
+                  label: t('palette.actionToggleTheme'),
+                  subtitle:
+                    theme === 'dark'
+                      ? t('palette.actionToggleThemeLight')
+                      : t('palette.actionToggleThemeDark'),
                   onSelect: () => toggleTheme(),
                 },
               ] satisfies QuickActionEntry[])
             : ([
                 {
+                  id: 'open-pipeline',
+                  label: t('palette.actionOpenPipeline'),
+                  subtitle: t('palette.actionOpenPipelineSub'),
+                  onSelect: () => navigate('/hr/pipeline'),
+                },
+                {
+                  id: 'post-job',
+                  label: t('palette.actionPostJob'),
+                  subtitle: t('palette.actionPostJobSub'),
+                  onSelect: () => navigate('/hr/jobs/new'),
+                },
+                {
                   id: 'toggle-theme',
-                  label: 'Action: Toggle theme',
-                  subtitle: `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`,
+                  label: t('palette.actionToggleTheme'),
+                  subtitle:
+                    theme === 'dark'
+                      ? t('palette.actionToggleThemeLight')
+                      : t('palette.actionToggleThemeDark'),
                   onSelect: () => toggleTheme(),
                 },
               ] satisfies QuickActionEntry[])

@@ -34,4 +34,18 @@ export default async function globalSetup() {
     env: childEnv,
     stdio: 'inherit',
   });
+
+  // Flush any pre-reset Prisma/pg connection and warm up Vite once before tests start
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      const hz = await fetch('http://localhost:3002/healthz');
+      if (hz.ok) break;
+    } catch {
+      // ignore transient reconnect during reset
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  await fetch('http://localhost:5174/').catch(() => undefined);
+  await fetch('http://localhost:5174/login').catch(() => undefined);
+  await fetch('http://localhost:5174/api/public/jobs?pageSize=2').catch(() => undefined);
 }
