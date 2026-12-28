@@ -88,18 +88,41 @@ export const runRetentionCleanup: RequestHandler = async (req, res, next) => {
   }
 };
 
+function parseActivityQuery(reqQuery: Record<string, unknown>) {
+  return {
+    actorId: typeof reqQuery.actorId === 'string' ? reqQuery.actorId : undefined,
+    action: typeof reqQuery.action === 'string' ? reqQuery.action : undefined,
+    entityType: typeof reqQuery.entityType === 'string' ? reqQuery.entityType : undefined,
+    dateFrom: typeof reqQuery.dateFrom === 'string' ? reqQuery.dateFrom : undefined,
+    dateTo: typeof reqQuery.dateTo === 'string' ? reqQuery.dateTo : undefined,
+    page: Number(reqQuery.page ?? 1) || 1,
+    pageSize: Number(reqQuery.pageSize ?? 20) || 20,
+  };
+}
+
 export const listActivity: RequestHandler = async (req, res, next) => {
   try {
-    const result = await adminService.listActivityLogs(req.currentUser!.companyId, {
-      actorId: typeof req.query.actorId === 'string' ? req.query.actorId : undefined,
-      action: typeof req.query.action === 'string' ? req.query.action : undefined,
-      entityType: typeof req.query.entityType === 'string' ? req.query.entityType : undefined,
-      dateFrom: typeof req.query.dateFrom === 'string' ? req.query.dateFrom : undefined,
-      dateTo: typeof req.query.dateTo === 'string' ? req.query.dateTo : undefined,
-      page: Number(req.query.page ?? 1) || 1,
-      pageSize: Number(req.query.pageSize ?? 20) || 20,
-    });
+    const result = await adminService.listActivityLogs(
+      req.currentUser!.companyId,
+      parseActivityQuery(req.query as Record<string, unknown>),
+    );
     res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const exportActivityCsv: RequestHandler = async (req, res, next) => {
+  try {
+    const csv = await adminService.exportActivityLogsCsv(
+      req.currentUser!.companyId,
+      parseActivityQuery(req.query as Record<string, unknown>),
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="activity-log-export.csv"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(csv);
   } catch (err) {
     next(err);
   }

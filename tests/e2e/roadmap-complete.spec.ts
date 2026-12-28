@@ -380,25 +380,31 @@ test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€
     while ((await verifyBtns.count()) > 0) {
       await Promise.all([
         page.waitForResponse((r) => r.url().includes('/review') && r.status() === 200),
+        page.waitForResponse(
+          (r) => r.url().includes('/api/onboarding') && r.request().method() === 'GET' && r.ok(),
+        ),
         verifyBtns.first().click(),
       ]);
-      await page.waitForTimeout(250);
     }
     const approveFormBtn = vikramCard.getByRole('button', { name: 'Approve form', exact: true }).first();
     if ((await approveFormBtn.count()) > 0) {
       await Promise.all([
         page.waitForResponse((r) => r.url().includes('/review') && r.status() === 200),
+        page.waitForResponse(
+          (r) => r.url().includes('/api/onboarding') && r.request().method() === 'GET' && r.ok(),
+        ),
         approveFormBtn.click(),
       ]);
-      await page.waitForTimeout(250);
     }
     const hrMarkDoneBtns = vikramCard.getByRole('button', { name: 'Mark done', exact: true });
     while ((await hrMarkDoneBtns.count()) > 0) {
       await Promise.all([
         page.waitForResponse((r) => r.url().includes('/onboarding-tasks/') && r.status() === 200),
+        page.waitForResponse(
+          (r) => r.url().includes('/api/onboarding') && r.request().method() === 'GET' && r.ok(),
+        ),
         hrMarkDoneBtns.first().click(),
       ]);
-      await page.waitForTimeout(250);
     }
     await page.getByRole('button', { name: 'Sign out' }).click();
 

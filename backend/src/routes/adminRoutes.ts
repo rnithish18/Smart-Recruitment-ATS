@@ -40,6 +40,7 @@ adminRouter.post(
 );
 
 adminRouter.get('/admin/activity', adminController.listActivity);
+adminRouter.get('/admin/activity/export.csv', adminController.exportActivityCsv);
 adminRouter.get('/admin/notifications', adminController.listNotifications);
 adminRouter.post('/admin/notifications/:id/retry', adminController.retryNotification);
 

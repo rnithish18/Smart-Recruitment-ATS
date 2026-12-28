@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Download } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import type { PaginatedResponse } from '@ats/shared';
 import { StaffShell } from '../components/layout/AppShell';
@@ -12,6 +13,7 @@ import {
   Table,
   TableSkeleton,
 } from '../components/ui';
+import { useLanguage } from '../context/LanguageContext';
 import { apiRequest } from '../lib/api';
 
 interface ActivityRow {
@@ -32,6 +34,7 @@ interface ActivityResponse extends PaginatedResponse<ActivityRow> {
 }
 
 export function AdminActivityPage() {
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const page = Number(searchParams.get('page') ?? 1) || 1;
   const actorId = searchParams.get('actorId') ?? '';
@@ -40,16 +43,32 @@ export function AdminActivityPage() {
   const dateFrom = searchParams.get('dateFrom') ?? '';
   const dateTo = searchParams.get('dateTo') ?? '';
 
-  const updateFilter = (key: string, value: string) => {
-    const next = new URLSearchParams(searchParams);
-    if (!value || value === 'ALL') {
-      next.delete(key);
-    } else {
-      next.set(key, value);
-    }
-    next.delete('page');
-    setSearchParams(next);
+  const mutateSearchParams = (mutator: (next: URLSearchParams) => void) => {
+    const next = new URLSearchParams(
+      typeof window !== 'undefined' ? window.location.search : searchParams,
+    );
+    mutator(next);
+    setSearchParams(next, { replace: true });
   };
+
+  const updateFilter = (key: string, value: string) => {
+    mutateSearchParams((next) => {
+      if (!value || value === 'ALL') {
+        next.delete(key);
+      } else {
+        next.set(key, value);
+      }
+      next.delete('page');
+    });
+  };
+
+  const filterParams = new URLSearchParams({
+    ...(actorId ? { actorId } : {}),
+    ...(action ? { action } : {}),
+    ...(entityType ? { entityType } : {}),
+    ...(dateFrom ? { dateFrom } : {}),
+    ...(dateTo ? { dateTo } : {}),
+  });
 
   const queryStr = new URLSearchParams({
     page: String(page),
@@ -61,52 +80,74 @@ export function AdminActivityPage() {
     ...(dateTo ? { dateTo } : {}),
   }).toString();
 
+  const exportHref = `/api/admin/activity/export.csv${
+    filterParams.toString() ? `?${filterParams.toString()}` : ''
+  }`;
+
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin', 'activity', queryStr],
     queryFn: () => apiRequest<ActivityResponse>(`/api/admin/activity?${queryStr}`),
+    placeholderData: keepPreviousData,
   });
 
   const hasFilters = Boolean(actorId || action || entityType || dateFrom || dateTo);
 
   return (
-    <StaffShell title="Company activity log" fullWidth>
+    <StaffShell
+      title={t('adminActivity.title')}
+      fullWidth
+      primaryAction={
+        <a
+          href={exportHref}
+          download
+          className="inline-flex min-h-[38px] items-center gap-2 rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+        >
+          <Download className="h-4 w-4" />
+          {t('adminActivity.exportCsv')}
+        </a>
+      }
+    >
       <div className="space-y-4">
+        <p className="text-[13px] text-[var(--color-text-muted)]">
+          {t('adminActivity.privacyNote')}
+        </p>
+
         <div className="saas-card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6 items-end">
           <Select
-            label="Actor"
+            label={t('adminActivity.actor')}
             value={actorId || 'ALL'}
             onValueChange={(v) => updateFilter('actorId', v)}
             options={[
-              { value: 'ALL', label: 'All actors' },
+              { value: 'ALL', label: t('adminActivity.allActors') },
               ...(data?.filters?.actors ?? []).map((a) => ({ value: a.id, label: a.fullName })),
             ]}
           />
           <Select
-            label="Action"
+            label={t('adminActivity.action')}
             value={action || 'ALL'}
             onValueChange={(v) => updateFilter('action', v)}
             options={[
-              { value: 'ALL', label: 'All actions' },
+              { value: 'ALL', label: t('adminActivity.allActions') },
               ...(data?.filters?.actions ?? []).map((act) => ({ value: act, label: act })),
             ]}
           />
           <Select
-            label="Entity"
+            label={t('adminActivity.entity')}
             value={entityType || 'ALL'}
             onValueChange={(v) => updateFilter('entityType', v)}
             options={[
-              { value: 'ALL', label: 'All entities' },
+              { value: 'ALL', label: t('adminActivity.allEntities') },
               ...(data?.filters?.entityTypes ?? []).map((et) => ({ value: et, label: et })),
             ]}
           />
           <Input
-            label="From date"
+            label={t('adminActivity.fromDate')}
             type="date"
             value={dateFrom}
             onChange={(e) => updateFilter('dateFrom', e.target.value)}
           />
           <Input
-            label="To date"
+            label={t('adminActivity.toDate')}
             type="date"
             value={dateTo}
             onChange={(e) => updateFilter('dateTo', e.target.value)}
@@ -119,17 +160,17 @@ export function AdminActivityPage() {
               disabled={!hasFilters}
               onClick={() => setSearchParams({})}
             >
-              Clear filters
+              {t('adminActivity.clearFilters')}
             </Button>
           </div>
         </div>
 
         {isLoading && <TableSkeleton rows={8} />}
         {isError && (
-          <ErrorState message="Could not load activity log." onRetry={() => refetch()} />
+          <ErrorState message={t('adminActivity.loadError')} onRetry={() => refetch()} />
         )}
         {data && data.data.length === 0 && (
-          <EmptyState message="No activity matches the selected filters." />
+          <EmptyState message={t('adminActivity.empty')} />
         )}
         {data && data.data.length > 0 && (
           <div>
@@ -137,17 +178,17 @@ export function AdminActivityPage() {
               data={data.data}
               rowKey={(r) => r.id}
               columns={[
-                { key: 'actor', header: 'Actor', render: (r) => r.actorName },
-                { key: 'action', header: 'Action', render: (r) => r.action },
-                { key: 'entityType', header: 'Entity', render: (r) => r.entityType },
+                { key: 'actor', header: t('adminActivity.actor'), render: (r) => r.actorName },
+                { key: 'action', header: t('adminActivity.action'), render: (r) => r.action },
+                { key: 'entityType', header: t('adminActivity.entity'), render: (r) => r.entityType },
                 {
                   key: 'entityId',
-                  header: 'Record ID',
+                  header: t('adminActivity.recordId'),
                   render: (r) => <span className="font-mono-id">{r.entityId.slice(0, 8)}</span>,
                 },
                 {
                   key: 'createdAt',
-                  header: 'Time',
+                  header: t('adminActivity.time'),
                   align: 'right',
                   render: (r) => new Date(r.createdAt).toLocaleString('en-IN'),
                 },
@@ -158,9 +199,9 @@ export function AdminActivityPage() {
               pageSize={data.pageSize}
               total={data.total}
               onPageChange={(p) => {
-                const next = new URLSearchParams(searchParams);
-                next.set('page', String(p));
-                setSearchParams(next);
+                mutateSearchParams((next) => {
+                  next.set('page', String(p));
+                });
               }}
             />
           </div>

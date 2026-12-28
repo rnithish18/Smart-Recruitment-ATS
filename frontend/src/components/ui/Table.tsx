@@ -17,6 +17,7 @@ export interface TableProps<T> {
   sortDir?: 'asc' | 'desc';
   onSort?: (key: string) => void;
   onRowClick?: (row: T) => void;
+  ariaLabel?: string;
 }
 
 export function Table<T>({
@@ -27,10 +28,14 @@ export function Table<T>({
   sortDir,
   onSort,
   onRowClick,
+  ariaLabel = 'Data table',
 }: TableProps<T>) {
   return (
     <div
-      className="w-full overflow-x-auto rounded-[16px] border border-[var(--color-border)] bg-[var(--color-surface)]"
+      tabIndex={0}
+      role="region"
+      aria-label={ariaLabel}
+      className="w-full overflow-x-auto rounded-[16px] border border-[var(--color-border)] bg-[var(--color-surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
       style={{ boxShadow: 'var(--shadow-card)' }}
     >
       <table className="w-full border-collapse text-left text-[14px]">

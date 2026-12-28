@@ -3,6 +3,7 @@ import argon2 from 'argon2';
 import type { CompanyVerificationInput, JobApprovalDecisionInput } from '@ats/shared';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
+import { buildCsv } from '../utils/csv.js';
 import { resolveCompanyRetentionDays } from './retentionService.js';
 import { conflict, forbidden, notFound } from '../utils/errors.js';
 
@@ -216,26 +217,43 @@ export async function updateCompanySettings(
   });
 }
 
-export async function listActivityLogs(
-  companyId: string | null,
-  query: {
-    page?: number;
-    pageSize?: number;
-    actorId?: string;
-    action?: string;
-    entityType?: string;
-    dateFrom?: string;
-    dateTo?: string;
-  },
-) {
-  if (!companyId) throw forbidden();
-  const page = Math.max(1, query.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+const SENSITIVE_AUDIT_KEY_PATTERN =
+  /password|secret|token|cookie|body|content|resume|document|file|photo/i;
+
+function sanitizeAuditDetails(details: unknown): unknown {
+  if (details === null || details === undefined) return null;
+  if (Array.isArray(details)) {
+    return details.map((item) => sanitizeAuditDetails(item));
+  }
+  if (typeof details === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(details as Record<string, unknown>)) {
+      if (SENSITIVE_AUDIT_KEY_PATTERN.test(k)) {
+        continue;
+      }
+      out[k] = sanitizeAuditDetails(v);
+    }
+    return out;
+  }
+  return details;
+}
+
+interface ActivityLogFilterQuery {
+  page?: number;
+  pageSize?: number;
+  actorId?: string;
+  action?: string;
+  entityType?: string;
+  dateFrom?: string;
+  dateTo?: string;
+}
+
+function buildActivityLogWhere(companyId: string, query: ActivityLogFilterQuery) {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const start = query.dateFrom ? new Date(`${query.dateFrom}T00:00:00.000Z`) : null;
   const end = query.dateTo ? new Date(`${query.dateTo}T23:59:59.999Z`) : null;
 
-  const where = {
+  return {
     companyId,
     ...(query.actorId && uuidRegex.test(query.actorId) ? { actorId: query.actorId } : {}),
     ...(query.action ? { action: query.action } : {}),
@@ -249,12 +267,19 @@ export async function listActivityLogs(
         }
       : {}),
   };
+}
+
+export async function listActivityLogs(companyId: string | null, query: ActivityLogFilterQuery) {
+  if (!companyId) throw forbidden();
+  const page = Math.max(1, query.page ?? 1);
+  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? 20));
+  const where = buildActivityLogWhere(companyId, query);
 
   const [total, rows, actors, distinctActions, distinctEntities] = await Promise.all([
     prisma.activityLog.count({ where }),
     prisma.activityLog.findMany({
       where,
-      include: { actor: { select: { id: true, fullName: true, email: true } } },
+      include: { actor: { select: { id: true, fullName: true } } },
       orderBy: { createdAt: 'desc' },
       skip: (page - 1) * pageSize,
       take: pageSize,
@@ -284,7 +309,7 @@ export async function listActivityLogs(
       action: r.action,
       entityType: r.entityType,
       entityId: r.entityId,
-      details: r.details,
+      details: sanitizeAuditDetails(r.details),
       actorId: r.actorId,
       actorName: r.actor?.fullName ?? 'System',
       createdAt: r.createdAt.toISOString(),
@@ -298,6 +323,32 @@ export async function listActivityLogs(
     pageSize,
     total,
   };
+}
+
+export async function exportActivityLogsCsv(
+  companyId: string | null,
+  query: ActivityLogFilterQuery,
+): Promise<string> {
+  if (!companyId) throw forbidden();
+  const where = buildActivityLogWhere(companyId, query);
+  const rows = await prisma.activityLog.findMany({
+    where,
+    include: { actor: { select: { fullName: true } } },
+    orderBy: { createdAt: 'desc' },
+    take: 5000,
+  });
+
+  return buildCsv(
+    ['Log ID', 'Actor', 'Action', 'Entity Type', 'Record ID', 'Timestamp'],
+    rows.map((r) => [
+      r.id,
+      r.actor?.fullName ?? 'System',
+      r.action,
+      r.entityType,
+      r.entityId,
+      r.createdAt.toISOString(),
+    ]),
+  );
 }
 
 export async function listNotifications(

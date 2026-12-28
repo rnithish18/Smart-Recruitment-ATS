@@ -146,11 +146,13 @@ export function PublicJobsPage() {
   };
 
   const updateParam = (key: string, value: string) => {
-    const next = new URLSearchParams(searchParams);
+    const next = new URLSearchParams(
+      typeof window !== 'undefined' ? window.location.search : searchParams,
+    );
     if (!value || value === 'ALL') next.delete(key);
     else next.set(key, value);
     if (key !== 'page') next.delete('page');
-    setSearchParams(next);
+    setSearchParams(next, { replace: true });
   };
 
   const effectiveSort = sort === 'bestMatch' && !isCandidate ? 'newest' : sort;
