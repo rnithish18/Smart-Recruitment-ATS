@@ -597,7 +597,7 @@ function UnifiedShell({
     <div className="min-h-screen w-full overflow-x-clip bg-[var(--color-canvas)]">
       {/* Desktop collapsible sidebar (276px expanded / 76px icon rail) */}
       <aside
-        className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:transition-[width] lg:duration-150 ${
+        className={`hidden print:hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:transition-[width] lg:duration-150 ${
           sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[276px]'
         }`}
       >
@@ -606,7 +606,7 @@ function UnifiedShell({
 
       {/* Mobile slide-over drawer below 1024px */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex lg:hidden print:hidden">
           <div className="h-full w-[280px] max-w-[85vw]">{renderSidebarContent(false)}</div>
           <button
             type="button"
@@ -618,11 +618,11 @@ function UnifiedShell({
       )}
 
       <div
-        className={`flex min-h-screen min-w-0 flex-1 flex-col lg:transition-[padding-left] lg:duration-150 ${
+        className={`flex min-h-screen min-w-0 flex-1 flex-col lg:transition-[padding-left] lg:duration-150 print:pl-0 ${
           sidebarCollapsed ? 'lg:pl-[76px]' : 'lg:pl-[276px]'
         }`}
       >
-        <header className="sticky top-0 z-20 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 lg:px-8">
+        <header className="sticky top-0 z-20 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 lg:px-8 print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button

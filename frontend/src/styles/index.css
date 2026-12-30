@@ -253,3 +253,46 @@
 [data-text-scale='larger'] .text-\[16px\] {
   font-size: 20px;
 }
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body,
+  [data-theme='dark'],
+  [data-high-contrast='true'],
+  [data-theme='dark'][data-high-contrast='true'] {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #111a33 !important;
+    --color-canvas: #ffffff;
+    --color-surface: #ffffff;
+    --color-sunken: #f4f6fb;
+    --color-border: #cbd5e1;
+    --color-input-border: #475569;
+    --color-text: #111a33;
+    --color-text-muted: #54607f;
+    --color-primary: #1d46b0;
+  }
+
+  aside,
+  header,
+  .ats-no-print,
+  #ats-preloader {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  .saas-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
