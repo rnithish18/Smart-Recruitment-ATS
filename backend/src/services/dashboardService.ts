@@ -11,6 +11,7 @@ import {
 } from '@ats/shared';
 import { endOfWeek, startOfWeek } from 'date-fns';
 import { prisma } from '../db/prisma.js';
+import { deliverInAppNotifications } from './inAppNotificationService.js';
 import { forbidden } from '../utils/errors.js';
 import { getRecommendedJobs } from './candidateAssistService.js';
 import { hasAnyProfileLink } from './candidateService.js';
@@ -441,15 +442,27 @@ export async function getCandidateOverview(candidateId: string) {
       );
     });
     if (toCreate.length > 0) {
-      await prisma.inAppNotification.createMany({
-        data: toCreate.map((item) => ({
-          userId: candidateId,
-          kind: item.kind,
-          title: item.title,
-          detail: item.detail,
-          href: item.href,
-        })),
-      });
+      const categoryMap = {
+        INTERVIEW: 'INTERVIEWS',
+        CLOSING_SOON: 'ALERTS',
+        APPLICATION: 'STATUS_CHANGES',
+      } as const;
+      for (const kind of ['INTERVIEW', 'CLOSING_SOON', 'APPLICATION'] as const) {
+        const subset = toCreate.filter((item) => item.kind === kind);
+        if (subset.length > 0) {
+          await deliverInAppNotifications(
+            prisma,
+            categoryMap[kind],
+            subset.map((item) => ({
+              userId: candidateId,
+              kind: item.kind,
+              title: item.title,
+              detail: item.detail,
+              href: item.href,
+            })),
+          );
+        }
+      }
     }
   }
 

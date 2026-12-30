@@ -39,6 +39,20 @@ export default defineConfig({
   },
   server: {
     port: Number(process.env.VITE_PORT || 5173),
+    warmup: {
+      clientFiles: [
+        './src/main.tsx',
+        './src/App.tsx',
+        './src/pages/LoginPage.tsx',
+        './src/pages/PublicJobsPage.tsx',
+        './src/pages/CandidateCareerPage.tsx',
+        './src/pages/CandidateReferralsPage.tsx',
+        './src/pages/AdminCompanyPage.tsx',
+        './src/pages/HrPipelinePage.tsx',
+        './src/pages/HrAnalyticsPage.tsx',
+        './src/pages/NotificationsPage.tsx',
+      ],
+    },
     proxy: {
       '/api': {
         target: process.env.VITE_API_URL || 'http://localhost:3001',

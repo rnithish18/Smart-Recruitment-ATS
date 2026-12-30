@@ -269,6 +269,7 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
       setRbSummary(
         `${p.headline || 'Candidate'} with ${p.yearsExperience ?? 0} year(s) of experience focusing on ${(p.skills ?? []).slice(0, 4).join(', ') || 'software delivery'}.`,
       );
+      setRbError(null);
     }
   }, [profileQuery.data, rbFullName]);
 
@@ -1540,6 +1541,7 @@ export function CandidateCareerPage({ initialTab }: { initialTab?: CareerTab }) 
                     <Button
                       type="submit"
                       variant="primary"
+                      disabled={profileQuery.isLoading}
                       loading={rbDownloading}
                       loadingText="Generating PDF..."
                     >

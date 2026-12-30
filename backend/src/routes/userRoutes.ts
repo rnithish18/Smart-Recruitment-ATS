@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  updateInAppNotificationPreferencesSchema,
   updateLanguageSchema,
   updateNotificationPreferencesSchema,
   updateSidebarSchema,
@@ -21,6 +22,17 @@ userRouter.put(
   requireAuth,
   validateBody(updateNotificationPreferencesSchema),
   userController.putNotificationPrefs,
+);
+userRouter.get(
+  '/me/in-app-notification-preferences',
+  requireAuth,
+  userController.getInAppNotificationPrefs,
+);
+userRouter.put(
+  '/me/in-app-notification-preferences',
+  requireAuth,
+  validateBody(updateInAppNotificationPreferencesSchema),
+  userController.putInAppNotificationPrefs,
 );
 userRouter.patch(
   '/me/theme',

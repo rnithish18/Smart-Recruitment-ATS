@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { CreateReferenceRequestInput, SubmitReferenceResponseInput } from '@ats/shared';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
+import { deliverInAppNotification } from './inAppNotificationService.js';
 import { getMailAdapter } from './mailAdapter.js';
 import { conflict, forbidden, gone, notFound } from '../utils/errors.js';
 
@@ -280,14 +281,12 @@ export async function submitPublicReferenceResponse(
       },
     });
 
-    await tx.inAppNotification.create({
-      data: {
-        userId: row.requestedByUserId,
-        kind: 'SYSTEM',
-        title: `Reference submitted for ${row.application.candidate.fullName}`,
-        detail: `${row.refereeName} (${row.relationship}) submitted consented reference feedback.`,
-        href: `/hr/applications/${row.application.id}`,
-      },
+    await deliverInAppNotification(tx, 'STATUS_CHANGES', {
+      userId: row.requestedByUserId,
+      kind: 'SYSTEM',
+      title: `Reference submitted for ${row.application.candidate.fullName}`,
+      detail: `${row.refereeName} (${row.relationship}) submitted consented reference feedback.`,
+      href: `/hr/applications/${row.application.id}`,
     });
 
     await tx.activityLog.create({

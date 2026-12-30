@@ -1,12 +1,17 @@
 import {
+  IN_APP_NOTIFICATION_CATEGORY_META,
+  IN_APP_PREF_STORAGE_KEYS,
+  InAppNotificationPreferenceCategorySchema,
+  MANDATORY_IN_APP_NOTIFICATION_CATEGORIES,
   NOTIFICATION_EVENT_LABELS,
   NotificationEventTypeSchema,
   type LanguageCode,
   type ThemePreference,
+  type UpdateInAppNotificationPreferencesInput,
   type UpdateNotificationPreferencesInput,
 } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
-import { notFound, unauthorized } from '../utils/errors.js';
+import { badRequest, notFound, unauthorized } from '../utils/errors.js';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,6 +43,57 @@ export async function updateNotificationPreferences(
     }
   });
   return getNotificationPreferences(userId);
+}
+
+export async function getInAppNotificationPreferences(userId: string) {
+  const storageKeys = Object.values(IN_APP_PREF_STORAGE_KEYS);
+  const rows = await prisma.userNotificationPreference.findMany({
+    where: { userId, eventType: { in: storageKeys } },
+  });
+  const byKey = new Map(rows.map((r) => [r.eventType, r.enabled]));
+
+  return InAppNotificationPreferenceCategorySchema.options.map((category) => {
+    const meta = IN_APP_NOTIFICATION_CATEGORY_META[category];
+    const locked = MANDATORY_IN_APP_NOTIFICATION_CATEGORIES.has(category) || meta.locked;
+    const key = IN_APP_PREF_STORAGE_KEYS[category];
+    return {
+      category,
+      label: meta.label,
+      description: meta.description,
+      locked,
+      enabled: locked ? true : (byKey.get(key) ?? true),
+    };
+  });
+}
+
+export async function updateInAppNotificationPreferences(
+  userId: string,
+  input: UpdateInAppNotificationPreferencesInput,
+) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) throw unauthorized();
+
+  for (const item of input.preferences) {
+    if (MANDATORY_IN_APP_NOTIFICATION_CATEGORIES.has(item.category) && !item.enabled) {
+      throw badRequest('Security and account notices cannot be turned off');
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    for (const item of input.preferences) {
+      const storageKey = IN_APP_PREF_STORAGE_KEYS[item.category];
+      const enabled = MANDATORY_IN_APP_NOTIFICATION_CATEGORIES.has(item.category)
+        ? true
+        : item.enabled;
+      await tx.userNotificationPreference.upsert({
+        where: { userId_eventType: { userId, eventType: storageKey } },
+        update: { enabled },
+        create: { userId, eventType: storageKey, enabled },
+      });
+    }
+  });
+
+  return getInAppNotificationPreferences(userId);
 }
 
 export async function updateUserThemePreference(userId: string, themePreference: ThemePreference) {

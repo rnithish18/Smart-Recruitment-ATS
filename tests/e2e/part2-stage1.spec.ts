@@ -93,7 +93,15 @@ test.describe('Part 2 Level 4 Stage 1 E2E', () => {
     await expect(page).toHaveURL(/\/candidate$/);
 
     // Switch to Hindi and confirm nav + reload persistence
-    await page.getByRole('button', { name: 'हिन्दी', exact: true }).click();
+    await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes('/api/me/language') &&
+          res.request().method() === 'PATCH' &&
+          res.status() === 200,
+      ),
+      page.getByRole('button', { name: 'हिन्दी', exact: true }).click(),
+    ]);
     await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
     await expect(
       page.getByTestId('sidebar-scroll-area').getByRole('link', { name: 'मेरे आवेदन' }),
@@ -103,7 +111,15 @@ test.describe('Part 2 Level 4 Stage 1 E2E', () => {
     await expect(page.getByRole('heading', { name: 'उम्मीदवार रेफरल' })).toBeVisible();
 
     // Switch back to English cleanly
-    await page.getByRole('button', { name: 'EN', exact: true }).click();
+    await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes('/api/me/language') &&
+          res.request().method() === 'PATCH' &&
+          res.status() === 200,
+      ),
+      page.getByRole('button', { name: 'EN', exact: true }).click(),
+    ]);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('heading', { name: 'Candidate referrals' })).toBeVisible();
     await checkA11y(page, 'Candidate Referrals EN');

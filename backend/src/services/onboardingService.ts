@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { OnboardingDocumentType, OnboardingOwnerType, OnboardingTaskStatus } from '@ats/shared';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
+import { deliverInAppNotification } from './inAppNotificationService.js';
 import { AppError, conflict, forbidden, notFound } from '../utils/errors.js';
 import { validateOnboardingDocBuffer } from '../utils/fileCheck.js';
 import { deleteStoredFile, readStoredFileBuffer, saveStoredFile } from './fileStorageService.js';
@@ -583,20 +584,18 @@ export async function reviewOnboardingDocument(
     });
 
     const docLabel = doc.docType === 'ID_PROOF' ? 'ID proof' : 'Education certificate';
-    await tx.inAppNotification.create({
-      data: {
-        userId: doc.candidateId,
-        kind: 'SYSTEM',
-        title:
-          input.action === 'VERIFY'
-            ? `${docLabel} verified`
-            : `${docLabel} needs re-upload`,
-        detail:
-          input.action === 'VERIFY'
-            ? `${doc.application.job.title}`
-            : `${doc.application.job.title}${cleanNote ? ` · ${cleanNote}` : ''}`,
-        href: '/candidate/onboarding',
-      },
+    await deliverInAppNotification(tx, 'SECURITY_ACCOUNT', {
+      userId: doc.candidateId,
+      kind: 'SYSTEM',
+      title:
+        input.action === 'VERIFY'
+          ? `${docLabel} verified`
+          : `${docLabel} needs re-upload`,
+      detail:
+        input.action === 'VERIFY'
+          ? `${doc.application.job.title}`
+          : `${doc.application.job.title}${cleanNote ? ` · ${cleanNote}` : ''}`,
+      href: '/candidate/onboarding',
     });
 
     return updated;
@@ -702,20 +701,18 @@ export async function reviewOnboardingForm(
       },
     });
 
-    await tx.inAppNotification.create({
-      data: {
-        userId: form.candidateId,
-        kind: 'SYSTEM',
-        title:
-          input.action === 'APPROVE'
-            ? 'Employee info form approved'
-            : 'Employee info form needs updates',
-        detail:
-          input.action === 'APPROVE'
-            ? form.application.job.title
-            : `${form.application.job.title}${cleanNote ? ` · ${cleanNote}` : ''}`,
-        href: '/candidate/onboarding',
-      },
+    await deliverInAppNotification(tx, 'SECURITY_ACCOUNT', {
+      userId: form.candidateId,
+      kind: 'SYSTEM',
+      title:
+        input.action === 'APPROVE'
+          ? 'Employee info form approved'
+          : 'Employee info form needs updates',
+      detail:
+        input.action === 'APPROVE'
+          ? form.application.job.title
+          : `${form.application.job.title}${cleanNote ? ` · ${cleanNote}` : ''}`,
+      href: '/candidate/onboarding',
     });
 
     return updated;

@@ -1,8 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, CheckCheck, Mail } from 'lucide-react';
+import { Bell, CheckCheck, Lock, Mail, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import type { NotificationEventType, PaginatedResponse } from '@ats/shared';
+import type {
+  InAppNotificationPreferenceCategory,
+  NotificationEventType,
+  PaginatedResponse,
+} from '@ats/shared';
 import { CandidateShell, StaffShell } from '../components/layout/AppShell';
 import {
   Badge,
@@ -13,7 +17,9 @@ import {
   useToast,
 } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useRuntimeConfig } from '../context/RuntimeContext';
+import type { TranslationKey } from '../i18n/translations';
 import { ApiClientError, apiRequest } from '../lib/api';
 
 interface InAppNotificationItem {
@@ -33,8 +39,17 @@ interface NotificationPreferenceRow {
   enabled: boolean;
 }
 
+interface InAppNotificationPreferenceRow {
+  category: InAppNotificationPreferenceCategory;
+  label: string;
+  description: string;
+  locked: boolean;
+  enabled: boolean;
+}
+
 export function NotificationsPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const { mailMode } = useRuntimeConfig();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -46,6 +61,14 @@ export function NotificationsPage() {
     queryFn: () =>
       apiRequest<PaginatedResponse<InAppNotificationItem> & { unreadCount: number }>(
         `/api/notifications?page=${page}&pageSize=15`,
+      ),
+  });
+
+  const inAppPrefsQuery = useQuery({
+    queryKey: ['me', 'in-app-notification-preferences'],
+    queryFn: () =>
+      apiRequest<{ data: InAppNotificationPreferenceRow[] }>(
+        '/api/me/in-app-notification-preferences',
       ),
   });
 
@@ -85,8 +108,31 @@ export function NotificationsPage() {
         body: JSON.stringify({ preferences: next }),
       }),
     onSuccess: async () => {
-      showToast('Email notification preferences saved');
+      showToast(t('notifications.emailSaved'));
       await queryClient.invalidateQueries({ queryKey: ['me', 'notification-preferences'] });
+    },
+    onError: (err) => {
+      showToast(
+        err instanceof ApiClientError ? err.message : 'Could not update preferences.',
+        'error',
+      );
+    },
+  });
+
+  const saveInAppPrefsMutation = useMutation({
+    mutationFn: (
+      next: Array<{ category: InAppNotificationPreferenceCategory; enabled: boolean }>,
+    ) =>
+      apiRequest<{ data: InAppNotificationPreferenceRow[] }>(
+        '/api/me/in-app-notification-preferences',
+        {
+          method: 'PUT',
+          body: JSON.stringify({ preferences: next }),
+        },
+      ),
+    onSuccess: async () => {
+      showToast(t('notifications.inAppSaved'));
+      await queryClient.invalidateQueries({ queryKey: ['me', 'in-app-notification-preferences'] });
     },
     onError: (err) => {
       showToast(
@@ -122,16 +168,28 @@ export function NotificationsPage() {
     savePrefsMutation.mutate(updated);
   };
 
+  const handleToggleInAppPref = (targetCategory: InAppNotificationPreferenceCategory) => {
+    const current = inAppPrefsQuery.data?.data ?? [];
+    const target = current.find((row) => row.category === targetCategory);
+    if (!target || target.locked) return;
+    const updated = current.map((row) => ({
+      category: row.category,
+      enabled: row.locked ? true : row.category === targetCategory ? !row.enabled : row.enabled,
+    }));
+    saveInAppPrefsMutation.mutate(updated);
+  };
+
   const unreadCount = listQuery.data?.unreadCount ?? 0;
   const items = listQuery.data?.data ?? [];
   const totalPages = Math.max(1, Math.ceil((listQuery.data?.total ?? 0) / 15));
+  const inAppPrefs = inAppPrefsQuery.data?.data ?? [];
   const prefs = prefsQuery.data?.data ?? [];
 
   const Shell = user?.role === 'CANDIDATE' ? CandidateShell : StaffShell;
 
   return (
     <Shell
-      title="Notification centre"
+      title={t('notifications.title')}
       primaryAction={
         unreadCount > 0 ? (
           <Button
@@ -141,7 +199,7 @@ export function NotificationsPage() {
             onClick={() => markAllMutation.mutate()}
           >
             <CheckCheck className="h-4 w-4" />
-            Mark all as read ({unreadCount})
+            {t('notifications.markAll')} ({unreadCount})
           </Button>
         ) : undefined
       }
@@ -183,25 +241,25 @@ export function NotificationsPage() {
               <div className="flex items-center gap-2">
                 <Bell className="h-4 w-4 text-[var(--color-primary)]" />
                 <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                  Recent updates
+                  {t('notifications.recentTitle')}
                 </h2>
               </div>
               <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
-                {unreadCount} unread
+                {unreadCount} {t('notifications.unreadSuffix')}
               </span>
             </div>
 
             {listQuery.isLoading && <TableSkeleton rows={4} />}
             {listQuery.isError && (
               <ErrorState
-                message="Could not load notifications."
+                message={t('notifications.loadError')}
                 onRetry={() => listQuery.refetch()}
               />
             )}
             {listQuery.data && items.length === 0 && (
               <EmptyState
                 illustration="clipboard"
-                message="You have no notifications yet. Application updates, matching job alerts, and upcoming deadlines appear here."
+                message={t('notifications.emptyBody')}
               />
             )}
 
@@ -284,68 +342,166 @@ export function NotificationsPage() {
             )}
           </section>
 
-          {/* Email notification preferences */}
-          <section className="saas-card p-5 space-y-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-[var(--color-violet)]" />
-                <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                  Email preferences
-                </h2>
-              </div>
-              <p className="text-[12px] text-[var(--color-text-muted)]">
-                {mailMode === 'simulated'
-                  ? 'Choose which email events are recorded for your account in simulated mode.'
-                  : 'Choose which email events are delivered to your verified address.'}
-              </p>
-            </div>
-
-            {prefsQuery.isLoading && <TableSkeleton rows={5} />}
-            {prefsQuery.isError && (
-              <ErrorState
-                message="Could not load email preferences."
-                onRetry={() => prefsQuery.refetch()}
-              />
-            )}
-            {prefs.length > 0 && (
-              <div className="divide-y divide-[var(--color-border)]">
-                {prefs.map((pref) => (
-                  <div
-                    key={pref.eventType}
-                    className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+          <div className="space-y-6">
+            {/* In-app notification preferences */}
+            <section
+              aria-labelledby="in-app-prefs-heading"
+              className="saas-card p-5 space-y-4"
+            >
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal className="h-4 w-4 text-[var(--color-primary)]" />
+                  <h2
+                    id="in-app-prefs-heading"
+                    className="text-[16px] font-semibold text-[var(--color-text)]"
                   >
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-medium text-[var(--color-text)]">
-                        {pref.label}
-                      </p>
-                      <p className="text-[12px] text-[var(--color-text-muted)]">
-                        {pref.description}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={pref.enabled}
-                      aria-label={pref.label}
-                      disabled={savePrefsMutation.isPending}
-                      onClick={() => handleTogglePref(pref.eventType)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
-                        pref.enabled
-                          ? 'border-[var(--color-primary-solid)] bg-[var(--color-primary-solid)]'
-                          : 'border-[var(--color-input-border)] bg-[var(--color-sunken)]'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
-                          pref.enabled ? 'translate-x-5' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                ))}
+                    {t('notifications.inAppTitle')}
+                  </h2>
+                </div>
+                <p className="text-[12px] text-[var(--color-text-muted)]">
+                  {t('notifications.inAppSubtitle')}
+                </p>
               </div>
-            )}
-          </section>
+
+              {inAppPrefsQuery.isLoading && <TableSkeleton rows={5} />}
+              {inAppPrefsQuery.isError && (
+                <ErrorState
+                  message={t('notifications.inAppError')}
+                  onRetry={() => inAppPrefsQuery.refetch()}
+                />
+              )}
+              {inAppPrefs.length > 0 && (
+                <div className="divide-y divide-[var(--color-border)]">
+                  {inAppPrefs.map((pref) => {
+                    const labelKey =
+                      `notifications.category.${pref.category}.label` as TranslationKey;
+                    const descKey =
+                      `notifications.category.${pref.category}.desc` as TranslationKey;
+                    const labelText = t(labelKey) || pref.label;
+                    const descText = t(descKey) || pref.description;
+                    const descId = `in-app-pref-desc-${pref.category}`;
+
+                    return (
+                      <div
+                        key={pref.category}
+                        className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-[13px] font-medium text-[var(--color-text)]">
+                              {labelText}
+                            </p>
+                            {pref.locked && (
+                              <Badge tone="info">
+                                <Lock className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                                {t('notifications.alwaysOn')}
+                              </Badge>
+                            )}
+                          </div>
+                          <p id={descId} className="text-[12px] text-[var(--color-text-muted)]">
+                            {descText}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={pref.locked ? true : pref.enabled}
+                          aria-label={labelText}
+                          aria-describedby={descId}
+                          disabled={pref.locked || saveInAppPrefsMutation.isPending}
+                          onClick={() => handleToggleInAppPref(pref.category)}
+                          className="inline-flex min-h-[44px] sm:min-h-[36px] shrink-0 items-center justify-center rounded-[10px] px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)] disabled:cursor-not-allowed"
+                        >
+                          <span
+                            className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors ${
+                              pref.locked
+                                ? 'border-[var(--color-primary-solid)] bg-[var(--color-primary-solid)] opacity-80'
+                                : pref.enabled
+                                  ? 'border-[var(--color-primary-solid)] bg-[var(--color-primary-solid)]'
+                                  : 'border-[var(--color-input-border)] bg-[var(--color-sunken)]'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+                                pref.locked || pref.enabled ? 'translate-x-5' : 'translate-x-1'
+                              }`}
+                            />
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Email notification preferences */}
+            <section className="saas-card p-5 space-y-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-[var(--color-violet)]" />
+                  <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
+                    {t('notifications.emailTitle')}
+                  </h2>
+                </div>
+                <p className="text-[12px] text-[var(--color-text-muted)]">
+                  {mailMode === 'simulated'
+                    ? t('notifications.emailSimNote')
+                    : t('notifications.emailLiveNote')}
+                </p>
+              </div>
+
+              {prefsQuery.isLoading && <TableSkeleton rows={5} />}
+              {prefsQuery.isError && (
+                <ErrorState
+                  message={t('notifications.emailError')}
+                  onRetry={() => prefsQuery.refetch()}
+                />
+              )}
+              {prefs.length > 0 && (
+                <div className="divide-y divide-[var(--color-border)]">
+                  {prefs.map((pref) => (
+                    <div
+                      key={pref.eventType}
+                      className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium text-[var(--color-text)]">
+                          {pref.label}
+                        </p>
+                        <p className="text-[12px] text-[var(--color-text-muted)]">
+                          {pref.description}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={pref.enabled}
+                        aria-label={pref.label}
+                        disabled={savePrefsMutation.isPending}
+                        onClick={() => handleTogglePref(pref.eventType)}
+                        className="inline-flex min-h-[44px] sm:min-h-[36px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)] disabled:cursor-not-allowed"
+                      >
+                        <span
+                          className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors ${
+                            pref.enabled
+                              ? 'border-[var(--color-primary-solid)] bg-[var(--color-primary-solid)]'
+                              : 'border-[var(--color-input-border)] bg-[var(--color-sunken)]'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+                              pref.enabled ? 'translate-x-5' : 'translate-x-1'
+                            }`}
+                          />
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
         </div>
       </div>
     </Shell>

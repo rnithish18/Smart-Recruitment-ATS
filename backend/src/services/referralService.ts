@@ -1,5 +1,6 @@
 import type { CreateReferralInput } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
+import { deliverInAppNotification } from './inAppNotificationService.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -132,14 +133,12 @@ export async function createCandidateReferral(candidateId: string, input: Create
           },
         });
 
-    await tx.inAppNotification.create({
-      data: {
-        userId: job.createdBy,
-        kind: 'APPLICATION',
-        title: `Referral received for ${job.title}`,
-        detail: `${referrer.fullName} referred ${input.referredName.trim()} (${input.relationship}).`,
-        href: matchingApp ? `/hr/applications/${matchingApp.id}` : '/hr/candidates?tab=referrals',
-      },
+    await deliverInAppNotification(tx, 'MESSAGES', {
+      userId: job.createdBy,
+      kind: 'APPLICATION',
+      title: `Referral received for ${job.title}`,
+      detail: `${referrer.fullName} referred ${input.referredName.trim()} (${input.relationship}).`,
+      href: matchingApp ? `/hr/applications/${matchingApp.id}` : '/hr/candidates?tab=referrals',
     });
 
     return row;

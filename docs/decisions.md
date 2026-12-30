@@ -236,5 +236,12 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Verifying the signed OIDC `id_token` natively with `node:crypto` JWK import avoids introducing an external OAuth SDK dependency while enforcing signature, `nonce`, `aud`, and `iss` invariants, and refusing to auto-merge unverified local password accounts eliminates pre-hijacking takeovers where an attacker registers an unverified email before the mailbox owner signs in with Google.
 - **Trade-off:** Users who previously registered locally with an unverified email must verify their email or sign in with their password first before Google sign-in can link to that account, and mock-IdP test overrides (`setGoogleOidcEndpointsForTest` and `GOOGLE_TEST_OIDC_BASE_URL`) are strictly gated to `NODE_ENV === 'test'`.
 
+## 42. Per-User In-App Notification Preferences with Non-Disableable Security Notices
+
+- **Choice:** Stored per-user in-app notification category toggles (`INTERVIEWS`, `MESSAGES`, `STATUS_CHANGES`, `ALERTS`, and mandatory `SECURITY_ACCOUNT`) using `IN_APP_*` keys in the existing `user_notification_preferences` table (`VARCHAR(64)`) alongside `/api/me/in-app-notification-preferences`, routed all `InAppNotification` creation sites through one shared helper (`backend/src/services/inAppNotificationService.ts`), locked `SECURITY_ACCOUNT` in both Zod validation and server delivery logic (`400 VALIDATION_ERROR` if toggled off and forced enabled on delivery/read), and added a bilingual English/Hindi `"In-app notification preferences"` card on `/notifications`.
+- **Why:** Reusing the existing `(user_id, event_type)` preference table avoids a redundant schema migration while automatically preserving JSON data export and account-deletion cleanup, and keeping the existing `/api/me/notification-preferences` email toggles intact prevents breaking existing email-suppression workflows.
+- **Trade-off:** Preference filtering happens inside a single shared backend delivery helper at creation time rather than hiding previously delivered notifications on read, so turning a category back on applies cleanly to future events without erasing prior notification history.
+
+
 
 
