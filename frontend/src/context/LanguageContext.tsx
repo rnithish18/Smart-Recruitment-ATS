@@ -1,8 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import type { LanguageCode } from '@ats/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import type { AuthUser, LanguageCode } from '@ats/shared';
 import { useAuth } from './AuthContext';
 import { translate, type TranslationKey } from '../i18n/translations';
-import { apiRequest } from '../lib/api';
+import { apiRequest, getCsrfToken } from '../lib/api';
 
 const LANG_STORAGE_KEY = 'ats:lang';
 
@@ -26,7 +27,15 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [lang, setLang] = useState<LanguageCode>(() => readStoredLanguage());
+
+  useEffect(() => {
+    if (user?.id) {
+      // Pre-warm CSRF token so a fast language toggle before navigation sends PATCH immediately.
+      void getCsrfToken().catch(() => undefined);
+    }
+  }, [user?.id]);
 
   useEffect(() => {
     if (user?.preferredLanguage === 'hi' || user?.preferredLanguage === 'en') {
@@ -52,6 +61,9 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         // ignore storage errors
       }
       if (user) {
+        queryClient.setQueryData<AuthUser | null>(['auth', 'me'], (prev) =>
+          prev ? { ...prev, preferredLanguage: next } : prev,
+        );
         apiRequest('/api/me/language', {
           method: 'PATCH',
           keepalive: true,
@@ -59,7 +71,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         }).catch(() => undefined);
       }
     },
-    [user],
+    [queryClient, user],
   );
 
   const t = useCallback((key: TranslationKey) => translate(lang, key), [lang]);

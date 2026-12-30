@@ -45,7 +45,13 @@ export default async function globalSetup() {
     }
     await new Promise((r) => setTimeout(r, 250));
   }
-  await fetch('http://localhost:5174/').catch(() => undefined);
-  await fetch('http://localhost:5174/login').catch(() => undefined);
-  await fetch('http://localhost:5174/api/public/jobs?pageSize=2').catch(() => undefined);
+  await Promise.all([
+    fetch('http://localhost:5174/').catch(() => undefined),
+    fetch('http://localhost:5174/src/main.tsx').catch(() => undefined),
+    fetch('http://localhost:5174/src/App.tsx').catch(() => undefined),
+    fetch('http://localhost:5174/src/pages/LoginPage.tsx').catch(() => undefined),
+    fetch('http://localhost:5174/src/pages/CandidateCareerPage.tsx').catch(() => undefined),
+    fetch('http://localhost:5174/src/pages/AdminCompanyPage.tsx').catch(() => undefined),
+    fetch('http://localhost:5174/api/public/jobs?pageSize=2').catch(() => undefined),
+  ]);
 }
