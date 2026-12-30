@@ -254,6 +254,13 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Storing preferences in PostgreSQL keeps settings synced per account across sessions, while mirroring them into `localStorage` and applying `<html>` `data-*` attributes inside the existing CSP-hashed `<script>` prevents a flash of unstyled or animated content on `#ats-preloader` and works seamlessly with `node scripts/check-vercel-config.mjs`.
 - **Trade-off:** Pre-paint loader preferences reflect the last active account in that browser's `localStorage` until `/api/auth/me` resolves after login, when `AccessibilityProvider` immediately aligns `<html>` attributes and `localStorage` with the authenticated user's stored preferences.
 
+## 45. HR Analytics Print View
+
+- **Choice:** Added a `@media print` stylesheet in `frontend/src/styles/index.css` plus `print:hidden` / `print:pl-0` shell utilities in `AppShell.tsx`, added a `"Print or save as PDF"` (`window.print()`) trigger and bilingual English/Hindi print report header banner (`analytics-print-header`, hidden on screen and shown in print with company name, reporting date window, active filters, and zero candidate PII) on `HrAnalyticsPage.tsx`, and ensured sparse date ranges surface `"Not enough data"` consistently across KPIs and empty charts.
+- **Why:** Reusing browser-native `window.print()` with `@media print` rules requires zero server load or new dependencies, forces crisp white paper contrast even when Dark Mode or High Contrast is active, and guarantees no candidate names, emails, or personal records ever enter print output.
+- **Trade-off:** Interactive Recharts SVGs snapshot in print as rendered vector graphics alongside KPI summaries; recruiters wanting tabular printouts can toggle `"Show data tables"` before clicking `"Print or save as PDF"`.
+
+
 
 
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import { Printer } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -97,8 +98,8 @@ const STAGE_COLOURS: Record<string, string> = {
   WITHDRAWN: '#54607F',
 };
 
-function formatRate(rate: RateMetric): string {
-  if (rate.percentage === null) return 'Not enough data';
+function formatRate(rate: RateMetric, emptyText = 'Not enough data'): string {
+  if (rate.percentage === null) return emptyText;
   return `${rate.percentage}% (${rate.numerator}/${rate.denominator})`;
 }
 
@@ -127,13 +128,15 @@ export function HrAnalyticsPage() {
   const dateTo = searchParams.get('dateTo') ?? '';
 
   const updateParam = (key: string, value: string) => {
-    const next = new URLSearchParams(searchParams);
+    const next = new URLSearchParams(
+      typeof window !== 'undefined' ? window.location.search : searchParams,
+    );
     if (!value || value === 'ALL' || (key === 'period' && value === 'last_90_days')) {
       next.delete(key);
     } else {
       next.set(key, value);
     }
-    setSearchParams(next);
+    setSearchParams(next, { replace: true });
   };
 
   const jobsQuery = useQuery({
@@ -157,73 +160,82 @@ export function HrAnalyticsPage() {
 
   const activeStages = (data?.stageBreakdown ?? []).filter((s) => s.count > 0);
   const stageTotal = activeStages.reduce((acc, s) => acc + s.count, 0);
+  const selectedJobLabel =
+    jobId === 'ALL'
+      ? t('analytics.allJobs')
+      : (jobsQuery.data?.data.find((j) => j.id === jobId)?.title ?? jobId);
+  const notEnoughText = t('analytics.notEnoughData');
 
   return (
     <StaffShell
-      title="Hiring analytics"
+      title={t('analytics.title')}
       fullWidth
       primaryAction={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ats-no-print flex flex-wrap items-center gap-2">
           <a
             href={`/api/analytics/export.pdf${queryStr ? `?${queryStr}` : ''}`}
             download
             className="inline-flex min-h-[34px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
           >
-            Export PDF
+            {t('analytics.exportPdf')}
           </a>
           <a
             href={`/api/analytics/export.xlsx${queryStr ? `?${queryStr}` : ''}`}
             download
             className="inline-flex min-h-[34px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
           >
-            Export Excel (.xlsx)
+            {t('analytics.exportXlsx')}
           </a>
+          <Button variant="secondary" size="sm" onClick={() => window.print()}>
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            {t('analytics.printBtn')}
+          </Button>
           <Button variant="secondary" size="sm" onClick={() => setTableView((v) => !v)}>
-            {tableView ? 'Show charts' : 'Show data tables'}
+            {tableView ? t('analytics.showCharts') : t('analytics.showTables')}
           </Button>
         </div>
       }
     >
       <div className="space-y-6">
-        <div className="saas-card p-5 space-y-3">
+        <div className="ats-no-print saas-card p-5 space-y-3 print:hidden">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Select
-              label="Period"
+              label={t('analytics.periodLabel')}
               value={period}
               onValueChange={(v) => updateParam('period', v)}
               options={[
-                { value: 'this_month', label: 'This month' },
-                { value: 'last_30_days', label: 'Last 30 days' },
-                { value: 'last_90_days', label: 'Last 90 days' },
+                { value: 'this_month', label: t('analytics.periodThisMonth') },
+                { value: 'last_30_days', label: t('analytics.periodLast30') },
+                { value: 'last_90_days', label: t('analytics.periodLast90') },
               ]}
             />
             <Select
-              label="Job"
+              label={t('analytics.jobLabel')}
               value={jobId}
               onValueChange={(v) => updateParam('jobId', v)}
               options={[
-                { value: 'ALL', label: 'All jobs' },
+                { value: 'ALL', label: t('analytics.allJobs') },
                 ...(jobsQuery.data?.data.map((j) => ({ value: j.id, label: j.title })) ?? []),
               ]}
             />
             <Input
-              label="Submitted from"
+              label={t('analytics.fromLabel')}
               type="date"
               value={dateFrom}
               onChange={(e) => updateParam('dateFrom', e.target.value)}
             />
             <Input
-              label="Submitted to"
+              label={t('analytics.toLabel')}
               type="date"
               value={dateTo}
               onChange={(e) => updateParam('dateTo', e.target.value)}
             />
             <Select
-              label="Status"
+              label={t('analytics.statusLabel')}
               value={status}
               onValueChange={(v) => updateParam('status', v)}
               options={[
-                { value: 'ALL', label: 'All statuses' },
+                { value: 'ALL', label: t('analytics.allStatuses') },
                 { value: 'APPLIED', label: 'Applied' },
                 { value: 'SCREENING', label: 'Screening' },
                 { value: 'INTERVIEW', label: 'Interview' },
@@ -246,7 +258,7 @@ export function HrAnalyticsPage() {
             </p>
             {(jobId !== 'ALL' || status !== 'ALL' || dateFrom || dateTo || period !== 'last_90_days') && (
               <Button variant="quiet" size="sm" onClick={() => setSearchParams({})}>
-                Clear filters
+                {t('analytics.clearFilters')}
               </Button>
             )}
           </div>
@@ -254,16 +266,39 @@ export function HrAnalyticsPage() {
 
         {isLoading && <TableSkeleton rows={6} />}
         {isError && (
-          <ErrorState message="Could not load hiring analytics." onRetry={() => refetch()} />
+          <ErrorState message={t('analytics.loadError')} onRetry={() => refetch()} />
         )}
 
         {data && (
           <>
+            <section
+              data-testid="analytics-print-header"
+              className="hidden print:block saas-card p-5 space-y-1.5"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-[20px] font-semibold text-[var(--color-text)]">
+                  {data.companyName ? `${data.companyName} — ${t('analytics.printReportTitle')}` : t('analytics.printReportTitle')}
+                </h2>
+                <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                  {data.dateRange
+                    ? `${formatIsoDateInZone(data.dateRange.from, data.timeZone)} to ${formatIsoDateInZone(data.dateRange.to, data.timeZone)} (${data.timeZone})`
+                    : data.timeZone}
+                </span>
+              </div>
+              <p className="text-[12px] text-[var(--color-text-muted)]">
+                {t('analytics.jobLabel')}: {selectedJobLabel} · {t('analytics.statusLabel')}:{' '}
+                {status === 'ALL' ? t('analytics.allStatuses') : status}
+              </p>
+              <p className="text-[12px] font-medium text-[var(--color-text)]">
+                {t('analytics.printPrivacyNote')}
+              </p>
+            </section>
+
             {/* Summary strip */}
             <section className="saas-card grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <p className="text-[12px] font-medium uppercase text-[var(--color-text-muted)]">
-                  Job openings
+                  {t('analytics.openingsLabel')}
                 </p>
                 <p className="mt-1 text-[20px] font-semibold text-[var(--color-text)] tabular-nums">
                   {data.openings.publishedJobsCount} published · {data.openings.totalOpenings} seats
@@ -271,23 +306,23 @@ export function HrAnalyticsPage() {
               </div>
               <div>
                 <p className="text-[12px] font-medium uppercase text-[var(--color-text-muted)]">
-                  Applications in range
+                  {t('analytics.appsInRangeLabel')}
                 </p>
                 <p className="mt-1 text-[20px] font-semibold text-[var(--color-text)] tabular-nums">
                   {data.applicationsTotal}
                 </p>
                 <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
-                  Completion: {formatRate(data.completionRate)}
+                  Completion: {formatRate(data.completionRate, notEnoughText)}
                 </p>
               </div>
               <div>
                 <p className="text-[12px] font-medium uppercase text-[var(--color-text-muted)]">
-                  Time-to-hire
+                  {t('analytics.timeToHireLabel')}
                 </p>
                 <p className="mt-1 text-[20px] font-semibold text-[var(--color-text)] tabular-nums">
                   {data.timeToHire.averageDays !== null
                     ? `${data.timeToHire.averageDays}d average`
-                    : 'Not enough data'}
+                    : notEnoughText}
                 </p>
                 <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
                   {data.timeToHire.medianDays !== null
@@ -297,12 +332,12 @@ export function HrAnalyticsPage() {
               </div>
               <div>
                 <p className="text-[12px] font-medium uppercase text-[var(--color-text-muted)]">
-                  Average interview rating
+                  {t('analytics.avgRatingLabel')}
                 </p>
                 <p className="mt-1 text-[20px] font-semibold text-[var(--color-text)] tabular-nums">
                   {data.interviewRatings && data.interviewRatings.averageRating !== null
                     ? `${data.interviewRatings.averageRating} / 5`
-                    : 'Not enough data'}
+                    : notEnoughText}
                 </p>
                 <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
                   {data.interviewRatings
@@ -312,10 +347,10 @@ export function HrAnalyticsPage() {
               </div>
               <div>
                 <p className="text-[12px] font-medium uppercase text-[var(--color-text-muted)]">
-                  Offer acceptance
+                  {t('analytics.offerAcceptanceLabel')}
                 </p>
                 <p className="mt-1 text-[16px] font-semibold text-[var(--color-text)] tabular-nums">
-                  {formatRate(data.offers.acceptanceRate)}
+                  {formatRate(data.offers.acceptanceRate, notEnoughText)}
                 </p>
                 <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
                   Pending: {data.offers.pending}
@@ -323,10 +358,10 @@ export function HrAnalyticsPage() {
               </div>
               <div>
                 <p className="text-[12px] font-medium uppercase text-[var(--color-text-muted)]">
-                  Interview reliability
+                  {t('analytics.interviewReliabilityLabel')}
                 </p>
                 <p className="mt-1 text-[16px] font-semibold text-[var(--color-text)] tabular-nums">
-                  {formatRate(data.interviews.reliabilityRate)}
+                  {formatRate(data.interviews.reliabilityRate, notEnoughText)}
                 </p>
                 <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
                   Cancelled: {data.interviews.cancelledCount} · Rescheduled:{' '}
@@ -335,10 +370,10 @@ export function HrAnalyticsPage() {
               </div>
               <div className="sm:col-span-2">
                 <p className="text-[12px] font-medium uppercase text-[var(--color-text-muted)]">
-                  Notification delivery
+                  {t('analytics.notificationDeliveryLabel')}
                 </p>
                 <p className="mt-1 text-[16px] font-semibold text-[var(--color-text)] tabular-nums">
-                  {formatRate(data.notifications.successRate)}
+                  {formatRate(data.notifications.successRate, notEnoughText)}
                 </p>
                 <p className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
                   Simulated (not delivered): {data.notifications.simulated}
@@ -350,12 +385,12 @@ export function HrAnalyticsPage() {
             <div className="grid gap-6 lg:grid-cols-2">
               <section className="saas-card p-5 space-y-4">
                 <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                  Applications by stage
+                  {t('analytics.stageBreakdownTitle')}
                 </h2>
                 {activeStages.length === 0 ? (
                   <EmptyState
                     illustration="clipboard"
-                    message="Not enough data for stage breakdown."
+                    message={t('analytics.stageEmpty')}
                   />
                 ) : tableView ? (
                   <Table
@@ -368,7 +403,7 @@ export function HrAnalyticsPage() {
                         key: 'percentage',
                         header: 'Share',
                         align: 'right',
-                        render: (r) => (r.percentage !== null ? `${r.percentage}%` : 'Not enough data'),
+                        render: (r) => (r.percentage !== null ? `${r.percentage}%` : notEnoughText),
                       },
                     ]}
                   />
@@ -430,12 +465,12 @@ export function HrAnalyticsPage() {
 
               <section className="saas-card p-5 space-y-4">
                 <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                  Top applicant skills
+                  {t('analytics.topSkillsTitle')}
                 </h2>
                 {!data.topSkills || data.topSkills.length === 0 ? (
                   <EmptyState
                     illustration="search"
-                    message="Not enough data to list applicant skills."
+                    message={t('analytics.skillsEmpty')}
                   />
                 ) : tableView ? (
                   <Table
@@ -448,7 +483,7 @@ export function HrAnalyticsPage() {
                         key: 'percentage',
                         header: 'Share',
                         align: 'right',
-                        render: (r) => (r.percentage !== null ? `${r.percentage}%` : 'Not enough data'),
+                        render: (r) => (r.percentage !== null ? `${r.percentage}%` : notEnoughText),
                       },
                     ]}
                   />
@@ -474,7 +509,7 @@ export function HrAnalyticsPage() {
             <div className="grid gap-6 lg:grid-cols-2">
               <section className="saas-card p-5 space-y-3">
                 <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                  Pipeline conversion cohort
+                  {t('analytics.funnelTitle')}
                 </h2>
                 {tableView ? (
                   <Table
@@ -487,7 +522,7 @@ export function HrAnalyticsPage() {
                         key: 'conversion',
                         header: 'Step conversion',
                         align: 'right',
-                        render: (r) => formatRate(r.conversion),
+                        render: (r) => formatRate(r.conversion, notEnoughText),
                       },
                     ]}
                   />
@@ -524,12 +559,12 @@ export function HrAnalyticsPage() {
 
               <section className="saas-card p-5 space-y-3">
                 <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                  Applications per week
+                  {t('analytics.volumeTitle')}
                 </h2>
                 {data.volumeByWeek.length === 0 ? (
                   <EmptyState
                     illustration="clipboard"
-                    message="No applications submitted in the selected range."
+                    message={t('analytics.volumeEmpty')}
                   />
                 ) : tableView ? (
                   <Table
@@ -571,7 +606,7 @@ export function HrAnalyticsPage() {
               <section className="saas-card p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-[16px] font-semibold text-[var(--color-text)]">
-                    Rejection reason breakdown (internal)
+                    {t('analytics.rejectionTitle')}
                   </h2>
                   <span className="text-[12px] text-[var(--color-text-muted)] tabular-nums">
                     {data.rejectedTotal ?? 0} rejected in cohort
@@ -580,7 +615,7 @@ export function HrAnalyticsPage() {
                 {(data.rejectedTotal ?? 0) === 0 ? (
                   <EmptyState
                     illustration="clipboard"
-                    message="Not enough data to summarize rejection reasons in this range."
+                    message={t('analytics.rejectionEmpty')}
                   />
                 ) : (
                   <Table
@@ -593,7 +628,7 @@ export function HrAnalyticsPage() {
                         key: 'percentage',
                         header: 'Share',
                         align: 'right',
-                        render: (r) => (r.percentage !== null ? `${r.percentage}%` : 'Not enough data'),
+                        render: (r) => (r.percentage !== null ? `${r.percentage}%` : notEnoughText),
                       },
                     ]}
                   />
