@@ -650,6 +650,40 @@ export const TRANSLATIONS = {
     'palette.actionPostJobSub': 'Create a new job draft for your company',
     'palette.actionOpenPipeline': 'Action: Open pipeline',
     'palette.actionOpenPipelineSub': 'Review active company applications',
+    'nav.accessibility': 'Accessibility',
+    'a11y.pageTitle': 'Accessibility preferences',
+    'a11y.heading': 'Display and motion preferences',
+    'a11y.subtitle':
+      'Stored with your account and applied across all pages, including the startup loader.',
+    'a11y.loaderNote':
+      'Settings apply immediately in this browser and sync to your account across sessions.',
+    'a11y.resetBtn': 'Reset to defaults',
+    'a11y.savedToast': 'Accessibility preferences updated',
+    'a11y.resetToast': 'Accessibility preferences reset to defaults',
+    'a11y.saveError': 'Could not save accessibility preferences.',
+    'a11y.textSizeTitle': 'Text size',
+    'a11y.textSizeDesc':
+      'Adjust interface text sizing cleanly across cards, forms, tables, and the loader.',
+    'a11y.scaleStandard': 'Standard (100%)',
+    'a11y.scaleStandardDesc': 'Default 14 px body scale.',
+    'a11y.scaleLarge': 'Large (112%)',
+    'a11y.scaleLargeDesc': '16 px body scale for easier scanning.',
+    'a11y.scaleLarger': 'Extra large (125%)',
+    'a11y.scaleLargerDesc': '18 px body scale with enlarged labels.',
+    'a11y.reducedMotionTitle': 'Reduced motion',
+    'a11y.reducedMotionDesc':
+      'Turn off page slide transitions, animated orbits, glow pulses, and startup loader animations.',
+    'a11y.highContrastTitle': 'High contrast mode',
+    'a11y.highContrastDesc':
+      'Use stronger borders, thicker keyboard focus rings, and higher text-to-background contrast in light and dark mode.',
+    'a11y.previewTitle': 'Live preview',
+    'a11y.highContrastOn': 'High contrast on',
+    'a11y.highContrastOff': 'Standard contrast',
+    'a11y.motionReduced': 'Reduced motion active',
+    'a11y.motionDefault': 'Standard motion',
+    'a11y.previewSampleText':
+      'Sample readable body copy paired with clear focus outlines and accessible control contrast.',
+    'a11y.previewSubtext': 'Muted helper label preview matching current contrast and scale tokens.',
   },
   hi: {
     'app.name': 'स्मार्ट रिक्रूटमेंट ATS',
@@ -1300,6 +1334,40 @@ export const TRANSLATIONS = {
     'palette.actionPostJobSub': 'अपनी कंपनी के लिए नया नौकरी ड्राफ़्ट बनाएं',
     'palette.actionOpenPipeline': 'क्रिया: पाइपलाइन खोलें',
     'palette.actionOpenPipelineSub': 'सक्रिय कंपनी आवेदनों की समीक्षा करें',
+    'nav.accessibility': 'सुगम्यता',
+    'a11y.pageTitle': 'सुगम्यता प्राथमिकताएं',
+    'a11y.heading': 'प्रदर्शन और गति प्राथमिकताएं',
+    'a11y.subtitle':
+      'आपके खाते में सहेजी जाती हैं और स्टार्टअप लोडर सहित सभी पृष्ठों पर लागू होती हैं।',
+    'a11y.loaderNote':
+      'सेटिंग्स इस ब्राउज़र में तुरंत लागू होती हैं और सत्रों के बीच आपके खाते से सिंक रहती हैं।',
+    'a11y.resetBtn': 'डिफ़ॉल्ट पर रीसेट करें',
+    'a11y.savedToast': 'सुगम्यता प्राथमिकताएं अपडेट हो गईं',
+    'a11y.resetToast': 'सुगम्यता प्राथमिकताएं डिफ़ॉल्ट पर रीसेट हो गईं',
+    'a11y.saveError': 'सुगम्यता प्राथमिकताएं सहेजी नहीं जा सकीं।',
+    'a11y.textSizeTitle': 'टेक्स्ट आकार',
+    'a11y.textSizeDesc':
+      'कार्ड, फ़ॉर्म, तालिकाओं और लोडर में इंटरफ़ेस टेक्स्ट का आकार समायोजित करें।',
+    'a11y.scaleStandard': 'मानक (100%)',
+    'a11y.scaleStandardDesc': 'डिफ़ॉल्ट 14 px मुख्य आकार।',
+    'a11y.scaleLarge': 'बड़ा (112%)',
+    'a11y.scaleLargeDesc': 'आसानी से पढ़ने के लिए 16 px मुख्य आकार।',
+    'a11y.scaleLarger': 'अतिरिक्त बड़ा (125%)',
+    'a11y.scaleLargerDesc': 'बड़े लेबल के साथ 18 px मुख्य आकार।',
+    'a11y.reducedMotionTitle': 'कम गति मोड',
+    'a11y.reducedMotionDesc':
+      'पृष्ठ स्लाइड ट्रांज़िशन, एनीमेशन और स्टार्टअप लोडर गति को बंद करें।',
+    'a11y.highContrastTitle': 'उच्च कंट्रास्ट मोड',
+    'a11y.highContrastDesc':
+      'हल्के और गहरे दोनों मोड में गहरे बॉर्डर, मोटे फ़ोकस रिंग और उच्च टेक्स्ट कंट्रास्ट का उपयोग करें।',
+    'a11y.previewTitle': 'लाइव पूर्वावलोकन',
+    'a11y.highContrastOn': 'उच्च कंट्रास्ट चालू',
+    'a11y.highContrastOff': 'मानक कंट्रास्ट',
+    'a11y.motionReduced': 'कम गति सक्रिय',
+    'a11y.motionDefault': 'मानक गति',
+    'a11y.previewSampleText':
+      'स्पष्ट फ़ोकस आउटलाइन और उच्च नियंत्रण कंट्रास्ट के साथ पठनीय मुख्य पाठ का उदाहरण।',
+    'a11y.previewSubtext': 'वर्तमान कंट्रास्ट और आकार टोकन के अनुसार सहायक लेबल पूर्वावलोकन।',
   },
 } as const;
 

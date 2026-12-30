@@ -106,7 +106,7 @@ const compatLocaleError: ZodLocaleError = (issue) => {
 };
 
 export function configureZodCompat(): void {
-  z.config({ localeError: compatLocaleError });
+  z.config({ localeError: compatLocaleError, jitless: true });
 }
 
 configureZodCompat();

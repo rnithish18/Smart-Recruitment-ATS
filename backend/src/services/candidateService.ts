@@ -1079,6 +1079,11 @@ export async function exportCandidateDataJson(candidateId: string) {
       fullName: user.fullName,
       emailVerified: Boolean(user.emailVerifiedAt),
       themePreference: user.themePreference,
+      accessibility: {
+        textScale: user.textScale,
+        reducedMotion: user.reducedMotion,
+        highContrast: user.highContrast,
+      },
       practiceSessionsCount: user.practiceSessionsCount,
       privacyConsent: {
         acceptedAt: user.privacyAcceptedAt?.toISOString() ?? null,

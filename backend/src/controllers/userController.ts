@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import {
+  updateAccessibilityPreferencesSchema,
   updateInAppNotificationPreferencesSchema,
   updateLanguageSchema,
   updateNotificationPreferencesSchema,
@@ -82,6 +83,28 @@ export const patchLanguage: RequestHandler = async (req, res, next) => {
     const result = await userAccountService.updateUserLanguagePreference(
       req.currentUser!.id,
       input.language,
+    );
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getAccessibilityPrefs: RequestHandler = async (req, res, next) => {
+  try {
+    const result = await userAccountService.getUserAccessibilityPreferences(req.currentUser!.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const patchAccessibilityPrefs: RequestHandler = async (req, res, next) => {
+  try {
+    const input = updateAccessibilityPreferencesSchema.parse(req.body);
+    const result = await userAccountService.updateUserAccessibilityPreferences(
+      req.currentUser!.id,
+      input,
     );
     res.json(result);
   } catch (err) {

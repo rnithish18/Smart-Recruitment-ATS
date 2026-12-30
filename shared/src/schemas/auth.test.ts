@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { changePasswordSchema, loginSchema, registerSchema } from './auth.js';
+import {
+  changePasswordSchema,
+  loginSchema,
+  registerSchema,
+  updateAccessibilityPreferencesSchema,
+} from './auth.js';
 
 describe('Auth schemas', () => {
   it('accepts valid candidate registration with privacy consent and rejects missing consent', () => {
@@ -42,5 +47,26 @@ describe('Auth schemas', () => {
       newPassword: 'short',
     });
     expect(cp.success).toBe(false);
+  });
+
+  it('validates accessibility preferences updates strictly', () => {
+    expect(
+      updateAccessibilityPreferencesSchema.safeParse({
+        textScale: 'large',
+        reducedMotion: true,
+        highContrast: true,
+      }).success,
+    ).toBe(true);
+    expect(updateAccessibilityPreferencesSchema.safeParse({ textScale: 'larger' }).success).toBe(
+      true,
+    );
+    expect(updateAccessibilityPreferencesSchema.safeParse({}).success).toBe(false);
+    expect(updateAccessibilityPreferencesSchema.safeParse({ textScale: 'huge' }).success).toBe(false);
+    expect(
+      updateAccessibilityPreferencesSchema.safeParse({
+        reducedMotion: true,
+        extraFlag: true,
+      }).success,
+    ).toBe(false);
   });
 });

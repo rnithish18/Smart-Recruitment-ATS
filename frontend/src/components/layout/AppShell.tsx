@@ -14,6 +14,7 @@ import {
   ChevronUp,
   ClipboardList,
   Compass,
+  Eye,
   FileText,
   Kanban,
   Keyboard,
@@ -302,6 +303,7 @@ function UnifiedShell({
           })),
           { to: '/candidate/referrals', label: t('nav.referrals'), section: t('palette.sectionCandidate') },
           { to: '/candidate/assessments', label: t('nav.assessments'), section: t('palette.sectionCandidate') },
+          { to: '/accessibility', label: t('nav.accessibility'), section: t('palette.sectionCandidate') },
         ]
       : [
           ...hrNav.map((n) => ({ to: n.to, label: n.label, section: t('palette.sectionHiring') })),
@@ -317,6 +319,7 @@ function UnifiedShell({
           },
           { to: '/hr/assessments', label: t('nav.assessments'), section: t('palette.sectionHiring') },
           { to: '/hr/jobs/new', label: t('palette.postJob'), section: t('palette.sectionHiring') },
+          { to: '/accessibility', label: t('nav.accessibility'), section: t('palette.sectionHiring') },
           ...(user?.role === 'ADMIN'
             ? adminNav.map((n) => ({ to: n.to, label: n.label, section: t('palette.sectionAdmin') }))
             : []),
@@ -507,6 +510,17 @@ function UnifiedShell({
             >
               <Bell className="h-4 w-4 text-[var(--color-text-muted)]" />
               Notifications
+            </Link>
+            <Link
+              to="/accessibility"
+              onClick={() => {
+                setSidebarMenuOpen(false);
+                setDrawerOpen(false);
+              }}
+              className="flex min-h-[36px] items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+            >
+              <Eye className="h-4 w-4 text-[var(--color-text-muted)]" />
+              {t('nav.accessibility')}
             </Link>
             <Link
               to="/change-password"
@@ -844,6 +858,14 @@ function UnifiedShell({
                     >
                       <Bell className="h-4 w-4 text-[var(--color-text-muted)]" />
                       Notifications & preferences
+                    </Link>
+                    <Link
+                      to="/accessibility"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex min-h-[36px] items-center gap-2 rounded-[10px] px-3 text-[13px] text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
+                    >
+                      <Eye className="h-4 w-4 text-[var(--color-text-muted)]" />
+                      {t('nav.accessibility')}
                     </Link>
                     <Link
                       to="/change-password"

@@ -5,11 +5,15 @@ import type { RoleCode } from '@ats/shared';
 import { ErrorState, Skeleton, ToastProvider } from './components/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
+import { AccessibilityProvider } from './context/AccessibilityContext';
 import { RuntimeProvider } from './context/RuntimeContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { GlobalStatusBanners } from './components/layout/GlobalStatusBanners';
 import { KeyboardShortcutsDialog } from './components/layout/KeyboardShortcutsDialog';
 
+const AccessibilityPage = lazy(() =>
+  import('./pages/AccessibilityPage').then((m) => ({ default: m.AccessibilityPage })),
+);
 const AdminActivityPage = lazy(() =>
   import('./pages/AdminActivityPage').then((m) => ({ default: m.AdminActivityPage })),
 );
@@ -290,6 +294,7 @@ export function App() {
           <AuthProvider>
             <LanguageProvider>
               <ThemeProvider>
+                <AccessibilityProvider>
                 <BrowserRouter>
                   <GlobalStatusBanners />
                   <KeyboardShortcutsDialog />
@@ -311,6 +316,14 @@ export function App() {
                   element={
                     <RequireAuth>
                       <NotificationsPage />
+                    </RequireAuth>
+                  }
+                />
+                <Route
+                  path="/accessibility"
+                  element={
+                    <RequireAuth>
+                      <AccessibilityPage />
                     </RequireAuth>
                   }
                 />
@@ -650,6 +663,7 @@ export function App() {
                   </Suspense>
                 </AppErrorBoundary>
               </BrowserRouter>
+                </AccessibilityProvider>
               </ThemeProvider>
             </LanguageProvider>
           </AuthProvider>

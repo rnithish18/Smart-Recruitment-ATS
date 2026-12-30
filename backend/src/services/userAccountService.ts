@@ -5,8 +5,11 @@ import {
   MANDATORY_IN_APP_NOTIFICATION_CATEGORIES,
   NOTIFICATION_EVENT_LABELS,
   NotificationEventTypeSchema,
+  normalizeTextScale,
+  type AccessibilityPreferences,
   type LanguageCode,
   type ThemePreference,
+  type UpdateAccessibilityPreferencesInput,
   type UpdateInAppNotificationPreferencesInput,
   type UpdateNotificationPreferencesInput,
 } from '@ats/shared';
@@ -127,6 +130,47 @@ export async function updateUserLanguagePreference(userId: string, language: Lan
     select: { preferredLanguage: true },
   });
   return { preferredLanguage: (updated.preferredLanguage === 'hi' ? 'hi' : 'en') as LanguageCode };
+}
+
+export async function getUserAccessibilityPreferences(
+  userId: string,
+): Promise<{ accessibility: AccessibilityPreferences }> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { textScale: true, reducedMotion: true, highContrast: true },
+  });
+  if (!user) throw unauthorized();
+  return {
+    accessibility: {
+      textScale: normalizeTextScale(user.textScale),
+      reducedMotion: Boolean(user.reducedMotion),
+      highContrast: Boolean(user.highContrast),
+    },
+  };
+}
+
+export async function updateUserAccessibilityPreferences(
+  userId: string,
+  input: UpdateAccessibilityPreferencesInput,
+): Promise<{ accessibility: AccessibilityPreferences }> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) throw unauthorized();
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      ...(input.textScale !== undefined ? { textScale: input.textScale } : {}),
+      ...(input.reducedMotion !== undefined ? { reducedMotion: input.reducedMotion } : {}),
+      ...(input.highContrast !== undefined ? { highContrast: input.highContrast } : {}),
+    },
+    select: { textScale: true, reducedMotion: true, highContrast: true },
+  });
+  return {
+    accessibility: {
+      textScale: normalizeTextScale(updated.textScale),
+      reducedMotion: Boolean(updated.reducedMotion),
+      highContrast: Boolean(updated.highContrast),
+    },
+  };
 }
 
 export async function listInAppNotifications(userId: string, page = 1, pageSize = 20) {

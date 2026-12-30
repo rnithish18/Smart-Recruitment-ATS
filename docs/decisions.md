@@ -248,6 +248,13 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Reusing `transitionApplicationStatus` guarantees bulk actions never bypass stage gates, ownership rules, or optimistic concurrency, while omitting `REJECTED` at both Zod schema and service validation levels enforces the non-auto-reject requirement and prevents accidental mass rejections.
 - **Trade-off:** Bulk stage moves run sequentially per selected application (`<= 25`) rather than in one outer DB transaction so valid candidates still advance cleanly when another selected candidate is ineligible or stale, with every skipped or failed row surfaced in the post-action report.
 
+## 44. Per-User Accessibility Preferences (Text Size, Reduced Motion & High Contrast)
+
+- **Choice:** Added additive `text_scale`, `reduced_motion`, and `high_contrast` columns (`20261230110000_add_user_accessibility_preferences`) on `users` with defaults (`standard`, `false`, `false`), exposed `GET` and `PATCH /api/me/accessibility` alongside `AuthUser.accessibility` and candidate JSON data exports, created `AccessibilityProvider` plus `/accessibility` (accessible from the Account menu and Quick Search for all three roles in English and Hindi), added light/dark high-contrast tokens targeting `>= 7:1` text and `>= 4.5:1` border/focus contrast in `tokens.css` and `contrast.test.ts`, and extended the single inline pre-paint script in `frontend/index.html` (updating its matching SHA-256 CSP hash in `vercel.json`) so `#ats-preloader` obeys saved text scale, reduced motion, and black/white high contrast before React mounts.
+- **Why:** Storing preferences in PostgreSQL keeps settings synced per account across sessions, while mirroring them into `localStorage` and applying `<html>` `data-*` attributes inside the existing CSP-hashed `<script>` prevents a flash of unstyled or animated content on `#ats-preloader` and works seamlessly with `node scripts/check-vercel-config.mjs`.
+- **Trade-off:** Pre-paint loader preferences reflect the last active account in that browser's `localStorage` until `/api/auth/me` resolves after login, when `AccessibilityProvider` immediately aligns `<html>` attributes and `localStorage` with the authenticated user's stored preferences.
+
+
 
 
 
