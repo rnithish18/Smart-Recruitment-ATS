@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import {
+  updateInAppNotificationPreferencesSchema,
   updateLanguageSchema,
   updateNotificationPreferencesSchema,
   updateSidebarSchema,
@@ -21,6 +22,28 @@ export const putNotificationPrefs: RequestHandler = async (req, res, next) => {
   try {
     const input = updateNotificationPreferencesSchema.parse(req.body);
     const data = await userAccountService.updateNotificationPreferences(req.currentUser!.id, input);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getInAppNotificationPrefs: RequestHandler = async (req, res, next) => {
+  try {
+    const data = await userAccountService.getInAppNotificationPreferences(req.currentUser!.id);
+    res.json({ data });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const putInAppNotificationPrefs: RequestHandler = async (req, res, next) => {
+  try {
+    const input = updateInAppNotificationPreferencesSchema.parse(req.body);
+    const data = await userAccountService.updateInAppNotificationPreferences(
+      req.currentUser!.id,
+      input,
+    );
     res.json({ data });
   } catch (err) {
     next(err);

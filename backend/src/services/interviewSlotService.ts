@@ -8,6 +8,7 @@ import type {
   RequestNewInterviewSlotsInput,
 } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
+import { deliverInAppNotification, deliverInAppNotifications } from './inAppNotificationService.js';
 import { badRequest, conflict, forbidden, gone, notFound } from '../utils/errors.js';
 import { assertNoOverlap, validateLinkOrLocation } from './interviewService.js';
 
@@ -261,14 +262,12 @@ export async function proposeInterviewSlots(
       input.timeZone,
     );
 
-    await tx.inAppNotification.create({
-      data: {
-        userId: app.candidate.id,
-        kind: 'INTERVIEW',
-        title: `Pick an interview slot: ${input.title}`,
-        detail: `${app.job.company.name} proposed ${sortedSlots.length} time options for ${app.job.title} starting ${summaryRange}. Respond before ${expiresAt.toISOString()}.`,
-        href: '/candidate/interviews',
-      },
+    await deliverInAppNotification(tx, 'INTERVIEWS', {
+      userId: app.candidate.id,
+      kind: 'INTERVIEW',
+      title: `Pick an interview slot: ${input.title}`,
+      detail: `${app.job.company.name} proposed ${sortedSlots.length} time options for ${app.job.title} starting ${summaryRange}. Respond before ${expiresAt.toISOString()}.`,
+      href: '/candidate/interviews',
     });
 
     await tx.notification.create({
@@ -422,14 +421,12 @@ export async function cancelInterviewSlotBatch(
     });
 
     if (wasOpen) {
-      await tx.inAppNotification.create({
-        data: {
-          userId: batch.application.candidateId,
-          kind: 'INTERVIEW',
-          title: `Interview slots withdrawn: ${batch.title}`,
-          detail: `${batch.application.job.company.name} withdrew the proposed slots for ${batch.application.job.title}.`,
-          href: '/candidate/interviews',
-        },
+      await deliverInAppNotification(tx, 'INTERVIEWS', {
+        userId: batch.application.candidateId,
+        kind: 'INTERVIEW',
+        title: `Interview slots withdrawn: ${batch.title}`,
+        detail: `${batch.application.job.company.name} withdrew the proposed slots for ${batch.application.job.title}.`,
+        href: '/candidate/interviews',
       });
     }
 
@@ -659,24 +656,22 @@ export async function chooseCandidateInterviewSlot(
     );
 
     const staffNotifyIds = Array.from(new Set([batch.createdBy, ...participantIds]));
-    await tx.inAppNotification.createMany({
-      data: [
-        ...staffNotifyIds.map((uid) => ({
-          userId: uid,
-          kind: 'INTERVIEW' as const,
-          title: `Interview slot confirmed: ${batch.title}`,
-          detail: `${batch.application.candidate.fullName} selected ${bookedLabel} for ${batch.application.job.title}.`,
-          href: '/hr/interviews',
-        })),
-        {
-          userId: candidateId,
-          kind: 'INTERVIEW' as const,
-          title: `Interview confirmed: ${batch.title}`,
-          detail: `${batch.application.job.company.name} booked for ${bookedLabel}. Calendar links are ready.`,
-          href: '/candidate/interviews',
-        },
-      ],
-    });
+    await deliverInAppNotifications(tx, 'INTERVIEWS', [
+      ...staffNotifyIds.map((uid) => ({
+        userId: uid,
+        kind: 'INTERVIEW' as const,
+        title: `Interview slot confirmed: ${batch.title}`,
+        detail: `${batch.application.candidate.fullName} selected ${bookedLabel} for ${batch.application.job.title}.`,
+        href: '/hr/interviews',
+      })),
+      {
+        userId: candidateId,
+        kind: 'INTERVIEW' as const,
+        title: `Interview confirmed: ${batch.title}`,
+        detail: `${batch.application.job.company.name} booked for ${bookedLabel}. Calendar links are ready.`,
+        href: '/candidate/interviews',
+      },
+    ]);
 
     const emailRecipients = [
       {
@@ -796,15 +791,17 @@ export async function requestNewCandidateInterviewSlots(
       new Set([batch.createdBy, ...batch.participants.map((p) => p.userId)]),
     );
 
-    await tx.inAppNotification.createMany({
-      data: staffNotifyIds.map((uid) => ({
+    await deliverInAppNotifications(
+      tx,
+      'INTERVIEWS',
+      staffNotifyIds.map((uid) => ({
         userId: uid,
         kind: 'INTERVIEW',
         title: `New interview times requested: ${batch.title}`,
         detail: `${batch.application.candidate.fullName} requested alternate times for ${batch.application.job.title} (${batch.timeZone}): "${input.note}"`,
         href: '/hr/interviews',
       })),
-    });
+    );
 
     await tx.activityLog.create({
       data: {

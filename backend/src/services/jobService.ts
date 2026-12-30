@@ -9,6 +9,7 @@ import {
   type WorkMode,
 } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
+import { deliverInAppNotifications } from './inAppNotificationService.js';
 import { conflict, forbidden, notFound } from '../utils/errors.js';
 
 function makeSlug(title: string): string {
@@ -638,7 +639,7 @@ export async function publishStaffJob(companyId: string | null, actorId: string,
     }
 
     if (alertNotifications.length > 0) {
-      await tx.inAppNotification.createMany({ data: alertNotifications });
+      await deliverInAppNotifications(tx, 'ALERTS', alertNotifications);
     }
 
     return updated;

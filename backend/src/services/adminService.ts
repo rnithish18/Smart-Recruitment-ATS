@@ -3,6 +3,7 @@ import argon2 from 'argon2';
 import type { CompanyVerificationInput, JobApprovalDecisionInput } from '@ats/shared';
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
+import { deliverInAppNotification } from './inAppNotificationService.js';
 import { buildCsv } from '../utils/csv.js';
 import { resolveCompanyRetentionDays } from './retentionService.js';
 import { conflict, forbidden, notFound } from '../utils/errors.js';
@@ -533,17 +534,15 @@ export async function decideJobApproval(
     });
 
     if (existing.createdBy !== actorId) {
-      await tx.inAppNotification.create({
-        data: {
-          userId: existing.createdBy,
-          kind: 'SYSTEM',
-          title:
-            input.status === 'APPROVED'
-              ? `Job approved: ${updated.title}`
-              : `Changes requested for job: ${updated.title}`,
-          detail: input.note,
-          href: `/hr/jobs/${updated.id}`,
-        },
+      await deliverInAppNotification(tx, 'SECURITY_ACCOUNT', {
+        userId: existing.createdBy,
+        kind: 'SYSTEM',
+        title:
+          input.status === 'APPROVED'
+            ? `Job approved: ${updated.title}`
+            : `Changes requested for job: ${updated.title}`,
+        detail: input.note,
+        href: `/hr/jobs/${updated.id}`,
       });
     }
 

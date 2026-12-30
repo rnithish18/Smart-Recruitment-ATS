@@ -8,6 +8,7 @@ import {
   type TransitionApplicationInput,
 } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
+import { deliverInAppNotification } from './inAppNotificationService.js';
 import { buildCsv } from '../utils/csv.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import { pickProfileLinks } from './candidateService.js';
@@ -160,24 +161,20 @@ export async function transitionApplicationStatus(params: {
           idempotencyKey: `app-rejected-${app.id}-${app.version + 1}`,
         },
       });
-      await tx.inAppNotification.create({
-        data: {
-          userId: app.candidate.id,
-          kind: 'APPLICATION',
-          title: `Application update: ${app.job.title}`,
-          detail: `${app.job.company.name}: This application has concluded. Thank you for your interest.`,
-          href: `/candidate/applications/${app.id}`,
-        },
+      await deliverInAppNotification(tx, 'STATUS_CHANGES', {
+        userId: app.candidate.id,
+        kind: 'APPLICATION',
+        title: `Application update: ${app.job.title}`,
+        detail: `${app.job.company.name}: This application has concluded. Thank you for your interest.`,
+        href: `/candidate/applications/${app.id}`,
       });
     } else if (actorRole === 'HR' || actorRole === 'ADMIN') {
-      await tx.inAppNotification.create({
-        data: {
-          userId: app.candidate.id,
-          kind: 'APPLICATION',
-          title: `Stage updated to ${toStatus}: ${app.job.title}`,
-          detail: `${app.job.company.name} moved your application to ${toStatus}.`,
-          href: `/candidate/applications/${app.id}`,
-        },
+      await deliverInAppNotification(tx, 'STATUS_CHANGES', {
+        userId: app.candidate.id,
+        kind: 'APPLICATION',
+        title: `Stage updated to ${toStatus}: ${app.job.title}`,
+        detail: `${app.job.company.name} moved your application to ${toStatus}.`,
+        href: `/candidate/applications/${app.id}`,
       });
     }
 

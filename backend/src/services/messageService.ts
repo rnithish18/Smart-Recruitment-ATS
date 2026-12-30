@@ -1,4 +1,5 @@
 import { prisma } from '../db/prisma.js';
+import { deliverInAppNotification } from './inAppNotificationService.js';
 import { badRequest, forbidden, notFound } from '../utils/errors.js';
 import { emitApplicationMessage } from './socketService.js';
 
@@ -72,14 +73,12 @@ export async function postMessageForCandidate(
       include: { sender: { select: { id: true, fullName: true, roleCode: true } } },
     });
 
-    await tx.inAppNotification.create({
-      data: {
-        userId: app.job.createdBy,
-        kind: 'APPLICATION',
-        title: `Message from ${app.candidate.fullName}`,
-        detail: `${app.job.title}: "${bodyText.trim().slice(0, 80)}"`,
-        href: `/hr/applications/${app.id}`,
-      },
+    await deliverInAppNotification(tx, 'MESSAGES', {
+      userId: app.job.createdBy,
+      kind: 'APPLICATION',
+      title: `Message from ${app.candidate.fullName}`,
+      detail: `${app.job.title}: "${bodyText.trim().slice(0, 80)}"`,
+      href: `/hr/applications/${app.id}`,
     });
 
     return msg;
@@ -192,14 +191,12 @@ export async function postMessageForStaff(
       include: { sender: { select: { id: true, fullName: true, roleCode: true } } },
     });
 
-    await tx.inAppNotification.create({
-      data: {
-        userId: app.candidateId,
-        kind: 'APPLICATION',
-        title: `New message from ${app.job.company.name}`,
-        detail: `${app.job.title}: "${bodyText.trim().slice(0, 80)}"`,
-        href: `/candidate/applications/${app.id}`,
-      },
+    await deliverInAppNotification(tx, 'MESSAGES', {
+      userId: app.candidateId,
+      kind: 'APPLICATION',
+      title: `New message from ${app.job.company.name}`,
+      detail: `${app.job.title}: "${bodyText.trim().slice(0, 80)}"`,
+      href: `/candidate/applications/${app.id}`,
     });
 
     return msg;
