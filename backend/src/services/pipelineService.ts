@@ -1,8 +1,12 @@
 import type { Prisma } from '@prisma/client';
 import {
+  MAX_APPLICATION_TAGS,
   REJECTION_REASON_LABELS,
   canTransitionStatus,
   type ApplicationStatus,
+  type BulkApplicationItemResult,
+  type BulkApplicationResult,
+  type BulkApplicationsInput,
   type RejectionReasonCode,
   type RoleCode,
   type TransitionApplicationInput,
@@ -10,7 +14,7 @@ import {
 import { prisma } from '../db/prisma.js';
 import { deliverInAppNotification } from './inAppNotificationService.js';
 import { buildCsv } from '../utils/csv.js';
-import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import { pickProfileLinks } from './candidateService.js';
 import { readStoredFileBuffer } from './fileStorageService.js';
 
@@ -206,11 +210,209 @@ export async function transitionApplicationStatus(params: {
   });
 }
 
+export async function bulkOperateCompanyApplications(params: {
+  actorId: string;
+  actorRole: RoleCode;
+  actorCompanyId: string | null;
+  input: BulkApplicationsInput;
+}): Promise<BulkApplicationResult> {
+  const { actorId, actorRole, actorCompanyId, input } = params;
+  if (!actorCompanyId || (actorRole !== 'HR' && actorRole !== 'ADMIN')) {
+    throw forbidden();
+  }
+
+  const uniqueIds = Array.from(new Set(input.items.map((item) => item.applicationId)));
+  if (uniqueIds.some((id) => !UUID_REGEX.test(id))) {
+    throw notFound('One or more applications were not found');
+  }
+
+  if (input.action === 'MOVE_STAGE' && (input.toStatus as string) === 'REJECTED') {
+    throw badRequest('Rejections cannot be performed in bulk');
+  }
+
+  const ownedRows = await prisma.application.findMany({
+    where: {
+      id: { in: uniqueIds },
+      job: { companyId: actorCompanyId },
+    },
+    include: {
+      candidate: { select: { id: true, fullName: true } },
+      job: { select: { id: true, title: true } },
+    },
+  });
+
+  if (ownedRows.length !== uniqueIds.length) {
+    throw notFound('One or more applications were not found');
+  }
+
+  const byId = new Map(ownedRows.map((row) => [row.id, row]));
+  const results: BulkApplicationItemResult[] = [];
+  const normalizedTag =
+    input.action === 'ADD_TAG' ? input.tag.trim().replace(/\s+/g, ' ') : undefined;
+
+  if (input.action === 'MOVE_STAGE') {
+    for (const item of input.items) {
+      const app = byId.get(item.applicationId)!;
+      const fromStatus = app.status as ApplicationStatus;
+
+      if (fromStatus === input.toStatus) {
+        results.push({
+          applicationId: app.id,
+          candidateName: app.candidate.fullName,
+          jobTitle: app.job.title,
+          fromStatus,
+          toStatus: input.toStatus,
+          outcome: 'skipped',
+          reason: `Already in ${input.toStatus} stage`,
+        });
+        continue;
+      }
+
+      if (!canTransitionStatus(fromStatus, input.toStatus, actorRole)) {
+        results.push({
+          applicationId: app.id,
+          candidateName: app.candidate.fullName,
+          jobTitle: app.job.title,
+          fromStatus,
+          toStatus: input.toStatus,
+          outcome: 'skipped',
+          reason: `Cannot move directly from ${fromStatus} to ${input.toStatus}`,
+        });
+        continue;
+      }
+
+      try {
+        await transitionApplicationStatus({
+          applicationId: app.id,
+          actorId,
+          actorRole,
+          actorCompanyId,
+          input: {
+            toStatus: input.toStatus,
+            version: item.version,
+            reason: input.note ?? undefined,
+          },
+        });
+        results.push({
+          applicationId: app.id,
+          candidateName: app.candidate.fullName,
+          jobTitle: app.job.title,
+          fromStatus,
+          toStatus: input.toStatus,
+          outcome: 'succeeded',
+          reason: `Moved from ${fromStatus} to ${input.toStatus}`,
+        });
+      } catch (err) {
+        const message = err instanceof AppError ? err.message : 'Could not update application stage';
+        results.push({
+          applicationId: app.id,
+          candidateName: app.candidate.fullName,
+          jobTitle: app.job.title,
+          fromStatus,
+          toStatus: input.toStatus,
+          outcome: 'failed',
+          reason: message,
+        });
+      }
+    }
+  } else {
+    const tagToApply = normalizedTag!;
+    for (const item of input.items) {
+      const app = byId.get(item.applicationId)!;
+      const fromStatus = app.status as ApplicationStatus;
+
+      try {
+        const outcome = await prisma.$transaction(async (tx) => {
+          const current = await tx.application.findFirst({
+            where: { id: app.id, job: { companyId: actorCompanyId } },
+            select: { id: true, tags: true },
+          });
+          if (!current) {
+            return { outcome: 'failed' as const, reason: 'Application not found' };
+          }
+          if (current.tags.some((existing) => existing.toLowerCase() === tagToApply.toLowerCase())) {
+            return { outcome: 'skipped' as const, reason: `Already tagged "${tagToApply}"` };
+          }
+          if (current.tags.length >= MAX_APPLICATION_TAGS) {
+            return {
+              outcome: 'failed' as const,
+              reason: `Maximum ${MAX_APPLICATION_TAGS} tags reached`,
+            };
+          }
+          await tx.application.update({
+            where: { id: current.id },
+            data: { tags: [...current.tags, tagToApply] },
+          });
+          return { outcome: 'succeeded' as const, reason: `Added tag "${tagToApply}"` };
+        });
+
+        results.push({
+          applicationId: app.id,
+          candidateName: app.candidate.fullName,
+          jobTitle: app.job.title,
+          fromStatus,
+          tag: tagToApply,
+          outcome: outcome.outcome,
+          reason: outcome.reason,
+        });
+      } catch (err) {
+        const message = err instanceof AppError ? err.message : 'Could not add tag';
+        results.push({
+          applicationId: app.id,
+          candidateName: app.candidate.fullName,
+          jobTitle: app.job.title,
+          fromStatus,
+          tag: tagToApply,
+          outcome: 'failed',
+          reason: message,
+        });
+      }
+    }
+  }
+
+  const summary = {
+    requested: results.length,
+    succeeded: results.filter((r) => r.outcome === 'succeeded').length,
+    skipped: results.filter((r) => r.outcome === 'skipped').length,
+    failed: results.filter((r) => r.outcome === 'failed').length,
+  };
+
+  await prisma.activityLog.create({
+    data: {
+      companyId: actorCompanyId,
+      actorId,
+      action:
+        input.action === 'MOVE_STAGE'
+          ? 'APPLICATION_BULK_STAGE_MOVED'
+          : 'APPLICATION_BULK_TAG_ADDED',
+      entityType: 'application_bulk',
+      entityId: actorCompanyId,
+      details: {
+        ...(input.action === 'MOVE_STAGE' ? { toStatus: input.toStatus } : { tag: normalizedTag }),
+        requestedCount: summary.requested,
+        succeededCount: summary.succeeded,
+        skippedCount: summary.skipped,
+        failedCount: summary.failed,
+        applicationIds: results
+          .filter((r) => r.outcome === 'succeeded')
+          .map((r) => r.applicationId),
+      },
+    },
+  });
+
+  return {
+    action: input.action,
+    summary,
+    results,
+  };
+}
+
 interface StaffApplicationQuery {
   jobId?: string;
   status?: ApplicationStatus;
   includeClosed?: boolean;
   q?: string;
+  tag?: string;
   dateFrom?: string;
   dateTo?: string;
   sortBy?: string;
@@ -226,6 +428,7 @@ function buildStaffApplicationWhere(
   return {
     job: { companyId },
     ...(query.jobId ? { jobId: query.jobId } : {}),
+    ...(query.tag?.trim() ? { tags: { has: query.tag.trim() } } : {}),
     ...(query.status
       ? { status: query.status }
       : query.includeClosed
@@ -294,6 +497,7 @@ export async function listStaffApplications(
       candidateName: a.candidate.fullName,
       candidateEmail: a.candidate.email,
       status: a.status,
+      tags: a.tags,
       version: a.version,
       submittedAt: a.submittedAt.toISOString(),
       statusChangedAt: a.statusChangedAt.toISOString(),

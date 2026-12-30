@@ -435,6 +435,7 @@ model Application {
   coverNote           String?                    @map("cover_note") @db.Text
   status              ApplicationStatus          @default(APPLIED)
   rejectionReasonCode RejectionReasonCode?       @map("rejection_reason_code")
+  tags                String[]                   @default([])
   version             Int                        @default(1)
   submittedAt     DateTime                   @default(now()) @map("submitted_at") @db.Timestamptz(6)
   statusChangedAt DateTime                   @default(now()) @map("status_changed_at") @db.Timestamptz(6)
