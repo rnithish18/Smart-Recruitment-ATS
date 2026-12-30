@@ -1,4 +1,10 @@
-import type { RoleCode, ThemePreference } from './enums.js';
+import type { RoleCode, TextScale, ThemePreference } from './enums.js';
+
+export interface AccessibilityPreferences {
+  textScale: TextScale;
+  reducedMotion: boolean;
+  highContrast: boolean;
+}
 
 export interface AuthUser {
   id: string;
@@ -14,6 +20,7 @@ export interface AuthUser {
   privacyAcceptedAt?: string | null;
   privacyNoticeVersion?: string | null;
   preferredLanguage?: 'en' | 'hi';
+  accessibility?: AccessibilityPreferences;
 }
 
 export interface PublicRuntimeConfig {

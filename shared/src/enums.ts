@@ -74,6 +74,9 @@ export type OnboardingOwnerType = z.infer<typeof OnboardingOwnerTypeSchema>;
 export const ThemePreferenceSchema = z.enum(['light', 'dark']);
 export type ThemePreference = z.infer<typeof ThemePreferenceSchema>;
 
+export const TextScaleSchema = z.enum(['standard', 'large', 'larger']);
+export type TextScale = z.infer<typeof TextScaleSchema>;
+
 export const NotificationEventTypeSchema = z.enum([
   'APPLICATION_RECEIVED',
   'APPLICATION_REJECTED',

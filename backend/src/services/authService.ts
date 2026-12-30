@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import argon2 from 'argon2';
 import {
   CURRENT_PRIVACY_NOTICE_VERSION,
+  normalizeTextScale,
   type AuthUser,
   type ChangePasswordInput,
   type LoginInput,
@@ -30,6 +31,9 @@ export function toAuthUser(user: {
   privacyAcceptedAt: Date | null;
   privacyNoticeVersion: string | null;
   preferredLanguage?: string | null;
+  textScale?: string | null;
+  reducedMotion?: boolean | null;
+  highContrast?: boolean | null;
   company: { name: string } | null;
 }): AuthUser {
   return {
@@ -46,6 +50,11 @@ export function toAuthUser(user: {
     privacyAcceptedAt: user.privacyAcceptedAt?.toISOString() ?? null,
     privacyNoticeVersion: user.privacyNoticeVersion ?? null,
     preferredLanguage: user.preferredLanguage === 'hi' ? 'hi' : 'en',
+    accessibility: {
+      textScale: normalizeTextScale(user.textScale),
+      reducedMotion: Boolean(user.reducedMotion),
+      highContrast: Boolean(user.highContrast),
+    },
   };
 }
 

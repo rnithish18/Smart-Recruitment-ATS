@@ -82,7 +82,32 @@ describe('WCAG AA color contrast tokens', () => {
     { label: 'Dark mode focus ring on canvas', fg: '#7CA5FF', bg: '#0B1120', min: 3.0 },
   ];
 
-  for (const pair of [...textPairs, ...uiPairs, ...darkTextPairs, ...darkUiPairs]) {
+  const highContrastPairs: Array<{ label: string; fg: string; bg: string; min: number }> = [
+    { label: 'HC Light primary text on surface', fg: '#0A0F1F', bg: '#FFFFFF', min: 7.0 },
+    { label: 'HC Light muted text on surface', fg: '#1F2A44', bg: '#FFFFFF', min: 7.0 },
+    { label: 'HC Light primary link on surface', fg: '#143AA3', bg: '#FFFFFF', min: 7.0 },
+    { label: 'HC Light white on primary button', fg: '#FFFFFF', bg: '#143AA3', min: 7.0 },
+    { label: 'HC Light white on violet gradient end', fg: '#FFFFFF', bg: '#3F249E', min: 7.0 },
+    { label: 'HC Light success text on soft tile', fg: '#0F5332', bg: '#E5F5EC', min: 7.0 },
+    { label: 'HC Light warning text on soft tile', fg: '#613D00', bg: '#FFF3D6', min: 7.0 },
+    { label: 'HC Light danger text on soft tile', fg: '#8E1810', bg: '#FDECEA', min: 7.0 },
+    { label: 'HC Light info text on soft tile', fg: '#11437A', bg: '#E7EFF9', min: 7.0 },
+    { label: 'HC Light input border on surface', fg: '#111A33', bg: '#FFFFFF', min: 4.5 },
+    { label: 'HC Light card border on surface', fg: '#2C3958', bg: '#FFFFFF', min: 4.5 },
+    { label: 'HC Dark primary text on surface', fg: '#FFFFFF', bg: '#0B1120', min: 7.0 },
+    { label: 'HC Dark muted text on surface', fg: '#DCE4F7', bg: '#0B1120', min: 7.0 },
+    { label: 'HC Dark link text on surface', fg: '#9EC0FF', bg: '#0B1120', min: 7.0 },
+    { label: 'HC Dark success badge text', fg: '#8BF5BD', bg: '#0B291D', min: 7.0 },
+    { label: 'HC Dark warning badge text', fg: '#FFE082', bg: '#2E1F05', min: 7.0 },
+    { label: 'HC Dark danger badge text', fg: '#FFC2C2', bg: '#330D12', min: 7.0 },
+    { label: 'HC Dark info badge text', fg: '#9ED3FF', bg: '#0D223D', min: 7.0 },
+    { label: 'HC Dark card border on surface', fg: '#8FA2CC', bg: '#0B1120', min: 4.5 },
+    { label: 'HC Dark input border on surface', fg: '#C4D2F0', bg: '#0B1120', min: 4.5 },
+    { label: 'HC Sidebar text on #0F1B3D', fg: '#FFFFFF', bg: '#0F1B3D', min: 7.0 },
+    { label: 'HC Sidebar muted text on #0F1B3D', fg: '#DCE4FA', bg: '#0F1B3D', min: 7.0 },
+  ];
+
+  for (const pair of [...textPairs, ...uiPairs, ...darkTextPairs, ...darkUiPairs, ...highContrastPairs]) {
     it(`${pair.label} meets >= ${pair.min}:1`, () => {
       const ratio = contrastRatio(pair.fg, pair.bg);
       expect(ratio, `${pair.label} ratio=${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(pair.min);

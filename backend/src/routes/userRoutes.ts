@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  updateAccessibilityPreferencesSchema,
   updateInAppNotificationPreferencesSchema,
   updateLanguageSchema,
   updateNotificationPreferencesSchema,
@@ -51,6 +52,13 @@ userRouter.patch(
   requireAuth,
   validateBody(updateLanguageSchema),
   userController.patchLanguage,
+);
+userRouter.get('/me/accessibility', requireAuth, userController.getAccessibilityPrefs);
+userRouter.patch(
+  '/me/accessibility',
+  requireAuth,
+  validateBody(updateAccessibilityPreferencesSchema),
+  userController.patchAccessibilityPrefs,
 );
 userRouter.post('/realtime/token', requireAuth, userController.postRealtimeToken);
 

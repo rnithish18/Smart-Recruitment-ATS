@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ThemePreferenceSchema } from '../enums.js';
+import { TextScaleSchema, ThemePreferenceSchema } from '../enums.js';
 
 export const passwordSchema = z
   .string()
@@ -62,6 +62,34 @@ export const updateThemeSchema = z
   })
   .strict();
 
+export const DEFAULT_ACCESSIBILITY_PREFERENCES = {
+  textScale: 'standard' as const,
+  reducedMotion: false,
+  highContrast: false,
+};
+
+export function normalizeTextScale(value?: string | null) {
+  if (value === 'large' || value === 'larger') return value;
+  return 'standard' as const;
+}
+
+export const updateAccessibilityPreferencesSchema = z
+  .object({
+    textScale: TextScaleSchema.optional(),
+    reducedMotion: z.boolean().optional(),
+    highContrast: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.textScale !== undefined ||
+      data.reducedMotion !== undefined ||
+      data.highContrast !== undefined,
+    {
+      message: 'Provide at least one accessibility setting to update',
+    },
+  );
+
 export const deleteCandidateAccountSchema = z
   .object({
     password: z.string().min(1, 'Enter your password').max(128),
@@ -78,4 +106,7 @@ export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
 export type UpdateThemeInput = z.infer<typeof updateThemeSchema>;
+export type UpdateAccessibilityPreferencesInput = z.infer<
+  typeof updateAccessibilityPreferencesSchema
+>;
 export type DeleteCandidateAccountInput = z.infer<typeof deleteCandidateAccountSchema>;

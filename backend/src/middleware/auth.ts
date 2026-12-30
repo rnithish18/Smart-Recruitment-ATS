@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import rateLimit from 'express-rate-limit';
-import type { AuthUser, RoleCode, ThemePreference } from '@ats/shared';
+import { normalizeTextScale, type AuthUser, type RoleCode, type ThemePreference } from '@ats/shared';
 import { prisma } from '../db/prisma.js';
 import { env } from '../config/env.js';
 import { forbidden, unauthorized } from '../utils/errors.js';
@@ -76,6 +76,11 @@ export const loadSessionUser: RequestHandler = async (req, res, next) => {
       themePreference: user.themePreference as ThemePreference,
       sidebarCollapsed: user.sidebarCollapsed,
       preferredLanguage: user.preferredLanguage === 'hi' ? 'hi' : 'en',
+      accessibility: {
+        textScale: normalizeTextScale(user.textScale),
+        reducedMotion: Boolean(user.reducedMotion),
+        highContrast: Boolean(user.highContrast),
+      },
     };
     next();
   } catch (err) {
