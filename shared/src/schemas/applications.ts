@@ -5,6 +5,7 @@ import {
   NotificationEventTypeSchema,
   RejectionReasonCodeSchema,
   WorkModeSchema,
+  type ApplicationStatus,
 } from '../enums.js';
 
 export function validateProfileUrl(
@@ -213,6 +214,93 @@ export const analyzeResumeSchema = z
     jobId: z.string().uuid('Select a valid job').optional(),
   })
   .strict();
+
+export const MAX_BULK_APPLICATION_ITEMS = 25;
+export const MAX_APPLICATION_TAGS = 10;
+export const BULK_APPLICATION_STAGE_TARGETS = ['SCREENING', 'INTERVIEW', 'SELECTED'] as const;
+export const BulkApplicationStageTargetSchema = z.enum(BULK_APPLICATION_STAGE_TARGETS);
+export type BulkApplicationStageTarget = z.infer<typeof BulkApplicationStageTargetSchema>;
+
+export const bulkApplicationsSchema = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('MOVE_STAGE'),
+      toStatus: BulkApplicationStageTargetSchema,
+      note: optionalShortText(500),
+      items: z
+        .array(
+          z
+            .object({
+              applicationId: z.string().uuid('Invalid application ID'),
+              version: z.number().int().positive('Application version is required'),
+            })
+            .strict(),
+        )
+        .min(1, 'Select at least one application')
+        .max(
+          MAX_BULK_APPLICATION_ITEMS,
+          `Select at most ${MAX_BULK_APPLICATION_ITEMS} applications per bulk action`,
+        )
+        .refine(
+          (items) => new Set(items.map((item) => item.applicationId)).size === items.length,
+          'Duplicate application selection is not allowed',
+        ),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('ADD_TAG'),
+      tag: z
+        .string()
+        .trim()
+        .min(1, 'Enter a tag')
+        .max(32, 'Tag must be at most 32 characters')
+        .refine((val) => !/[\r\n,]/.test(val), 'Tag cannot contain commas or line breaks'),
+      items: z
+        .array(
+          z
+            .object({
+              applicationId: z.string().uuid('Invalid application ID'),
+            })
+            .strict(),
+        )
+        .min(1, 'Select at least one application')
+        .max(
+          MAX_BULK_APPLICATION_ITEMS,
+          `Select at most ${MAX_BULK_APPLICATION_ITEMS} applications per bulk action`,
+        )
+        .refine(
+          (items) => new Set(items.map((item) => item.applicationId)).size === items.length,
+          'Duplicate application selection is not allowed',
+        ),
+    })
+    .strict(),
+]);
+
+export type BulkApplicationsInput = z.infer<typeof bulkApplicationsSchema>;
+export type BulkApplicationOutcome = 'succeeded' | 'skipped' | 'failed';
+
+export interface BulkApplicationItemResult {
+  applicationId: string;
+  candidateName: string;
+  jobTitle: string;
+  fromStatus: ApplicationStatus;
+  toStatus?: ApplicationStatus;
+  tag?: string;
+  outcome: BulkApplicationOutcome;
+  reason: string;
+}
+
+export interface BulkApplicationResult {
+  action: 'MOVE_STAGE' | 'ADD_TAG';
+  summary: {
+    requested: number;
+    succeeded: number;
+    skipped: number;
+    failed: number;
+  };
+  results: BulkApplicationItemResult[];
+}
 
 export type CandidateProfileInput = z.infer<typeof candidateProfileSchema>;
 export type PhotoVisibilityInput = z.infer<typeof photoVisibilitySchema>;

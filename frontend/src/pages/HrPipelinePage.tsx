@@ -14,11 +14,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ACTIVE_PIPELINE_STATUSES,
+  BULK_APPLICATION_STAGE_TARGETS,
+  MAX_BULK_APPLICATION_ITEMS,
   canTransitionStatus,
   getAllowedTransitions,
   REJECTION_REASON_LABELS,
   RejectionReasonCodeSchema,
   type ApplicationStatus,
+  type BulkApplicationOutcome,
+  type BulkApplicationResult,
+  type BulkApplicationStageTarget,
   type PaginatedResponse,
   type RejectionReasonCode,
 } from '@ats/shared';
@@ -53,6 +58,7 @@ interface PipelineAppRow {
   candidateName: string;
   candidateEmail: string;
   status: ApplicationStatus;
+  tags: string[];
   version: number;
   submittedAt: string;
   statusChangedAt: string;
@@ -108,7 +114,12 @@ function DraggableCard({
   allowedTargets,
   selectedForCompare,
   compareDisabled,
+  selectedForBulk,
+  bulkDisabled,
+  bulkSelectLabel,
+  bulkSelectAriaPrefix,
   onToggleCompare,
+  onToggleBulk,
   onOpenPanel,
   onMove,
 }: {
@@ -116,7 +127,12 @@ function DraggableCard({
   allowedTargets: ApplicationStatus[];
   selectedForCompare: boolean;
   compareDisabled: boolean;
+  selectedForBulk: boolean;
+  bulkDisabled: boolean;
+  bulkSelectLabel: string;
+  bulkSelectAriaPrefix: string;
   onToggleCompare: (id: string) => void;
+  onToggleBulk: (id: string) => void;
   onOpenPanel: (app: PipelineAppRow) => void;
   onMove: (app: PipelineAppRow, to: ApplicationStatus) => void;
 }) {
@@ -166,17 +182,40 @@ function DraggableCard({
           <span>Next: {new Date(app.nextInterviewAt).toLocaleDateString('en-IN')}</span>
         )}
       </div>
-      <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--color-text-muted)] cursor-pointer">
-        <input
-          type="checkbox"
-          aria-label={`Select ${app.candidateName} to compare`}
-          checked={selectedForCompare}
-          disabled={!selectedForCompare && compareDisabled}
-          onChange={() => onToggleCompare(app.id)}
-          className="h-3.5 w-3.5 rounded border-[var(--color-input-border)] accent-[#2457D6]"
-        />
-        Compare
-      </label>
+      {app.tags && app.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1" aria-label="Application tags">
+          {app.tags.slice(0, 3).map((tg) => (
+            <Badge key={tg} tone="neutral">
+              {tg}
+            </Badge>
+          ))}
+          {app.tags.length > 3 && <Badge tone="neutral">+{app.tags.length - 3}</Badge>}
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <label className="inline-flex min-h-[32px] items-center gap-1.5 text-[11px] font-medium text-[var(--color-text-muted)] cursor-pointer">
+          <input
+            type="checkbox"
+            aria-label={`Select ${app.candidateName} to compare`}
+            checked={selectedForCompare}
+            disabled={!selectedForCompare && compareDisabled}
+            onChange={() => onToggleCompare(app.id)}
+            className="h-3.5 w-3.5 rounded border-[var(--color-input-border)] accent-[#2457D6]"
+          />
+          Compare
+        </label>
+        <label className="inline-flex min-h-[32px] items-center gap-1.5 text-[11px] font-medium text-[var(--color-text-muted)] cursor-pointer">
+          <input
+            type="checkbox"
+            aria-label={`${bulkSelectAriaPrefix} ${app.candidateName}`}
+            checked={selectedForBulk}
+            disabled={!selectedForBulk && bulkDisabled}
+            onChange={() => onToggleBulk(app.id)}
+            className="h-3.5 w-3.5 rounded border-[var(--color-input-border)] accent-[#2457D6]"
+          />
+          {bulkSelectLabel}
+        </label>
+      </div>
       {allowedTargets.length > 0 && (
         <div className="pt-1">
           <select
@@ -246,6 +285,7 @@ export function HrPipelinePage() {
   const view = searchParams.get('view') === 'table' ? 'table' : 'board';
   const jobId = searchParams.get('jobId') ?? 'ALL';
   const q = searchParams.get('q') ?? '';
+  const tagFilter = searchParams.get('tag') ?? 'ALL';
   const includeClosed = searchParams.get('closed') === 'true';
   const page = Number(searchParams.get('page') ?? 1) || 1;
 
@@ -258,6 +298,16 @@ export function HrPipelinePage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedCompareIds, setSelectedCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [selectedBulkIds, setSelectedBulkIds] = useState<string[]>([]);
+  const [bulkTargetStage, setBulkTargetStage] = useState<BulkApplicationStageTarget>('SCREENING');
+  const [bulkTagInput, setBulkTagInput] = useState('');
+  const [bulkStageNote, setBulkStageNote] = useState('');
+  const [bulkConfirm, setBulkConfirm] = useState<
+    | { action: 'MOVE_STAGE'; toStatus: BulkApplicationStageTarget; items: PipelineAppRow[] }
+    | { action: 'ADD_TAG'; tag: string; items: PipelineAppRow[] }
+    | null
+  >(null);
+  const [bulkReport, setBulkReport] = useState<BulkApplicationResult | null>(null);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
@@ -280,6 +330,7 @@ export function HrPipelinePage() {
   const queryStr = new URLSearchParams({
     ...(jobId !== 'ALL' ? { jobId } : {}),
     ...(q ? { q } : {}),
+    ...(tagFilter !== 'ALL' ? { tag: tagFilter } : {}),
     ...(includeClosed || view === 'table' ? { includeClosed: 'true' } : {}),
     page: view === 'board' ? '1' : String(page),
     pageSize: view === 'board' ? '100' : '20',
@@ -306,6 +357,61 @@ export function HrPipelinePage() {
       return [...prev, appId];
     });
   };
+
+  const toggleBulkId = (appId: string) => {
+    setSelectedBulkIds((prev) => {
+      if (prev.includes(appId)) return prev.filter((id) => id !== appId);
+      if (prev.length >= MAX_BULK_APPLICATION_ITEMS) return prev;
+      return [...prev, appId];
+    });
+  };
+
+  const bulkMutation = useMutation({
+    mutationFn: (payload: {
+      action: 'MOVE_STAGE' | 'ADD_TAG';
+      toStatus?: BulkApplicationStageTarget;
+      note?: string;
+      tag?: string;
+      items: PipelineAppRow[];
+    }) =>
+      apiRequest<BulkApplicationResult>('/api/applications/bulk', {
+        method: 'POST',
+        body: JSON.stringify(
+          payload.action === 'MOVE_STAGE'
+            ? {
+                action: 'MOVE_STAGE',
+                toStatus: payload.toStatus,
+                ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
+                items: payload.items.map((item) => ({
+                  applicationId: item.id,
+                  version: item.version,
+                })),
+              }
+            : {
+                action: 'ADD_TAG',
+                tag: payload.tag,
+                items: payload.items.map((item) => ({
+                  applicationId: item.id,
+                })),
+              },
+        ),
+      }),
+    onSuccess: async (res) => {
+      setActionError(null);
+      setBulkConfirm(null);
+      setBulkStageNote('');
+      setBulkTagInput('');
+      setSelectedBulkIds([]);
+      setBulkReport(res);
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'pipeline'] });
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'dashboard'] });
+      await queryClient.invalidateQueries({ queryKey: ['hr', 'application'] });
+    },
+    onError: (err) => {
+      setBulkConfirm(null);
+      setActionError(err instanceof ApiClientError ? err.message : 'Bulk action failed.');
+    },
+  });
 
   const transitionMutation = useMutation({
     mutationFn: (vars: {
@@ -374,6 +480,30 @@ export function HrPipelinePage() {
   };
 
   const apps = appsQuery.data?.data ?? [];
+  const availableTags = Array.from(
+    new Set([
+      ...(tagFilter !== 'ALL' ? [tagFilter] : []),
+      ...apps.flatMap((a) => a.tags ?? []),
+    ]),
+  ).sort((a, b) => a.localeCompare(b));
+  const selectedBulkApps = apps.filter((a) => selectedBulkIds.includes(a.id));
+  const selectAllVisible = () => {
+    setSelectedBulkIds(apps.slice(0, MAX_BULK_APPLICATION_ITEMS).map((a) => a.id));
+  };
+  const allVisibleSelected =
+    apps.length > 0 &&
+    apps.slice(0, MAX_BULK_APPLICATION_ITEMS).every((a) => selectedBulkIds.includes(a.id));
+
+  const outcomeTone = (outcome: BulkApplicationOutcome) => {
+    if (outcome === 'succeeded') return 'success' as const;
+    if (outcome === 'skipped') return 'warning' as const;
+    return 'danger' as const;
+  };
+  const outcomeLabel = (outcome: BulkApplicationOutcome) => {
+    if (outcome === 'succeeded') return t('pipeline.bulkOutcomeSucceeded');
+    if (outcome === 'skipped') return t('pipeline.bulkOutcomeSkipped');
+    return t('pipeline.bulkOutcomeFailed');
+  };
 
   return (
     <StaffShell
@@ -385,6 +515,7 @@ export function HrPipelinePage() {
             href={`/api/applications/export.csv?${new URLSearchParams({
               ...(jobId !== 'ALL' ? { jobId } : {}),
               ...(q ? { q } : {}),
+              ...(tagFilter !== 'ALL' ? { tag: tagFilter } : {}),
               ...(includeClosed || view === 'table' ? { includeClosed: 'true' } : {}),
             }).toString()}`}
             className="inline-flex min-h-[34px] items-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
@@ -436,6 +567,20 @@ export function HrPipelinePage() {
             />
           </div>
 
+          {availableTags.length > 0 && (
+            <div className="w-48">
+              <Select
+                label={t('pipeline.filterTag')}
+                value={tagFilter}
+                onValueChange={(v) => updateParam('tag', v)}
+                options={[
+                  { value: 'ALL', label: t('pipeline.allTags') },
+                  ...availableTags.map((tg) => ({ value: tg, label: tg })),
+                ]}
+              />
+            </div>
+          )}
+
           <Checkbox
             label={t('pipeline.includeClosed')}
             checked={includeClosed}
@@ -443,6 +588,18 @@ export function HrPipelinePage() {
           />
 
           <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {apps.length > 0 && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={allVisibleSelected ? () => setSelectedBulkIds([]) : selectAllVisible}
+              >
+                {allVisibleSelected
+                  ? t('pipeline.bulkClearSelection')
+                  : t('pipeline.selectAllVisible')}
+              </Button>
+            )}
             <Button
               type="button"
               variant="secondary"
@@ -464,6 +621,102 @@ export function HrPipelinePage() {
             )}
           </div>
         </div>
+
+        {selectedBulkApps.length > 0 && (
+          <section
+            aria-label={t('pipeline.bulkRegionLabel')}
+            className="saas-card border border-[var(--color-primary)]/30 p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="info">
+                  {selectedBulkApps.length} {t('pipeline.bulkSelectedCount')}
+                </Badge>
+                <span className="text-[12px] text-[var(--color-text-muted)]">
+                  {t('pipeline.bulkSafeNote')}
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="quiet"
+                size="sm"
+                onClick={() => setSelectedBulkIds([])}
+              >
+                {t('pipeline.bulkClearSelection')}
+              </Button>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="min-w-[170px] flex-1">
+                  <Select
+                    label={t('pipeline.bulkTargetStage')}
+                    value={bulkTargetStage}
+                    onValueChange={(v) => setBulkTargetStage(v as BulkApplicationStageTarget)}
+                    options={BULK_APPLICATION_STAGE_TARGETS.map((stage) => ({
+                      value: stage,
+                      label: COLUMN_LABELS[stage],
+                    }))}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  className="min-h-[44px] sm:min-h-[38px]"
+                  onClick={() => {
+                    setActionError(null);
+                    setBulkStageNote('');
+                    setBulkConfirm({
+                      action: 'MOVE_STAGE',
+                      toStatus: bulkTargetStage,
+                      items: selectedBulkApps,
+                    });
+                  }}
+                >
+                  {t('pipeline.bulkReviewMove')}
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="flex min-w-[170px] flex-1 flex-col gap-1.5">
+                  <label
+                    htmlFor="bulk-tag-input"
+                    className="text-[13px] font-medium text-[var(--color-text)]"
+                  >
+                    {t('pipeline.bulkTagLabel')}
+                  </label>
+                  <input
+                    id="bulk-tag-input"
+                    type="text"
+                    maxLength={32}
+                    placeholder={t('pipeline.bulkTagPlaceholder')}
+                    value={bulkTagInput}
+                    onChange={(e) => setBulkTagInput(e.target.value)}
+                    className="min-h-[44px] sm:min-h-[38px] rounded-[10px] border border-[var(--color-input-border)] bg-[var(--color-surface)] px-3 text-[14px] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="min-h-[44px] sm:min-h-[38px]"
+                  disabled={bulkTagInput.trim().length === 0 || /[\r\n,]/.test(bulkTagInput)}
+                  onClick={() => {
+                    setActionError(null);
+                    setBulkConfirm({
+                      action: 'ADD_TAG',
+                      tag: bulkTagInput.trim().replace(/\s+/g, ' '),
+                      items: selectedBulkApps,
+                    });
+                  }}
+                >
+                  {t('pipeline.bulkReviewTag')}
+                </Button>
+              </div>
+            </div>
+          </section>
+        )}
 
         {actionError && <ErrorState message={actionError} />}
         {appsQuery.isLoading && <TableSkeleton rows={5} />}
@@ -498,7 +751,12 @@ export function HrPipelinePage() {
                         allowedTargets={user ? getAllowedTransitions(app.status, user.role) : []}
                         selectedForCompare={selectedCompareIds.includes(app.id)}
                         compareDisabled={selectedCompareIds.length >= 3}
+                        selectedForBulk={selectedBulkIds.includes(app.id)}
+                        bulkDisabled={selectedBulkIds.length >= MAX_BULK_APPLICATION_ITEMS}
+                        bulkSelectLabel={t('pipeline.bulkSelectLabel')}
+                        bulkSelectAriaPrefix={t('pipeline.bulkSelectOne')}
                         onToggleCompare={toggleCompareId}
+                        onToggleBulk={toggleBulkId}
                         onOpenPanel={setPanelApp}
                         onMove={requestMove}
                       />
@@ -531,6 +789,24 @@ export function HrPipelinePage() {
               onRowClick={(r) => setPanelApp(r)}
               columns={[
                 {
+                  key: 'bulk',
+                  header: t('pipeline.bulkSelectLabel'),
+                  render: (r) => (
+                    <input
+                      type="checkbox"
+                      aria-label={`${t('pipeline.bulkSelectOne')} ${r.candidateName}`}
+                      checked={selectedBulkIds.includes(r.id)}
+                      disabled={
+                        !selectedBulkIds.includes(r.id) &&
+                        selectedBulkIds.length >= MAX_BULK_APPLICATION_ITEMS
+                      }
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggleBulkId(r.id)}
+                      className="h-4 w-4 rounded border-[var(--color-input-border)] accent-[#2457D6]"
+                    />
+                  ),
+                },
+                {
                   key: 'select',
                   header: 'Compare',
                   render: (r) => (
@@ -550,7 +826,20 @@ export function HrPipelinePage() {
                 {
                   key: 'candidateName',
                   header: 'Candidate',
-                  render: (r) => <span className="font-medium">{r.candidateName}</span>,
+                  render: (r) => (
+                    <div className="space-y-1">
+                      <span className="font-medium block">{r.candidateName}</span>
+                      {r.tags && r.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {r.tags.slice(0, 3).map((tg) => (
+                            <Badge key={tg} tone="neutral">
+                              {tg}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ),
                 },
                 { key: 'jobTitle', header: 'Job', render: (r) => r.jobTitle },
                 { key: 'status', header: 'Stage', render: (r) => <StageBadge status={r.status} /> },
@@ -792,6 +1081,156 @@ export function HrPipelinePage() {
           }}
         />
       )}
+
+      <Dialog
+        open={bulkConfirm !== null}
+        onOpenChange={(open) => !open && !bulkMutation.isPending && setBulkConfirm(null)}
+        title={
+          bulkConfirm?.action === 'MOVE_STAGE'
+            ? t('pipeline.bulkConfirmMoveTitle')
+            : t('pipeline.bulkConfirmTagTitle')
+        }
+        description={
+          bulkConfirm?.action === 'MOVE_STAGE'
+            ? t('pipeline.bulkConfirmMoveDesc')
+            : t('pipeline.bulkConfirmTagDesc')
+        }
+      >
+        {bulkConfirm && (
+          <div className="space-y-4">
+            <div className="rounded-[12px] border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-[13px] space-y-1">
+              {bulkConfirm.action === 'MOVE_STAGE' ? (
+                <p className="font-medium text-[var(--color-text)]">
+                  {t('pipeline.bulkTargetStage')}: {COLUMN_LABELS[bulkConfirm.toStatus]}
+                </p>
+              ) : (
+                <p className="font-medium text-[var(--color-text)]">
+                  {t('pipeline.bulkTagLabel')}: {bulkConfirm.tag}
+                </p>
+              )}
+              <p className="text-[12px] text-[var(--color-text-muted)]">
+                {t('pipeline.bulkSafeNote')}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[13px] font-medium text-[var(--color-text)]">
+                {t('pipeline.bulkAffectedHeading')} ({bulkConfirm.items.length})
+              </p>
+              <ul className="max-h-56 overflow-y-auto divide-y divide-[var(--color-border)] rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+                {bulkConfirm.items.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[13px]"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-[var(--color-text)] truncate">
+                        {item.candidateName}
+                      </p>
+                      <p className="text-[12px] text-[var(--color-text-muted)] truncate">
+                        {item.jobTitle}
+                      </p>
+                    </div>
+                    <StageBadge status={item.status} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {bulkConfirm.action === 'MOVE_STAGE' && (
+              <Textarea
+                label={t('pipeline.bulkOptionalNote')}
+                rows={2}
+                maxLength={500}
+                placeholder={t('pipeline.bulkOptionalNotePlaceholder')}
+                value={bulkStageNote}
+                onChange={(e) => setBulkStageNote(e.target.value)}
+              />
+            )}
+
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="quiet"
+                disabled={bulkMutation.isPending}
+                onClick={() => setBulkConfirm(null)}
+              >
+                {t('pipeline.bulkCancelBtn')}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                loading={bulkMutation.isPending}
+                onClick={() =>
+                  bulkMutation.mutate(
+                    bulkConfirm.action === 'MOVE_STAGE'
+                      ? {
+                          action: 'MOVE_STAGE',
+                          toStatus: bulkConfirm.toStatus,
+                          note: bulkStageNote,
+                          items: bulkConfirm.items,
+                        }
+                      : {
+                          action: 'ADD_TAG',
+                          tag: bulkConfirm.tag,
+                          items: bulkConfirm.items,
+                        },
+                  )
+                }
+              >
+                {t('pipeline.bulkConfirmBtn')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={bulkReport !== null}
+        onOpenChange={(open) => !open && setBulkReport(null)}
+        title={t('pipeline.bulkResultTitle')}
+        description={t('pipeline.bulkResultDesc')}
+      >
+        {bulkReport && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <Badge tone="success">
+                {t('pipeline.bulkSummarySucceeded')}: {bulkReport.summary.succeeded}
+              </Badge>
+              <Badge tone="warning">
+                {t('pipeline.bulkSummarySkipped')}: {bulkReport.summary.skipped}
+              </Badge>
+              <Badge tone="danger">
+                {t('pipeline.bulkSummaryFailed')}: {bulkReport.summary.failed}
+              </Badge>
+            </div>
+            <ul className="max-h-64 overflow-y-auto divide-y divide-[var(--color-border)] rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface)]">
+              {bulkReport.results.map((item) => (
+                <li
+                  key={item.applicationId}
+                  className="flex flex-wrap items-start justify-between gap-2 px-3 py-2.5 text-[13px]"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-medium text-[var(--color-text)] truncate">
+                      {item.candidateName}
+                    </p>
+                    <p className="text-[12px] text-[var(--color-text-muted)] truncate">
+                      {item.jobTitle}
+                    </p>
+                    <p className="text-[12px] text-[var(--color-text-muted)]">{item.reason}</p>
+                  </div>
+                  <Badge tone={outcomeTone(item.outcome)}>{outcomeLabel(item.outcome)}</Badge>
+                </li>
+              ))}
+            </ul>
+            <div className="flex justify-end">
+              <Button type="button" variant="primary" onClick={() => setBulkReport(null)}>
+                {t('pipeline.bulkCloseBtn')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </StaffShell>
   );
 }

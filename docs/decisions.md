@@ -242,6 +242,13 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Reusing the existing `(user_id, event_type)` preference table avoids a redundant schema migration while automatically preserving JSON data export and account-deletion cleanup, and keeping the existing `/api/me/notification-preferences` email toggles intact prevents breaking existing email-suppression workflows.
 - **Trade-off:** Preference filtering happens inside a single shared backend delivery helper at creation time rather than hiding previously delivered notifications on read, so turning a category back on applies cleanly to future events without erasing prior notification history.
 
+## 43. Safe Bulk Actions in the HR Pipeline
+
+- **Choice:** Added an additive `tags` string-array column (`20261230100000_add_application_tags`) on `applications` plus `POST /api/applications/bulk` (`MOVE_STAGE` limited to `SCREENING`, `INTERVIEW`, and `SELECTED`, or `ADD_TAG` up to 10 internal tags per application), batching up to 25 company-owned applications per request. Before processing any item, the server verifies every requested ID belongs to `actorCompanyId` (`404` otherwise), delegates stage moves directly to `transitionApplicationStatus` (preserving optimistic locks, interview-feedback prerequisites for `SELECTED`, transition graph checks, and in-app notifications), returns a structured per-item `succeeded`/`skipped`/`failed` summary, logs a consolidated `APPLICATION_BULK_STAGE_MOVED` or `APPLICATION_BULK_TAG_ADDED` `ActivityLog` entry, and requires explicit confirmation listing every affected candidate and role in the UI before executing.
+- **Why:** Reusing `transitionApplicationStatus` guarantees bulk actions never bypass stage gates, ownership rules, or optimistic concurrency, while omitting `REJECTED` at both Zod schema and service validation levels enforces the non-auto-reject requirement and prevents accidental mass rejections.
+- **Trade-off:** Bulk stage moves run sequentially per selected application (`<= 25`) rather than in one outer DB transaction so valid candidates still advance cleanly when another selected candidate is ineligible or stale, with every skipped or failed row surfaced in the post-action report.
+
+
 
 
 

@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import {
   ApplicationStatusSchema,
+  bulkApplicationsSchema,
   createApplicationMessageSchema,
   reportApplicationMessageSchema,
   transitionApplicationSchema,
@@ -18,6 +19,7 @@ function parseStaffAppQuery(reqQuery: Record<string, unknown>) {
     status: statusParsed.success ? statusParsed.data : undefined,
     includeClosed: reqQuery.includeClosed === 'true',
     q: typeof reqQuery.q === 'string' ? reqQuery.q : undefined,
+    tag: typeof reqQuery.tag === 'string' ? reqQuery.tag : undefined,
     dateFrom: typeof reqQuery.dateFrom === 'string' ? reqQuery.dateFrom : undefined,
     dateTo: typeof reqQuery.dateTo === 'string' ? reqQuery.dateTo : undefined,
     sortBy: typeof reqQuery.sortBy === 'string' ? reqQuery.sortBy : undefined,
@@ -98,6 +100,21 @@ export const downloadApplicationResume: RequestHandler = async (req, res, next) 
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
     res.send(buffer);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const bulkOperateApplications: RequestHandler = async (req, res, next) => {
+  try {
+    const input = bulkApplicationsSchema.parse(req.body);
+    const result = await pipelineService.bulkOperateCompanyApplications({
+      actorId: req.currentUser!.id,
+      actorRole: req.currentUser!.role,
+      actorCompanyId: req.currentUser!.companyId,
+      input,
+    });
+    res.json(result);
   } catch (err) {
     next(err);
   }

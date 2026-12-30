@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  bulkApplicationsSchema,
   createApplicationMessageSchema,
   reportApplicationMessageSchema,
   transitionApplicationSchema,
@@ -24,6 +25,12 @@ pipelineRouter.get(
   '/applications/compare',
   requireRole('HR', 'ADMIN'),
   pipelineController.compareApplications,
+);
+pipelineRouter.post(
+  '/applications/bulk',
+  requireRole('HR', 'ADMIN'),
+  validateBody(bulkApplicationsSchema),
+  pipelineController.bulkOperateApplications,
 );
 pipelineRouter.get(
   '/applications/:id',
