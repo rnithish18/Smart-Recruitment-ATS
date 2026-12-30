@@ -429,7 +429,7 @@ describe('Part 2 Level 4 Stage 1 (Google OAuth, Socket Chat, i18n, Referrals, Pu
         `/api/auth/google/callback?code=c2&state=${encodeURIComponent(state2)}`,
       );
       expect(unverifiedCb.status).toBe(302);
-      expect(unverifiedCb.headers.location).toBe('/login?oauth_error=google_signin_failed');
+      expect(unverifiedCb.headers.location).toBe('/login?oauth_error=google_email_unverified');
 
       // Re-start and complete verified email login -> redirects to /candidate
       const redirRes3 = await oauthAgent.get('/api/auth/google');

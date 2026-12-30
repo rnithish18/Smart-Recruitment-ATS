@@ -10,6 +10,7 @@ import {
 import * as authController from '../controllers/authController.js';
 import {
   authTokenRateLimiter,
+  googleOAuthRateLimiter,
   loginRateLimiter,
   registerRateLimiter,
   requireAuth,
@@ -58,5 +59,5 @@ authRouter.post(
   validateBody(resetPasswordSchema),
   authController.resetPassword,
 );
-authRouter.get('/google', authController.googleRedirect);
-authRouter.get('/google/callback', authController.googleCallback);
+authRouter.get('/google', googleOAuthRateLimiter, authController.googleRedirect);
+authRouter.get('/google/callback', googleOAuthRateLimiter, authController.googleCallback);

@@ -20,6 +20,30 @@ const INTRO_POINTS = [
   { icon: Lock, label: 'Secure uploads' },
 ];
 
+const OAUTH_ERROR_KEYS = {
+  google_access_denied: 'auth.googleAccessDenied',
+  google_state_expired: 'auth.googleStateExpired',
+  google_state_invalid: 'auth.googleStateInvalid',
+  google_email_unverified: 'auth.googleEmailUnverified',
+  google_unverified_local: 'auth.googleUnverifiedLocal',
+  google_account_conflict: 'auth.googleAccountConflict',
+  google_provider_error: 'auth.googleProviderError',
+  google_session_failed: 'auth.googleSessionFailed',
+  google_signin_failed: 'auth.googleFailed',
+} as const;
+
+function isSafeRelativeReturnTo(value: string | null): value is string {
+  if (!value) return false;
+  return (
+    value.startsWith('/') &&
+    !value.startsWith('//') &&
+    !value.startsWith('/\\') &&
+    !value.includes('\\') &&
+    !value.includes('@') &&
+    !value.includes(':')
+  );
+}
+
 export function LoginPage() {
   const { login } = useAuth();
   const { googleAuthEnabled } = useRuntimeConfig();
@@ -27,9 +51,20 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const oauthError = searchParams.get('oauth_error');
-  const [formError, setFormError] = useState<string | null>(() =>
-    oauthError ? t('auth.googleFailed') : null,
-  );
+  const rawReturnTo = searchParams.get('returnTo');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const oauthErrorMessage = oauthError
+    ? t(
+        oauthError in OAUTH_ERROR_KEYS
+          ? OAUTH_ERROR_KEYS[oauthError as keyof typeof OAUTH_ERROR_KEYS]
+          : 'auth.googleFailed',
+      )
+    : null;
+  const activeError = formError ?? oauthErrorMessage;
+  const googleAuthHref = isSafeRelativeReturnTo(rawReturnTo)
+    ? `/api/auth/google?returnTo=${encodeURIComponent(rawReturnTo)}`
+    : '/api/auth/google';
 
   usePageSeo({
     title: 'Sign in | Smart Recruitment ATS',
@@ -116,7 +151,7 @@ export function LoginPage() {
           </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-            {formError && <ErrorState message={formError} />}
+            {activeError && <ErrorState message={activeError} />}
 
             <Input
               label="Email address"
@@ -157,7 +192,7 @@ export function LoginPage() {
           {googleAuthEnabled && (
             <div className="mt-4 space-y-3 border-t border-[var(--color-border)] pt-4">
               <a
-                href="/api/auth/google"
+                href={googleAuthHref}
                 className="inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-[14px] font-medium text-[var(--color-text)] hover:bg-[var(--color-sunken)]"
               >
                 {t('auth.continueWithGoogle')}

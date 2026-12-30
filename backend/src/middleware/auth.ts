@@ -16,6 +16,8 @@ declare module 'express-session' {
     googleOAuth?: {
       state: string;
       codeVerifier: string;
+      nonce: string;
+      returnTo?: string;
       createdAt: number;
     };
   }
@@ -166,6 +168,19 @@ export const authTokenRateLimiter = rateLimit({
     error: {
       code: 'RATE_LIMITED',
       message: 'Too many verification or password reset requests. Try again later.',
+    },
+  },
+});
+
+export const googleOAuthRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === 'test' ? 200 : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many Google sign-in attempts. Wait 15 minutes and try again.',
     },
   },
 });

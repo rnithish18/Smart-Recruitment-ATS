@@ -1265,6 +1265,7 @@ export async function deleteCandidateAccount(candidateId: string, password: stri
         passwordHash: 'ANONYMIZED',
         isActive: false,
         emailVerifiedAt: null,
+        googleSub: null,
         practiceSessionsCount: 0,
         privacyAcceptedAt: null,
         privacyNoticeVersion: null,
