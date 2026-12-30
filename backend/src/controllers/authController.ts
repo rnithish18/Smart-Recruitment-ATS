@@ -19,9 +19,13 @@ import {
 } from '../services/authService.js';
 import {
   buildGoogleAuthRequest,
+  constantTimeEqual,
   exchangeGoogleCodeForProfile,
+  GoogleOAuthError,
   isGoogleAuthConfigured,
   linkOrCreateGoogleUser,
+  sanitizeReturnToPath,
+  type GoogleOAuthErrorCode,
 } from '../services/googleAuthService.js';
 
 export const getCsrf: RequestHandler = (req, res, next) => {
@@ -137,7 +141,7 @@ export const resetPassword: RequestHandler = async (req, res, next) => {
   }
 };
 
-export const googleRedirect: RequestHandler = (_req, res, next) => {
+export const googleRedirect: RequestHandler = (req, res, next) => {
   if (!isGoogleAuthConfigured()) {
     res.status(404).json({
       error: { code: 'NOT_FOUND', message: 'Google sign-in is not configured' },
@@ -145,9 +149,18 @@ export const googleRedirect: RequestHandler = (_req, res, next) => {
     return;
   }
   try {
-    const { authorizeUrl, state, codeVerifier } = buildGoogleAuthRequest();
-    _req.session.googleOAuth = { state, codeVerifier, createdAt: Date.now() };
-    _req.session.save((err) => {
+    const requestedReturnTo =
+      typeof req.query.returnTo === 'string' ? req.query.returnTo : undefined;
+    const { authorizeUrl, state, codeVerifier, nonce, returnTo } =
+      buildGoogleAuthRequest(requestedReturnTo);
+    req.session.googleOAuth = {
+      state,
+      codeVerifier,
+      nonce,
+      ...(returnTo ? { returnTo } : {}),
+      createdAt: Date.now(),
+    };
+    req.session.save((err) => {
       if (err) return next(err);
       res.redirect(302, authorizeUrl);
     });
@@ -155,6 +168,16 @@ export const googleRedirect: RequestHandler = (_req, res, next) => {
     next(err);
   }
 };
+
+function mapOAuthCatchCode(err: unknown): GoogleOAuthErrorCode {
+  if (err instanceof GoogleOAuthError) {
+    return err.oauthCode;
+  }
+  if (err instanceof Error && /verified/i.test(err.message)) {
+    return 'google_email_unverified';
+  }
+  return 'google_provider_error';
+}
 
 export function createGoogleCallbackHandler(
   exchangeFn = exchangeGoogleCodeForProfile,
@@ -170,24 +193,40 @@ export function createGoogleCallbackHandler(
     const oauthSession = req.session.googleOAuth;
     delete req.session.googleOAuth;
 
+    const redirectWithError = (oauthCode: GoogleOAuthErrorCode) => {
+      req.session.save(() => {
+        res.redirect(302, `/login?oauth_error=${oauthCode}`);
+      });
+    };
+
     const queryError = typeof req.query.error === 'string' ? req.query.error : '';
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const state = typeof req.query.state === 'string' ? req.query.state : '';
 
-    if (
-      queryError ||
-      !code ||
-      !state ||
-      !oauthSession ||
-      oauthSession.state !== state ||
-      Date.now() - oauthSession.createdAt > 10 * 60 * 1000
-    ) {
-      res.redirect(302, '/login?oauth_error=google_state_invalid');
+    if (queryError) {
+      redirectWithError(
+        queryError === 'access_denied' ? 'google_access_denied' : 'google_provider_error',
+      );
+      return;
+    }
+
+    if (!code || !state || !oauthSession || !oauthSession.nonce) {
+      redirectWithError('google_state_invalid');
+      return;
+    }
+
+    if (Date.now() - oauthSession.createdAt > 10 * 60 * 1000) {
+      redirectWithError('google_state_expired');
+      return;
+    }
+
+    if (!constantTimeEqual(oauthSession.state, state)) {
+      redirectWithError('google_state_invalid');
       return;
     }
 
     try {
-      const profile = await exchangeFn(code, oauthSession.codeVerifier);
+      const profile = await exchangeFn(code, oauthSession.codeVerifier, oauthSession.nonce);
       const user = await linkOrCreateGoogleUser(profile);
       req.session.regenerate((regenErr) => {
         if (regenErr) {
@@ -205,18 +244,13 @@ export function createGoogleCallbackHandler(
             return;
           }
           const target =
-            user.mustChangePassword
-              ? '/change-password'
-              : user.role === 'ADMIN'
-                ? '/admin'
-                : user.role === 'HR'
-                  ? '/hr'
-                  : '/candidate';
+            sanitizeReturnToPath(oauthSession.returnTo, user.role, user.mustChangePassword) ??
+            '/candidate';
           res.redirect(302, target);
         });
       });
-    } catch {
-      res.redirect(302, '/login?oauth_error=google_signin_failed');
+    } catch (err) {
+      redirectWithError(mapOAuthCatchCode(err));
     }
   };
 }

@@ -44,8 +44,12 @@ export const LOG_REDACT_PATHS = [
   'rawBytes',
   'cookie',
   'accessToken',
+  'access_token',
   'refreshToken',
   'idToken',
+  'id_token',
+  'codeVerifier',
+  'code_verifier',
   'secret',
   'err.body',
 ] as const;
