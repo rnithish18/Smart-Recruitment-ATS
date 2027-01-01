@@ -1,69 +1,17 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
-import { PrismaClient } from '@prisma/client';
-import { expect, test, type Page } from '@playwright/test';
-import dotenv from 'dotenv';
-
-const envPath = path.resolve(process.cwd(), '.env');
-if (fs.existsSync(envPath) && !process.env.TEST_DATABASE_URL) {
-  dotenv.config({ path: envPath });
-}
-
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
-
-function getTestPrisma(): PrismaClient {
-  const url = process.env.TEST_DATABASE_URL;
-  if (!url) {
-    throw new Error('TEST_DATABASE_URL is required for Notification Preferences Playwright tests');
-  }
-  return new PrismaClient({ datasources: { db: { url } } });
-}
-
-async function checkA11yAndOverflow(page: Page, label: string) {
-  await page.waitForTimeout(100);
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-    .analyze();
-  const severe = results.violations.filter(
-    (v) => v.impact === 'critical' || v.impact === 'serious',
-  );
-  expect(
-    severe,
-    `${label} serious/critical axe issues: ${JSON.stringify(
-      severe.map((v) => ({ id: v.id, nodes: v.nodes.length })),
-    )}`,
-  ).toEqual([]);
-
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth,
-  );
-  expect(overflow, `${label} horizontal overflow`).toBe(false);
-}
-
-async function signIn(page: Page, email: string, password: string, expectedUrl: RegExp) {
-  await page.goto('/login');
-  await page.getByLabel(/Email address|ईमेल/i).fill(email);
-  await page.getByLabel(/Password|पासवर्ड/i).fill(password);
-  await page.locator('form button[type="submit"]').click();
-  await expect(page).toHaveURL(expectedUrl, { timeout: 25_000 });
-}
+import { expect, test } from '@playwright/test';
+import {
+  checkA11yAndOverflow,
+  getTestPrisma,
+  SEED_PASSWORD,
+  signIn,
+  trackConsoleErrors,
+} from './helpers';
 
 test.describe('In-App Notification Preferences (390px & 1440px, Light & Dark, EN & HI)', () => {
   test('toggles in-app preferences with persistence, keeps security notices locked on, suppresses muted categories, and passes axe in EN/HI light/dark', async ({
     page,
   }) => {
-    test.setTimeout(180_000);
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('status of 401') && !text.includes('status of 403')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     const prisma = getTestPrisma();
     const runTag = `${Date.now()}`;

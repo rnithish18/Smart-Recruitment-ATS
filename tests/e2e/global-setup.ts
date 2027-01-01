@@ -45,13 +45,21 @@ export default async function globalSetup() {
     }
     await new Promise((r) => setTimeout(r, 250));
   }
-  await Promise.all([
-    fetch('http://localhost:5174/').catch(() => undefined),
-    fetch('http://localhost:5174/src/main.tsx').catch(() => undefined),
-    fetch('http://localhost:5174/src/App.tsx').catch(() => undefined),
-    fetch('http://localhost:5174/src/pages/LoginPage.tsx').catch(() => undefined),
-    fetch('http://localhost:5174/src/pages/CandidateCareerPage.tsx').catch(() => undefined),
-    fetch('http://localhost:5174/src/pages/AdminCompanyPage.tsx').catch(() => undefined),
-    fetch('http://localhost:5174/api/public/jobs?pageSize=2').catch(() => undefined),
-  ]);
+  const pageFiles = fs
+    .readdirSync(path.join(rootDir, 'frontend/src/pages'))
+    .filter((name) => name.endsWith('.tsx'))
+    .sort()
+    .map((name) => `http://localhost:5174/src/pages/${name}`);
+
+  const warmTargets = [
+    'http://localhost:5174/',
+    'http://localhost:5174/src/main.tsx',
+    'http://localhost:5174/src/App.tsx',
+    'http://localhost:5174/api/public/jobs?pageSize=2',
+    ...pageFiles,
+  ];
+
+  for (const targetUrl of warmTargets) {
+    await fetch(targetUrl, { signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
+  }
 }

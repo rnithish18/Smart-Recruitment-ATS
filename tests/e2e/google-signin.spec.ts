@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import { PrismaClient } from '@prisma/client';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import dotenv from 'dotenv';
+import { checkA11yAndOverflow } from './helpers';
 
 const envPath = path.resolve(process.cwd(), '.env');
 if (fs.existsSync(envPath) && !process.env.TEST_DATABASE_URL) {
@@ -126,24 +126,6 @@ function startVercelProxyServer(
   });
 }
 
-async function checkA11yAndOverflow(page: Page, label: string) {
-  await page.waitForTimeout(100);
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-    .analyze();
-  const severe = results.violations.filter(
-    (v) => v.impact === 'critical' || v.impact === 'serious',
-  );
-  expect(
-    severe,
-    `${label} serious/critical axe issues: ${JSON.stringify(severe.map((v) => v.id))}`,
-  ).toEqual([]);
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth,
-  );
-  expect(overflow, `${label} horizontal overflow`).toBe(false);
-}
-
 test.describe('Google Sign-In OIDC Audit E2E (Mock IdP & Hidden State)', () => {
   test('hides Google button when env vars are missing', async ({ page }) => {
     await page.goto('/login');
@@ -163,7 +145,6 @@ test.describe('Google Sign-In OIDC Audit E2E (Mock IdP & Hidden State)', () => {
   test('completes full PKCE + nonce + RS256 JWKS sign-in through Vercel rewrite and shows EN/HI errors at 390px/1440px', async ({
     page,
   }) => {
-    test.setTimeout(180_000);
     const repoRoot = process.cwd();
     const distIndex = path.join(repoRoot, 'frontend', 'dist', 'index.html');
     const backendEntry = path.join(repoRoot, 'backend', 'dist', 'server.js');

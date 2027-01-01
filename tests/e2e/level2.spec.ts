@@ -1,46 +1,22 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-
-const screenshotsDir = path.resolve(process.cwd(), 'docs/screenshots');
-fs.mkdirSync(screenshotsDir, { recursive: true });
-
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
-
-async function checkSeriousA11y(page: import('@playwright/test').Page, label: string) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-    .analyze();
-  const criticalOrSerious = results.violations.filter(
-    (v) => v.impact === 'critical' || v.impact === 'serious',
-  );
-  expect(
-    criticalOrSerious,
-    `${label} serious/critical axe violations: ${JSON.stringify(criticalOrSerious.map((v) => ({ id: v.id, nodes: v.nodes.length })))}`,
-  ).toEqual([]);
-}
+import {
+  checkSeriousA11y,
+  getTestPrisma,
+  maybeSaveScreenshot,
+  SEED_PASSWORD,
+  signIn,
+  trackConsoleErrors,
+} from './helpers';
 
 test.describe('Level 2 Medium Features E2E (#8–#17)', () => {
-  test('dark theme, notification centre & prefs, forgot password, resume versions, job alerts, data export, HR compare & reject category, account deletion, and Admin audit filters', async ({
+  test('forgot password, dark theme & preloader, notification prefs, job alerts, resume versions, JSON data export, and account deletion', async ({
     page,
   }) => {
-    test.setTimeout(150_000);
     const suffix = Date.now();
     const candEmail = `e2e-l2-cand-${suffix}@example.com`;
     const candName = `L2 Candidate ${suffix}`;
     const candPassword = 'E2eLevel2!2026';
-
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('status of 401') && !text.includes('status of 403')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     // 1. Forgot password simulated flow on public route
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -77,10 +53,7 @@ test.describe('Level 2 Medium Features E2E (#8–#17)', () => {
     });
     expect(preloaderBg).not.toBe('rgb(255, 255, 255)');
     await checkSeriousA11y(page, 'Candidate Dashboard Dark 1440');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'level2-candidate-dark-1440.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'level2-candidate-dark-1440.png', { fullPage: true });
     await page.getByRole('button', { name: 'Switch to light theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
@@ -94,10 +67,7 @@ test.describe('Level 2 Medium Features E2E (#8–#17)', () => {
     await page.getByRole('button', { name: 'Send verification email' }).click();
     await expect(page.getByText(/Simulated, not sent/i).first()).toBeVisible();
     await checkSeriousA11y(page, 'Notification Centre 1440');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'level2-notifications-1440.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'level2-notifications-1440.png', { fullPage: true });
 
     await page.setViewportSize({ width: 390, height: 844 });
     const overflowNotif = await page.evaluate(
@@ -145,70 +115,7 @@ test.describe('Level 2 Medium Features E2E (#8–#17)', () => {
     await quickDialog.getByRole('button', { name: 'Confirm & apply' }).click();
     await expect(page).toHaveURL(/\/candidate\/applications\//);
 
-    // Sign out -> HR comparison (#15) & fixed rejection reason (#16)
-    await page.getByRole('button', { name: 'Account menu' }).click();
-    await page.getByRole('menu').getByRole('button', { name: 'Sign out' }).click();
-    await expect(page).toHaveURL(/\/login$/);
-
-    await page.getByLabel('Email address').fill('hr1@tidewell.example.com');
-    await page.getByLabel('Password').fill(SEED_PASSWORD);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/hr$/);
-
-    await page.goto('/hr/pipeline');
-    await expect(page.getByRole('heading', { name: 'Pipeline' })).toBeVisible();
-    const compareCheckboxes = page.locator('input[aria-label*="to compare"]');
-    await expect(compareCheckboxes.nth(1)).toBeVisible();
-    await compareCheckboxes.nth(0).check();
-    await compareCheckboxes.nth(1).check();
-    await page.getByRole('button', { name: 'Compare selected (2/3)' }).click();
-    const compareDialog = page.getByRole('dialog', { name: 'Compare applications' });
-    await expect(compareDialog).toBeVisible();
-    await expect(compareDialog.getByText(/\d+%\s*match/i)).toHaveCount(0);
-    await expect(compareDialog.getByText(/\bRank\b/i)).toHaveCount(0);
-    await checkSeriousA11y(page, 'HR Compare Dialog 1440');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'level2-hr-compare-1440.png'),
-      fullPage: true,
-    });
-    await compareDialog.getByRole('button', { name: 'Close', exact: true }).click();
-
-    // Reject disposable candidate's application via fixed reason category (#16)
-    const stageSelect = page.getByLabel(`Move ${candName} to stage`);
-    await expect(stageSelect).toBeVisible();
-    await stageSelect.selectOption('REJECTED');
-    const rejectDialog = page.getByRole('dialog', { name: `Reject ${candName}` });
-    await expect(rejectDialog).toBeVisible();
-    await expect(rejectDialog.getByText('Reason category', { exact: true })).toBeVisible();
-    await rejectDialog.getByRole('button', { name: 'Reject application' }).click();
-    await expect(rejectDialog).toHaveCount(0);
-
-    // 3. Admin Audit Log filters (#17)
-    await page.getByRole('button', { name: 'Account menu' }).click();
-    await page.getByRole('menu').getByRole('button', { name: 'Sign out' }).click();
-    await expect(page).toHaveURL(/\/login$/);
-
-    await page.getByLabel('Email address').fill('admin@tidewell.example.com');
-    await page.getByLabel('Password').fill(SEED_PASSWORD);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/admin$/);
-
-    await page.goto('/admin/activity');
-    await expect(page.getByRole('heading', { name: 'Company activity log' })).toBeVisible();
-    await expect(page.getByLabel('Actor')).toBeVisible();
-    await expect(page.getByLabel('Action')).toBeVisible();
-    await checkSeriousA11y(page, 'Admin Audit Filters 1440');
-
-    // 4. Candidate logs back in -> sees neutral outcome message, then deletes self-service account (#10)
-    await page.getByRole('button', { name: 'Account menu' }).click();
-    await page.getByRole('menu').getByRole('button', { name: 'Sign out' }).click();
-    await expect(page).toHaveURL(/\/login$/);
-
-    await page.getByLabel('Email address').fill(candEmail);
-    await page.getByLabel('Password').fill(candPassword);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/candidate$/);
-
+    // Candidate deletes self-service account (#10)
     await page.goto('/candidate/profile');
     await page.getByRole('button', { name: 'Delete account' }).click();
     const deleteDialog = page.getByRole('dialog', { name: 'Delete your candidate account' });
@@ -219,5 +126,112 @@ test.describe('Level 2 Medium Features E2E (#8–#17)', () => {
     await expect(page).toHaveURL(/\/login$/);
 
     expect(consoleErrors).toEqual([]);
+  });
+
+  test('HR comparison, fixed rejection reason category, and Admin audit filters using isolated synthetic application', async ({
+    page,
+  }) => {
+    const prisma = getTestPrisma();
+    const suffix = Date.now();
+    const candEmail = `e2e-l2-hr-${suffix}@example.com`;
+    const candName = `L2 HrCandidate ${suffix}`;
+    const consoleErrors = trackConsoleErrors(page);
+    let candId = '';
+    let appId = '';
+
+    try {
+      const hr1 = await prisma.user.findUniqueOrThrow({
+        where: { email: 'hr1@tidewell.example.com' },
+      });
+      const job = await prisma.job.findFirstOrThrow({
+        where: { slug: 'frontend-engineer-react-tidewell' },
+      });
+      const cand = await prisma.user.create({
+        data: {
+          email: candEmail,
+          passwordHash: hr1.passwordHash,
+          fullName: candName,
+          roleCode: 'CANDIDATE',
+          companyId: null,
+          emailVerifiedAt: new Date(),
+          privacyAcceptedAt: new Date(),
+          privacyNoticeVersion: '2026-12',
+          candidateProfile: { create: {} },
+        },
+      });
+      candId = cand.id;
+      const resume = await prisma.resume.create({
+        data: {
+          candidateId: cand.id,
+          storageKey: `l2-e2e-${suffix}.pdf`,
+          originalName: `l2-e2e-${suffix}.pdf`,
+          mimeType: 'application/pdf',
+          sizeBytes: 512,
+          sha256: `l2${suffix}`.padEnd(64, 'a').slice(0, 64),
+        },
+      });
+      const app = await prisma.application.create({
+        data: {
+          jobId: job.id,
+          candidateId: cand.id,
+          resumeId: resume.id,
+          status: 'APPLIED',
+          version: 1,
+          history: { create: [{ toStatus: 'APPLIED', actor: { connect: { id: cand.id } } }] },
+        },
+      });
+      appId = app.id;
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await signIn(page, 'hr1@tidewell.example.com', SEED_PASSWORD, /\/hr$/);
+
+      await page.goto('/hr/pipeline');
+      await expect(page.getByRole('heading', { name: 'Pipeline' })).toBeVisible();
+      const compareCheckboxes = page.locator('input[aria-label*="to compare"]');
+      await expect(compareCheckboxes.nth(1)).toBeVisible();
+      await compareCheckboxes.nth(0).check();
+      await compareCheckboxes.nth(1).check();
+      await page.getByRole('button', { name: 'Compare selected (2/3)' }).click();
+      const compareDialog = page.getByRole('dialog', { name: 'Compare applications' });
+      await expect(compareDialog).toBeVisible();
+      await expect(compareDialog.getByText(/\d+%\s*match/i)).toHaveCount(0);
+      await expect(compareDialog.getByText(/\bRank\b/i)).toHaveCount(0);
+      await checkSeriousA11y(page, 'HR Compare Dialog 1440');
+      await maybeSaveScreenshot(page, 'level2-hr-compare-1440.png', { fullPage: true });
+      await compareDialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+      const stageSelect = page.getByLabel(`Move ${candName} to stage`);
+      await expect(stageSelect).toBeVisible();
+      await stageSelect.selectOption('REJECTED');
+      const rejectDialog = page.getByRole('dialog', { name: `Reject ${candName}` });
+      await expect(rejectDialog).toBeVisible();
+      await expect(rejectDialog.getByText('Reason category', { exact: true })).toBeVisible();
+      await rejectDialog.getByRole('button', { name: 'Reject application' }).click();
+      await expect(rejectDialog).toHaveCount(0);
+
+      await page.getByRole('button', { name: 'Account menu' }).click();
+      await page.getByRole('menu').getByRole('button', { name: 'Sign out' }).click();
+      await expect(page).toHaveURL(/\/login$/);
+
+      await signIn(page, 'admin@tidewell.example.com', SEED_PASSWORD, /\/admin$/);
+      await page.goto('/admin/activity');
+      await expect(page.getByRole('heading', { name: 'Company activity log' })).toBeVisible();
+      await expect(page.getByLabel('Actor')).toBeVisible();
+      await expect(page.getByLabel('Action')).toBeVisible();
+      await checkSeriousA11y(page, 'Admin Audit Filters 1440');
+
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      if (appId) {
+        await prisma.applicationStatusHistory.deleteMany({ where: { applicationId: appId } }).catch(() => {});
+        await prisma.application.deleteMany({ where: { id: appId } }).catch(() => {});
+      }
+      if (candId) {
+        await prisma.inAppNotification.deleteMany({ where: { userId: candId } }).catch(() => {});
+        await prisma.resume.deleteMany({ where: { candidateId: candId } }).catch(() => {});
+        await prisma.user.deleteMany({ where: { id: candId } }).catch(() => {});
+      }
+      await prisma.$disconnect();
+    }
   });
 });

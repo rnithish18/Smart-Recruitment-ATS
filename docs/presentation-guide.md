@@ -19,29 +19,31 @@
 - Point out the slim demo environment banner (`DEMO_MODE=true`), strict CSP/security headers, and `vercel.json` rewrite proxy (`/api/*` -> Render, keeping session cookies first-party `SameSite=Lax` without CORS weakening).
 - Briefly show `/jobs`, `/privacy`, `/sitemap.xml`, and `/api/public/feed.json`.
 
-### 1:00 – 2:30 | Candidate Registration & Privacy Notice
+### 1:00 – 2:30 | Candidate Registration, Privacy Notice & Accessibility / Language
 - Open `/register`, show the explicit privacy consent checkbox linking to `/privacy`, and note the `4 MB` upload cap (`UPLOAD_DRIVER=database` on PostgreSQL so files survive Render container restarts).
-- Sign in as `candidate1@example.com` and switch the language toggle (`EN` / `हिन्दी`) briefly to demonstrate bilingual UI support.
+- Sign in as `candidate1@example.com`, open the **Command palette** (`Ctrl+K` / `Cmd+K` or top-bar Search button), switch the language toggle (`EN` / `हिन्दी`) briefly, and open `/accessibility` from the Account menu to demonstrate per-user text scaling, reduced motion, and high-contrast mode (including `#ats-preloader` persistence).
 
-### 2:30 – 5:00 | Candidate Career Cockpit, Smart Match, Practice & Assessments
+### 2:30 – 5:00 | Candidate Career Cockpit, Alerts, Notifications, Practice & Assessments
 - Walk through `/candidate`: real-data StatTiles (zero invented trends/sparklines), **Application journey** timeline, and **Recommended jobs** with rule-based **Smart match** (`80%` skills / `20%` experience).
+- On `/jobs`, save a filtered search as an alert (`"Save search as alert"`), then inspect `/candidate/saved-jobs` (pause/resume, delete) and `/notifications` (in-app category toggles with locked mandatory security notices).
 - Open **Career assistant** (offline deterministic rule-based guide — read-only, whitelisted links) and `/candidate/career` (Skill constellation, Career roadmap, Resume builder PDF).
 - Open `/candidate/practice` to show browser-only Web Speech API practice (explicitly note zero audio is uploaded or stored) and `/candidate/assessments` to complete a fixed-key MCQ assessment.
 
-### 5:00 – 8:00 | HR Pipeline, Talent Pool, Hiring Forecast, References & E-Signature
+### 5:00 – 8:00 | HR Pipeline Bulk Actions, Templates, Scorecards, Analytics Print & References
 - Sign in as `hr1@tidewell.example.com`.
-- Open `/hr/candidates?tab=talent-pool`: show opted-in candidates with zero scores or rankings, and `/hr/candidates?tab=referrals` showing referral source without scores.
-- Open `/hr/analytics`: show the **Hiring forecast** (deterministic math with `"Not enough data"` threshold gating) and CSV/PDF/Excel exports.
-- Open an application in `/hr/applications/:id`: show real-time **Socket.IO** chat (with `10s` HTTP polling fallback), create an expiring **Reference request** link, and open `/reference/:token` in a separate window to show referee consent.
+- On `/hr/pipeline`, select applications for **Safe bulk actions** (`Move to stage` restricted to `SCREENING`/`INTERVIEW`/`SELECTED` or add internal tags — never bulk reject), confirm the explicit affected-candidate dialog, inspect the per-item outcome report, and point out the formula-safe **Export CSV** link (without scores or photos).
+- Show `/hr/candidates?tab=talent-pool` (opted-in candidates, zero ranking/scores), `/hr/message-templates` (escaped placeholders + manual draft insertion), and `/hr/interviews` (2–5 slot booking proposals + 1–5 structured **Scorecards** without totals or averages).
+- Open `/hr/analytics`: show the **Hiring forecast** (deterministic math with `"Not enough data"` threshold gating), CSV/PDF/Excel exports, and click **Print or save as PDF** (`@media print` paper stylesheet with zero candidate PII).
+- Open an application in `/hr/applications/:id`: show real-time **Socket.IO** chat (with `10s` HTTP polling fallback), insert a message template draft, create an expiring **Reference request** link, and open `/reference/:token` in a separate window to show referee consent.
 - Briefly show `/candidate/offers/:id` (as a candidate with an issued offer) demonstrating the typed full-name **e-signature** dialog, timestamp, audit trail, and `"No claim of legal validity is made."` notice.
 
-### 8:00 – 9:30 | Admin Governance & Data Integrity
+### 8:00 – 9:30 | Admin Governance, Audit CSV Export & Data Integrity
 - Sign in as `admin@tidewell.example.com`.
-- Show `/admin/company` (company verification, data retention window, read-only `/api/v1/*` API keys) and `/admin/activity` (audit trail across transitions, approvals, and signatures).
+- Show `/admin/company` (company verification, data retention window, read-only `/api/v1/*` API keys) and `/admin/activity` (filterable, paginated audit trail with date range and formula-safe **Export filtered CSV** that never leaks message bodies, documents, or secrets).
 
 ### 9:30 – 10:00 | Verification & Limits Summary
-- Summarize automated checks (`13` shared + `21` backend + `3` frontend Vitest files, `19` Playwright E2E + `axe-core` accessibility specs, `check:integrity`, and `verify:render-build`).
-- Mention what stays intentionally disabled on `main`: simulated email (`MAIL_MODE=simulated`) and no AI model connected (`AI_PROVIDER=none`, optional consent-gated adapter prepared on `feat/part4-level4-stage3` pending mentor review).
+- Summarize automated checks (`18` shared + `32` backend + `5` frontend Vitest files, Playwright E2E + `axe-core` WCAG 2.2 AA accessibility specs, `check:integrity`, `check-vercel-config.mjs`, and `verify:render-build`).
+- Mention what stays intentionally disabled on `main`: simulated email (`MAIL_MODE=simulated`), Google sign-in hidden until `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are configured (`docs/google-signin-setup.md`), and no external model connected (`AI_PROVIDER=none`, optional consent-gated adapter prepared on `feat/part4-level4-stage3` pending mentor review).
 
 ## Expected Questions & Honest Answers
 
@@ -58,19 +60,25 @@
 
 ## Level 4 Demo Path
 
-Follow this order to showcase every Level 4 capability using synthetic demo accounts (never commit or share passwords in docs):
+Follow this order to showcase every Level 4 and extension capability using synthetic demo accounts (never commit or share passwords in docs):
 
-1. **Public / Unauthenticated** (`/`, `/jobs`, `/login`): show the `EN`/`हिन्दी` switcher, public JSON/RSS feeds (`/api/public/feed.json`, `/api/public/feed.xml`), and optional Google sign-in button (hidden unless configured).
+1. **Public / Unauthenticated** (`/`, `/jobs`, `/login`): show the `EN`/`हिन्दी` switcher, public JSON/RSS feeds (`/api/public/feed.json`, `/api/public/feed.xml`), `"Save search as alert"`, and optional Google sign-in button (hidden unless configured; see `docs/google-signin-setup.md`).
 2. **Candidate Workspace** (`candidate1@example.com`):
-   - `/candidate` & `/candidate/interviews`: show Hindi coverage, meeting link, `Download .ics`, and `Add to Google Calendar`.
-   - `/candidate/applications/:id`: demonstrate live Socket.IO chat (and automatic `10s` polling fallback).
+   - `Ctrl+K` / `Cmd+K` **Command palette**, `/accessibility` (text size, reduced motion, light/dark high contrast), and `/notifications` (per-category in-app notification switches with locked `SECURITY_ACCOUNT` toggle).
+   - `/candidate` & `/candidate/saved-jobs`: pause/resume saved job alerts, compare saved roles, open matching jobs.
+   - `/candidate/interviews`: interview slot confirmation (`Choose this slot` / `Request new times`), Hindi coverage, meeting link, `Download .ics`, and `Add to Google Calendar`.
+   - `/candidate/applications/:id`: live Socket.IO chat (and automatic `10s` polling fallback).
    - `/candidate/referrals` & `/candidate/profile`: submit a consented referral and toggle `Open to Talent Pool discovery`.
    - `/candidate/assessments` & `/candidate/practice`: submit a fixed-key MCQ assessment and show browser-only speech practice (zero audio upload).
-   - `/candidate/offers/:id` (`candidate5@example.com`): demonstrate typed-name offer e-signature with audit trail and non-legal-validity notice.
+   - `/candidate/offers/:id` (`candidate5@example.com`): typed-name offer e-signature with audit trail and non-legal-validity notice.
 3. **HR Workspace** (`hr1@tidewell.example.com`):
-   - `/hr/jobs` (`Import CSV`): preview valid vs. malformed CSV rows before importing drafts.
-   - `/hr/candidates?tab=referrals` & `?tab=talent-pool`: view referral sources and opted-in talent pool candidates with zero ranking or scores.
-   - `/hr/analytics` & `/hr/assessments`: show honest Hiring forecast (`Not enough data` when history is short) and MCQ authoring.
-   - `/hr/applications/:id` (`Reference requests` tab) & `/hr/api-docs`: generate an expiring consented reference link and review read-only `/api/v1/*` documentation.
+   - `/hr/jobs` (`Import CSV`) & `/hr/jobs/:id` (**Job rubric editor**, up to 6 criteria).
+   - `/hr/pipeline`: **Safe bulk actions** (`Move to stage` / `Add internal tag`, never bulk reject) with confirmation dialog & per-item report, plus formula-safe **Export CSV** (zero match scores or photos).
+   - `/hr/message-templates`: company-scoped starter templates, live placeholder preview with warnings, manual draft insertion in chat & stage notes.
+   - `/hr/interviews`: slot proposals across IANA zones and post-interview 1–5 per-criterion **Scorecards** (without totals, averages, or rankings).
+   - `/hr/candidates?tab=referrals` & `?tab=talent-pool`: referral sources and opted-in talent pool candidates with zero ranking or scores.
+   - `/hr/analytics` & `/hr/assessments`: honest Hiring forecast (`Not enough data` when history is short), clean **Print or save as PDF** report view, and MCQ authoring.
+   - `/hr/applications/:id` (`Reference requests` tab & `Interviews` scorecard comparison) & `/hr/api-docs`: generate an expiring consented reference link and review read-only `/api/v1/*` documentation.
 4. **Admin Workspace** (`admin@tidewell.example.com`):
    - `/admin/company`: create and revoke a scoped read-only public API key (shown once, stored hashed).
+   - `/admin/activity`: filterable audit log with date range and formula-safe **Export filtered CSV**.
