@@ -1,71 +1,17 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import {
+  checkA11yAndOverflow,
+  maybeSaveScreenshot,
+  SEED_PASSWORD,
+  signIn,
+  trackConsoleErrors,
+} from './helpers';
 
-const screenshotsDir = path.resolve(process.cwd(), 'docs/screenshots');
-fs.mkdirSync(screenshotsDir, { recursive: true });
-
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
-
-async function checkA11yAndOverflow(page: Page, label: string) {
-  await page.evaluate(() =>
-    Promise.race([
-      Promise.all(
-        document.getAnimations().map((anim) => {
-          const timing = anim.effect?.getComputedTiming();
-          if ((timing && timing.iterations === Infinity) || anim.playState !== 'running') {
-            return Promise.resolve();
-          }
-          return anim.finished.catch(() => undefined);
-        }),
-      ),
-      new Promise<void>((resolve) => setTimeout(resolve, 1000)),
-    ]),
-  );
-  await page.waitForTimeout(100);
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-    .analyze();
-  const criticalOrSerious = results.violations.filter(
-    (v) => v.impact === 'critical' || v.impact === 'serious',
-  );
-  expect(
-    criticalOrSerious,
-    `${label} serious/critical axe violations: ${JSON.stringify(
-      criticalOrSerious.map((v) => ({ id: v.id, nodes: v.nodes.length })),
-    )}`,
-  ).toEqual([]);
-
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth,
-  );
-  expect(overflow, `${label} horizontal overflow`).toBe(false);
-}
-
-async function signIn(page: Page, email: string, password: string, expectedUrl: RegExp) {
-  await page.goto('/login');
-  await page.getByLabel('Email address').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(expectedUrl, { timeout: 25_000 });
-}
-
-test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€“9)', () => {
+test.describe('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€“9)', () => {
   test('verifies SEO, shell collapse/theme, jobs filters/compare, and 1440/390 light/dark a11y (Parts 1â€“3)', async ({
     page,
   }) => {
-    test.setTimeout(180_000);
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('status of 401') && !text.includes('status of 403')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     // 1. Public SEO, meta tags, JSON-LD JobPosting, robots.txt & sitemap.xml
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -77,10 +23,7 @@ test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€
       /Smart Recruitment ATS/,
     );
     await checkA11yAndOverflow(page, 'Public Home 1440 Light');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'roadmap-home-light-1440.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'roadmap-home-light-1440.png', { fullPage: true });
 
     const robotsResp = await page.request.get('/robots.txt');
     expect(robotsResp.status()).toBe(200);
@@ -119,26 +62,17 @@ test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€
 
     // Light 1440 dashboard
     await checkA11yAndOverflow(page, 'Candidate Dashboard 1440 Light');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'roadmap-dashboard-light-1440.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'roadmap-dashboard-light-1440.png', { fullPage: true });
 
     // Toggle Dark mode at 1440 & 390
     await page.getByRole('button', { name: 'Switch to dark theme' }).click();
     await expect(page.getByRole('button', { name: 'Switch to light theme' })).toBeVisible();
     await checkA11yAndOverflow(page, 'Candidate Dashboard 1440 Dark');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'roadmap-dashboard-dark-1440.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'roadmap-dashboard-dark-1440.png', { fullPage: true });
 
     await page.setViewportSize({ width: 390, height: 844 });
     await checkA11yAndOverflow(page, 'Candidate Dashboard 390 Dark');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'roadmap-dashboard-dark-390.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'roadmap-dashboard-dark-390.png', { fullPage: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('button', { name: 'Switch to light theme' }).click();
 
@@ -165,18 +99,8 @@ test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€
   test('verifies applications PDF, profile CRUD, career hub, practice timer, and 1440/390 light/dark a11y (Parts 4â€“6)', async ({
     page,
   }) => {
-    test.setTimeout(180_000);
     await page.setViewportSize({ width: 1440, height: 900 });
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('status of 401') && !text.includes('status of 403')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     await signIn(page, 'candidate1@example.com', SEED_PASSWORD, /\/candidate$/);
 
@@ -214,16 +138,10 @@ test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€
       await page.getByRole('button', { name: 'Close', exact: true }).click();
     }
     await checkA11yAndOverflow(page, 'Candidate Profile 1440 Light');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'roadmap-profile-1440.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'roadmap-profile-1440.png', { fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await checkA11yAndOverflow(page, 'Candidate Profile 390 Light');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'roadmap-profile-390.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'roadmap-profile-390.png', { fullPage: true });
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // Clean up added Education row so seeded data stays pristine
@@ -253,16 +171,12 @@ test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€
     await expect(page.getByText('Open published jobs')).toBeVisible();
     expect(await page.locator('body').innerText()).not.toMatch(/\bAI\b/);
     await checkA11yAndOverflow(page, 'Candidate Career Hub 1440 Light');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'roadmap-career-hub-1440.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'roadmap-career-hub-1440.png', { fullPage: true });
 
     await page.goto('/candidate/practice');
     await page.getByRole('button', { name: 'Start timer' }).click();
-    await page.waitForTimeout(1100);
-    await page.getByRole('button', { name: 'Pause' }).click();
     await expect(page.getByLabel('Elapsed practice time')).not.toHaveText('00:00');
+    await page.getByRole('button', { name: 'Pause' }).click();
     await page.getByRole('button', { name: 'Log practice session' }).first().click();
     await expect(page.getByText(/Practice session saved/i)).toBeVisible();
     await checkA11yAndOverflow(page, 'Candidate Practice 1440 Light');
@@ -275,18 +189,8 @@ test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€
   test('verifies HR shared interview summary, candidate interviews calendar, and onboarding full lifecycle + PDF certificate (Parts 7â€“9)', async ({
     page,
   }) => {
-    test.setTimeout(180_000);
     await page.setViewportSize({ width: 1440, height: 900 });
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('status of 401') && !text.includes('status of 403')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     // 7. HR shares respectful interview summary -> Candidate 6 completes Interviews & Full Onboarding Lifecycle
     await signIn(page, 'hr1@tidewell.example.com', SEED_PASSWORD, /\/hr$/);
@@ -318,10 +222,7 @@ test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€
       await page.getByRole('button', { name: 'Close', exact: true }).click();
     }
     await checkA11yAndOverflow(page, 'Candidate Interviews Calendar 1440 Light');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'roadmap-interviews-1440.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'roadmap-interviews-1440.png', { fullPage: true });
 
     await page.goto('/candidate/onboarding');
     await expect(
@@ -425,10 +326,7 @@ test.describe.serial('Roadmap Complete E2E + Light/Dark Accessibility (Parts 1â€
     await checkA11yAndOverflow(page, 'Candidate Onboarding Complete 1440 Dark');
     await page.getByRole('button', { name: 'Switch to light theme' }).click();
     await checkA11yAndOverflow(page, 'Candidate Onboarding Complete 1440 Light');
-    await page.screenshot({
-      path: path.join(screenshotsDir, 'roadmap-onboarding-complete-1440.png'),
-      fullPage: true,
-    });
+    await maybeSaveScreenshot(page, 'roadmap-onboarding-complete-1440.png', { fullPage: true });
 
     expect(consoleErrors).toEqual([]);
   });

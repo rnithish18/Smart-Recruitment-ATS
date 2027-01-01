@@ -1,45 +1,19 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-
-const screenshotsDir = path.resolve(process.cwd(), 'docs/screenshots');
-fs.mkdirSync(screenshotsDir, { recursive: true });
-
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
-
-async function checkSeriousA11y(page: import('@playwright/test').Page, label: string) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-    .analyze();
-  const criticalOrSerious = results.violations.filter(
-    (v) => v.impact === 'critical' || v.impact === 'serious',
-  );
-  expect(
-    criticalOrSerious,
-    `${label} serious/critical axe violations: ${JSON.stringify(criticalOrSerious.map((v) => ({ id: v.id, nodes: v.nodes.length })))}`,
-  ).toEqual([]);
-}
+import {
+  checkSeriousA11y,
+  maybeSaveScreenshot,
+  SEED_PASSWORD,
+  signIn,
+  trackConsoleErrors,
+} from './helpers';
 
 test.describe('Level 1 Easy Features E2E (#1-#7)', () => {
-  test('shortcuts guide, job deadline, closing soon bell, duplicate warning, .ics, CSV export, copy link, and withdrawal at 1440px and 390px', async ({
+  test('shortcuts guide, job deadline, closing soon bell, .ics, CSV export, and copy link', async ({
     page,
     context,
   }) => {
-    test.setTimeout(120_000);
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-
-    const suffix = Date.now();
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('status of 401') && !text.includes('status of 403')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     // 1. Public Jobs: "?" keyboard shortcuts dialog + Copy link + Closes in N days badge
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -60,7 +34,7 @@ test.describe('Level 1 Easy Features E2E (#1-#7)', () => {
     await expect(shortcutsDialog).toBeVisible();
     await expect(shortcutsDialog.getByText('Open quick search (Cmd + K on macOS)')).toBeVisible();
     await checkSeriousA11y(page, 'Keyboard shortcuts dialog');
-    await page.screenshot({ path: path.join(screenshotsDir, 'level1-shortcuts-1440.png') });
+    await maybeSaveScreenshot(page, 'level1-shortcuts-1440.png');
     await page.keyboard.press('Escape');
     await expect(shortcutsDialog).toHaveCount(0);
 
@@ -70,11 +44,7 @@ test.describe('Level 1 Easy Features E2E (#1-#7)', () => {
     await expect(page.getByText('Job link copied')).toBeVisible();
 
     // 2. HR sign-in: Job Editor closing deadline field + CSV exports + .ics check
-    await page.goto('/login');
-    await page.getByLabel('Email address').fill('hr1@tidewell.example.com');
-    await page.getByLabel('Password').fill(SEED_PASSWORD);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/hr$/);
+    await signIn(page, 'hr1@tidewell.example.com', SEED_PASSWORD, /\/hr$/);
 
     await page.goto('/hr/jobs/new');
     await expect(page.getByLabel('Application deadline (optional)')).toBeVisible();
@@ -108,20 +78,23 @@ test.describe('Level 1 Easy Features E2E (#1-#7)', () => {
     await expect(page).toHaveURL(/\/login$/);
 
     // 3. Seeded Candidate 1 (read-only checks): closing soon bell notification
-    await page.getByLabel('Email address').fill('candidate1@example.com');
-    await page.getByLabel('Password').fill(SEED_PASSWORD);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/candidate$/);
+    await signIn(page, 'candidate1@example.com', SEED_PASSWORD, /\/candidate$/);
 
     await page.getByRole('button', { name: 'Notifications' }).click();
     await expect(page.getByText(/Closing soon: Frontend Engineer/)).toBeVisible();
     await page.keyboard.press('Escape');
 
-    await page.getByRole('button', { name: 'Account menu' }).click();
-    await page.getByRole('menu').getByRole('button', { name: 'Sign out' }).click();
-    await expect(page).toHaveURL(/\/login$/);
+    expect(consoleErrors).toEqual([]);
+  });
 
-    // 4. Fresh Candidate account: duplicate resume hash warning, quick apply & withdrawal confirmation
+  test('duplicate resume warning, quick apply, withdrawal confirmation, and 390px job detail', async ({
+    page,
+  }) => {
+    const consoleErrors = trackConsoleErrors(page);
+    const suffix = Date.now();
+
+    // Fresh Candidate account: duplicate resume hash warning, quick apply & withdrawal confirmation
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/register');
     await page.getByLabel('Full name').fill(`Level1 Cand ${suffix}`);
     await page.getByLabel('Email address').fill(`l1-cand-${suffix}@example.com`);
@@ -154,7 +127,7 @@ test.describe('Level 1 Easy Features E2E (#1-#7)', () => {
     });
     await expect(page.getByText('Duplicate file warning')).toBeVisible();
     await expect(page.getByText('level1-dup-copy.pdf')).toBeVisible();
-    await page.screenshot({ path: path.join(screenshotsDir, 'level1-duplicate-warning-1440.png') });
+    await maybeSaveScreenshot(page, 'level1-duplicate-warning-1440.png');
 
     // Apply to Frontend Engineer (React) then withdraw via job-named confirmation dialog
     await page.goto('/jobs/frontend-engineer-react-tidewell');
@@ -172,7 +145,7 @@ test.describe('Level 1 Easy Features E2E (#1-#7)', () => {
       name: /Withdraw application for Frontend Engineer \(React\)/,
     });
     await expect(withdrawDialog).toBeVisible();
-    await page.screenshot({ path: path.join(screenshotsDir, 'level1-withdraw-1440.png') });
+    await maybeSaveScreenshot(page, 'level1-withdraw-1440.png');
     await withdrawDialog.getByRole('button', { name: 'Withdraw application' }).click();
     await expect(page.getByText('You withdrew this application.')).toBeVisible();
 

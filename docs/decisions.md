@@ -260,6 +260,13 @@ This file records non-obvious technical and product decisions in plain English: 
 - **Why:** Reusing browser-native `window.print()` with `@media print` rules requires zero server load or new dependencies, forces crisp white paper contrast even when Dark Mode or High Contrast is active, and guarantees no candidate names, emails, or personal records ever enter print output.
 - **Trade-off:** Interactive Recharts SVGs snapshot in print as rendered vector graphics alongside KPI summaries; recruiters wanting tabular printouts can toggle `"Show data tables"` before clicking `"Print or save as PDF"`.
 
+## 46. Final Acceptance Audit & Low-Memory E2E Suite Stabilization
+
+- **Choice:** Audited `docs/level4-acceptance.md` against actual router mounts and page components (fixing minor route path mismatches and documenting every Week 1–4, Part 0–3, Level 4, Slot Booking, Scorecard, Template, and Parts A–C capability alongside honest `AI_PROVIDER=none` notes), updated `README.md` and `docs/presentation-guide.md` with the complete demo flow, and hardened the Playwright suite (`tests/e2e/helpers.ts` and `tests/e2e/global-setup.ts`): warmed all `frontend/src/pages/*.tsx` files once sequentially in `globalSetup`, kept `workers: 1`, removed all hardcoded `waitForTimeout` sleeps and inflated `test.setTimeout` overrides (`<= 90s` default budget), isolated previously shared mutable tests (`interview-slots.spec.ts`, `part3-stage2.spec.ts`, `part4.spec.ts`, `level2.spec.ts`, `level3.spec.ts`, `level4-verification.spec.ts`) onto per-test synthetic DB records, split heavy multi-role journeys (`part4`, `part3-stage2`, `level1`, `level2`, `level3`, `cockpit-full`, `validation-regression`) into smaller independent tests, and gated heavyweight `fullPage: true` screenshot captures behind `SAVE_E2E_SCREENSHOTS=1`.
+- **Why:** Monolithic single-worker E2E specs combined with cold on-demand Vite page transforms, repeated `fullPage` PNG allocations, and shared mutable seeded rows caused swap pressure and transient failures on 8 GB hosts with low free RAM; sequential dev-server warmup, smaller independent tests, per-test synthetic isolation, and explicit paint/network waits eliminate timing guesses cleanly without raising timeouts.
+- **Trade-off:** Pre-warming all `frontend/src/pages/*.tsx` modules sequentially adds a few seconds to initial `globalSetup` before the first test, and PNG files in `docs/screenshots/` regenerate only when `SAVE_E2E_SCREENSHOTS=1` is passed explicitly.
+
+
 
 
 

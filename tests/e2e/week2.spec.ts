@@ -1,26 +1,11 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { expect, test } from '@playwright/test';
-
-const screenshotsDir = path.resolve(process.cwd(), 'docs/screenshots');
-fs.mkdirSync(screenshotsDir, { recursive: true });
-
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
+import { maybeSaveScreenshot, SEED_PASSWORD, trackConsoleErrors } from './helpers';
 
 test.describe('Week 2 Browser Verification', () => {
   test('public jobs, candidate apply, HR pipeline board/table, and candidate search', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('status of 401') && !text.includes('status of 403')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     // 1. Public job board & search
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -28,10 +13,10 @@ test.describe('Week 2 Browser Verification', () => {
     await expect(page.getByRole('heading', { name: 'Open positions at hiring companies' })).toBeVisible();
     await page.goto('/jobs');
     await expect(page.getByRole('heading', { name: 'Open jobs' })).toBeVisible();
-    await page.screenshot({ path: path.join(screenshotsDir, 'week2-jobs-1440.png'), fullPage: true });
+    await maybeSaveScreenshot(page, 'week2-jobs-1440.png', { fullPage: true });
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: path.join(screenshotsDir, 'week2-jobs-390.png'), fullPage: true });
+    await maybeSaveScreenshot(page, 'week2-jobs-390.png', { fullPage: true });
     const overflowJobs = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflowJobs).toBe(false);
 
@@ -72,7 +57,7 @@ test.describe('Week 2 Browser Verification', () => {
     await page.getByRole('button', { name: 'Submit application' }).click();
     await expect(page).toHaveURL(/\/candidate\/applications\//);
     await expect(page.getByRole('heading', { name: 'Stage history' })).toBeVisible();
-    await page.screenshot({ path: path.join(screenshotsDir, 'week2-candidate-app-1440.png'), fullPage: true });
+    await maybeSaveScreenshot(page, 'week2-candidate-app-1440.png', { fullPage: true });
 
     // Sign out
     await page.getByRole('button', { name: 'Sign out' }).click();
@@ -86,7 +71,7 @@ test.describe('Week 2 Browser Verification', () => {
 
     await page.goto('/hr/pipeline');
     await expect(page.getByRole('heading', { name: 'Applied' })).toBeVisible();
-    await page.screenshot({ path: path.join(screenshotsDir, 'week2-pipeline-1440.png'), fullPage: true });
+    await maybeSaveScreenshot(page, 'week2-pipeline-1440.png', { fullPage: true });
 
     await page.getByRole('button', { name: 'Table' }).click();
     await expect(page.locator('table')).toBeVisible();
@@ -96,7 +81,7 @@ test.describe('Week 2 Browser Verification', () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/hr/pipeline');
-    await page.screenshot({ path: path.join(screenshotsDir, 'week2-pipeline-390.png'), fullPage: true });
+    await maybeSaveScreenshot(page, 'week2-pipeline-390.png', { fullPage: true });
 
     expect(consoleErrors).toEqual([]);
   });

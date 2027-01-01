@@ -1,44 +1,11 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
-
-async function checkA11yAndOverflow(page: Page, label: string) {
-  await page.waitForTimeout(100);
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-    .analyze();
-  const severe = results.violations.filter(
-    (v) => v.impact === 'critical' || v.impact === 'serious',
-  );
-  expect(
-    severe,
-    `${label} serious/critical axe issues: ${JSON.stringify(
-      severe.map((v) => ({ id: v.id, nodes: v.nodes.length })),
-    )}`,
-  ).toEqual([]);
-
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth,
-  );
-  expect(overflow, `${label} horizontal overflow`).toBe(false);
-}
+import { expect, test } from '@playwright/test';
+import { checkA11yAndOverflow, SEED_PASSWORD, signIn, trackConsoleErrors } from './helpers';
 
 test.describe('HR Analytics Print View (390px & 1440px, Light & Dark, EN & HI)', () => {
   test('triggers browser window.print(), applies clean print stylesheet even from dark mode, shows Not enough data when sparse, contains no candidate PII, and passes axe', async ({
     page,
   }) => {
-    test.setTimeout(120_000);
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('status of 401') && !text.includes('status of 403')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     await page.addInitScript(() => {
       (window as unknown as { __printCalls?: number }).__printCalls = 0;
@@ -48,19 +15,7 @@ test.describe('HR Analytics Print View (390px & 1440px, Light & Dark, EN & HI)',
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/login');
-    await page.getByLabel('Email address').fill('hr1@tidewell.example.com');
-    await page.getByLabel('Password').fill(SEED_PASSWORD);
-    await Promise.all([
-      page.waitForResponse(
-        (r) =>
-          r.url().includes('/api/auth/login') &&
-          r.request().method() === 'POST' &&
-          r.status() === 200,
-      ),
-      page.locator('form button[type="submit"]').click(),
-    ]);
-    await expect(page).toHaveURL(/\/hr$/, { timeout: 25_000 });
+    await signIn(page, 'hr1@tidewell.example.com', SEED_PASSWORD, /\/hr$/);
 
     await page.goto('/hr/analytics');
     const printBtn = page.getByRole('button', { name: 'Print or save as PDF' });

@@ -1,38 +1,11 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-
-const screenshotsDir = path.resolve(process.cwd(), 'docs/screenshots');
-fs.mkdirSync(screenshotsDir, { recursive: true });
-
-async function checkSeriousA11y(page: import('@playwright/test').Page, label: string) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-    .analyze();
-  const criticalOrSerious = results.violations.filter(
-    (v) => v.impact === 'critical' || v.impact === 'serious',
-  );
-  expect(
-    criticalOrSerious,
-    `${label} serious/critical axe violations: ${JSON.stringify(criticalOrSerious.map((v) => ({ id: v.id, nodes: v.nodes.length })))}`,
-  ).toEqual([]);
-}
+import { checkSeriousA11y, maybeSaveScreenshot, trackConsoleErrors } from './helpers';
 
 test.describe('Part 1 & Part 2 Logo v2 & Startup Preloader E2E', () => {
   test('loader appears on slow boot, passes axe, hides on render, and never blocks keyboard focus', async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('status of 401') && !text.includes('status of 403')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -54,8 +27,7 @@ test.describe('Part 1 & Part 2 Logo v2 & Startup Preloader E2E', () => {
     await expect(preloader).toHaveAttribute('aria-label', 'Loading Smart Recruitment ATS');
     await expect(preloader).toBeVisible();
 
-    // Wait past the 0.25s delay + 0.3s fade-in animation so it renders visibly
-    await page.waitForTimeout(700);
+    // Wait for fade-in animation to reach full visibility
     await expect(preloader).toHaveCSS('opacity', '1');
 
     // Verify logo-v2 is referenced as a file, not an inline data URI
@@ -73,7 +45,7 @@ test.describe('Part 1 & Part 2 Logo v2 & Startup Preloader E2E', () => {
 
     // Check axe while preloader is visible, then save screenshot
     await checkSeriousA11y(page, 'Startup preloader active');
-    await page.screenshot({ path: path.join(screenshotsDir, 'part2-preloader-1440.png') });
+    await maybeSaveScreenshot(page, 'part2-preloader-1440.png');
 
     // Release the app bundle and confirm preloader fades out and detaches
     releaseAppBundle?.();

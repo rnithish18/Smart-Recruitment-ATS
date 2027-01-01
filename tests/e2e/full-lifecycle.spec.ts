@@ -1,41 +1,17 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-
-const screenshotsDir = path.resolve(process.cwd(), 'docs/screenshots');
-fs.mkdirSync(screenshotsDir, { recursive: true });
-
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
-
-async function checkA11y(page: import('@playwright/test').Page, label: string) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-    .analyze();
-  const criticalOrSerious = results.violations.filter(
-    (v) => v.impact === 'critical' || v.impact === 'serious',
-  );
-  expect(
-    criticalOrSerious,
-    `${label} serious/critical axe violations: ${JSON.stringify(criticalOrSerious.map((v) => v.id))}`,
-  ).toEqual([]);
-}
+import {
+  checkSeriousA11y,
+  maybeSaveScreenshot,
+  SEED_PASSWORD,
+  signIn,
+  trackConsoleErrors,
+} from './helpers';
 
 test.describe('Full Lifecycle E2E & Accessibility (Week 4)', () => {
   test('analytics, axe checks, admin/HR/candidate full hiring lifecycle, and mobile width', async ({
     page,
   }) => {
-    test.setTimeout(150_000);
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('status of 401') && !text.includes('status of 403')) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     const suffix = Date.now();
     const candEmail = `lifecycle-cand-${suffix}@example.com`;
@@ -45,21 +21,18 @@ test.describe('Full Lifecycle E2E & Accessibility (Week 4)', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Open positions at hiring companies' })).toBeVisible();
-    await checkA11y(page, 'Public Home');
+    await checkSeriousA11y(page, 'Public Home');
 
     await page.goto('/jobs');
     await expect(page.getByRole('heading', { name: 'Open jobs' })).toBeVisible();
-    await checkA11y(page, 'Public Jobs');
+    await checkSeriousA11y(page, 'Public Jobs');
 
     await page.goto('/login');
-    await checkA11y(page, 'Login');
+    await checkSeriousA11y(page, 'Login');
 
     // 2. Admin creates HR user & approves a draft template
-    await page.getByLabel('Email address').fill('admin@tidewell.example.com');
-    await page.getByLabel('Password').fill(SEED_PASSWORD);
-    await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/admin$/);
-    await checkA11y(page, 'Admin Overview');
+    await signIn(page, 'admin@tidewell.example.com', SEED_PASSWORD, /\/admin$/);
+    await checkSeriousA11y(page, 'Admin Overview');
 
     await page.goto('/admin/users');
     await page.getByRole('button', { name: 'Create staff user' }).click();
@@ -81,8 +54,8 @@ test.describe('Full Lifecycle E2E & Accessibility (Week 4)', () => {
     // Check Analytics page & screenshots (charts + table alternative)
     await page.goto('/hr/analytics');
     await expect(page.getByText('Pipeline conversion cohort')).toBeVisible();
-    await checkA11y(page, 'HR Analytics');
-    await page.screenshot({ path: path.join(screenshotsDir, 'week4-analytics-1440.png'), fullPage: true });
+    await checkSeriousA11y(page, 'HR Analytics');
+    await maybeSaveScreenshot(page, 'week4-analytics-1440.png', { fullPage: true });
     await page.getByRole('button', { name: 'Show data tables' }).click();
     await expect(page.locator('table').first()).toBeVisible();
 
@@ -113,7 +86,7 @@ test.describe('Full Lifecycle E2E & Accessibility (Week 4)', () => {
     await page.locator('#privacy-consent').click();
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page).toHaveURL(/\/candidate$/);
-    await checkA11y(page, 'Candidate Overview (Mobile)');
+    await checkSeriousA11y(page, 'Candidate Overview (Mobile)');
 
     await page.goto('/candidate/profile');
     await page.getByLabel('City').fill('Bengaluru');
@@ -163,7 +136,7 @@ test.describe('Full Lifecycle E2E & Accessibility (Week 4)', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/hr/analytics');
     await expect(page.getByText('Pipeline conversion cohort')).toBeVisible();
-    await page.screenshot({ path: path.join(screenshotsDir, 'week4-analytics-390.png'), fullPage: true });
+    await maybeSaveScreenshot(page, 'week4-analytics-390.png', { fullPage: true });
 
     expect(consoleErrors).toEqual([]);
   });

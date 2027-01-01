@@ -1,38 +1,16 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
-
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
+import { expect, test, type Locator } from '@playwright/test';
+import {
+  checkSeriousA11y,
+  getTestPrisma,
+  SEED_PASSWORD,
+  trackConsoleErrors,
+} from './helpers';
 
 function minimalPdfBuffer(tag = 'e2e-valreg'): Buffer {
   return Buffer.from(
     `%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\n% Experience Skills Education TypeScript Node.js ${tag}\n%%EOF`,
     'utf8',
   );
-}
-
-async function checkA11y(page: Page, label: string) {
-  await page.evaluate(() =>
-    Promise.all(
-      document.getAnimations().map((anim) => {
-        const timing = anim.effect?.getComputedTiming();
-        if (timing && timing.iterations === Infinity) {
-          return Promise.resolve();
-        }
-        return anim.finished.catch(() => undefined);
-      }),
-    ),
-  );
-  await page.waitForTimeout(80);
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-    .analyze();
-  const severe = results.violations.filter(
-    (v) => v.impact === 'critical' || v.impact === 'serious',
-  );
-  expect(
-    severe,
-    `${label} serious/critical axe issues: ${JSON.stringify(severe.map((v) => ({ id: v.id, count: v.nodes.length })))}`,
-  ).toEqual([]);
 }
 
 async function expectErrorAssociated(control: Locator, expectedMessage: string) {
@@ -51,29 +29,11 @@ async function expectErrorAssociated(control: Locator, expectedMessage: string) 
 }
 
 test.describe('Browser Validation Regression & Form Accessibility Audit', () => {
-  test('verifies empty, invalid, valid submit, focus management, aria-describedby, axe, and RHF behavior across all 7 main forms', async ({
+  test('verifies Login form and HR Job Editor RHF error association, focus management, and axe', async ({
     page,
   }) => {
-    test.setTimeout(240_000);
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (
-          !text.includes('status of 400') &&
-          !text.includes('status of 401') &&
-          !text.includes('status of 403') &&
-          !text.includes('WebSocket')
-        ) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
-
+    const consoleErrors = trackConsoleErrors(page);
     const uniqueTag = Date.now();
-    const candidateEmail = `val-reg-${uniqueTag}@example.com`;
-    const candidatePassword = 'ValidPass!2026';
 
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -91,7 +51,7 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await expect(loginEmail).toBeFocused();
     await expectErrorAssociated(loginEmail, 'Enter a valid email address');
     await expectErrorAssociated(loginPassword, 'Enter your password');
-    await checkA11y(page, 'Login form empty error state');
+    await checkSeriousA11y(page, 'Login form empty error state');
 
     // Invalid email + valid password -> focus stays on first error (email)
     await loginEmail.fill('not-an-email');
@@ -133,7 +93,7 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await expect(titleInput).toBeFocused();
     await expectErrorAssociated(titleInput, 'Enter a job title');
     await expectErrorAssociated(descInput, 'Enter at least 20 characters');
-    await checkA11y(page, 'Job editor empty error state');
+    await checkSeriousA11y(page, 'Job editor empty error state');
 
     // Invalid salary range (max < min) & invalid currency
     const jobTitle = `Validation Audit Engineer ${uniqueTag}`;
@@ -155,7 +115,7 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
       salaryMaxInput,
       'Maximum salary must be greater than or equal to minimum salary',
     );
-    await checkA11y(page, 'Job editor invalid field state');
+    await checkSeriousA11y(page, 'Job editor invalid field state');
 
     // Verify dirty-state beforeunload listener prevents unload while form is dirty
     const dirtyBeforeUnloadPrevented = await page.evaluate(() => {
@@ -206,24 +166,50 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
 
-    // Ensure Tidewell Labs has a published MCQ assessment linked so our fresh candidate sees & takes it
-    await page.goto('/hr/assessments');
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('verifies Register, Candidate Profile, Application, Chat Message, and Assessment validation, focus management, and axe', async ({
+    page,
+  }) => {
+    const consoleErrors = trackConsoleErrors(page);
+    const prisma = getTestPrisma();
+    const uniqueTag = Date.now();
+    const candidateEmail = `val-reg-${uniqueTag}@example.com`;
+    const candidatePassword = 'ValidPass!2026';
     const assessTitle = `Validation MCQ ${uniqueTag}`;
-    await page.getByLabel('Assessment title').fill(assessTitle);
-    await page.getByLabel('Question prompt').fill('Which HTTP status should malformed JSON return?');
-    await page.getByLabel(/Answer options/i).fill('400 Bad Request\n500 Internal Error\n200 OK');
-    await page.getByLabel(/Correct option number/i).fill('1');
-    await page.getByRole('button', { name: 'Create assessment' }).click();
-    await expect(page.getByText('MCQ assessment created')).toBeVisible();
+    let assessId = '';
 
-    // Sign out of HR session
-    await page.getByRole('button', { name: 'Sign out' }).first().click();
-    await expect(page).toHaveURL(/\/login$/);
+    try {
+      const tidewell = await prisma.company.findFirstOrThrow({
+        where: { slug: 'tidewell-labs' },
+      });
+      const hr1 = await prisma.user.findUniqueOrThrow({
+        where: { email: 'hr1@tidewell.example.com' },
+      });
+      const assess = await prisma.assessment.create({
+        data: {
+          companyId: tidewell.id,
+          createdBy: hr1.id,
+          title: assessTitle,
+          description: 'Validation regression assessment check.',
+          isPublished: true,
+          questions: {
+            create: [
+              {
+                orderIndex: 0,
+                prompt: 'Which HTTP status should malformed JSON return?',
+                optionsJson: ['400 Bad Request', '500 Internal Error', '200 OK'],
+                correctOptionIndex: 0,
+              },
+            ],
+          },
+        },
+      });
+      assessId = assess.id;
 
-    // =========================================================================
-    // 3. REGISTER FORM: empty, invalid, unchecked privacy checkbox focus & aria-describedby, valid
-    // =========================================================================
-    await page.goto('/register');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto('/register');
     const regName = page.getByLabel('Full name');
     const regEmail = page.getByLabel('Email address');
     const regPassword = page.getByLabel('Password');
@@ -240,7 +226,7 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await expectErrorAssociated(regEmail, 'Enter a valid email address');
     await expectErrorAssociated(regPassword, 'Password must be at least 10 characters');
     await expectErrorAssociated(regPrivacy, 'Accept the privacy notice to create an account');
-    await checkA11y(page, 'Register form empty error state');
+    await checkSeriousA11y(page, 'Register form empty error state');
 
     // Fill invalid password + leave privacy unchecked
     await regName.fill('Kavita Joshi');
@@ -255,7 +241,7 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(regPrivacy).toBeFocused();
     await expectErrorAssociated(regPrivacy, 'Accept the privacy notice to create an account');
-    await checkA11y(page, 'Register form privacy consent error state');
+    await checkSeriousA11y(page, 'Register form privacy consent error state');
 
     // Check privacy and submit valid registration
     await regPrivacy.click();
@@ -294,7 +280,7 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await expectErrorAssociated(profileYears, 'Number must be greater than or equal to 0');
     await expectErrorAssociated(profileSkills, 'Enter at least one skill separated by commas');
     await expectErrorAssociated(profileLinkedin, 'URL must belong to linkedin.com');
-    await checkA11y(page, 'Candidate profile empty and invalid error state');
+    await checkSeriousA11y(page, 'Candidate profile empty and invalid error state');
 
     // Fill valid required values, clear optional links back to empty string ""
     await profileName.fill('Kavita Joshi');
@@ -331,7 +317,7 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await page.getByRole('button', { name: 'Submit application' }).click();
     await expectErrorAssociated(resumeCombo, 'Select a resume');
     await expect(resumeCombo).toBeFocused();
-    await checkA11y(page, 'Application form empty resume error state');
+    await checkSeriousA11y(page, 'Application form empty resume error state');
 
     // Pick actual uploaded resume, test oversized cover note > 2000 chars
     await resumeCombo.click();
@@ -342,7 +328,7 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await expect(page.getByText('Cover note must be at most 2000 characters')).toBeVisible();
     await expect(coverTextarea).toBeFocused();
     await expectErrorAssociated(coverTextarea, 'Cover note must be at most 2000 characters');
-    await checkA11y(page, 'Application form invalid cover note error state');
+    await checkSeriousA11y(page, 'Application form invalid cover note error state');
 
     // Valid application submission
     await coverTextarea.fill('Excited to contribute to reliable backend services.');
@@ -357,7 +343,7 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await expect(page.getByText('Enter a message')).toBeVisible();
     await expect(chatTextarea).toBeFocused();
     await expectErrorAssociated(chatTextarea, 'Enter a message');
-    await checkA11y(page, 'Chat message empty error state');
+    await checkSeriousA11y(page, 'Chat message empty error state');
 
     // Whitespace-only submit -> rejected identically
     await chatTextarea.fill('    ');
@@ -384,7 +370,7 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await expect(assessCard.getByText('Select an answer for question 1')).toBeVisible();
     await expect(firstRadio).toBeFocused();
     await expectErrorAssociated(firstRadio, 'Select an answer for question 1');
-    await checkA11y(page, 'Assessment empty submission error state');
+    await checkSeriousA11y(page, 'Assessment empty submission error state');
 
     // Select valid answer and submit
     await assessCard.getByRole('radio', { name: '400 Bad Request' }).click();
@@ -392,5 +378,13 @@ test.describe('Browser Validation Regression & Form Accessibility Audit', () => 
     await expect(assessCard.getByText(/1\/1 \(100%\)/)).toBeVisible();
 
     expect(consoleErrors).toEqual([]);
+    } finally {
+      if (assessId) {
+        await prisma.assessmentSubmission.deleteMany({ where: { assessmentId: assessId } }).catch(() => {});
+        await prisma.assessmentQuestion.deleteMany({ where: { assessmentId: assessId } }).catch(() => {});
+        await prisma.assessment.deleteMany({ where: { id: assessId } }).catch(() => {});
+      }
+      await prisma.$disconnect();
+    }
   });
 });

@@ -1,53 +1,12 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
-
-async function checkA11y(page: import('@playwright/test').Page, label: string) {
-  await page.evaluate(() =>
-    Promise.all(
-      document.getAnimations().map((anim) => {
-        const timing = anim.effect?.getComputedTiming();
-        if (timing && timing.iterations === Infinity) {
-          return Promise.resolve();
-        }
-        return anim.finished.catch(() => undefined);
-      }),
-    ),
-  );
-  await page.waitForTimeout(80);
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-    .analyze();
-  const severe = results.violations.filter(
-    (v) => v.impact === 'critical' || v.impact === 'serious',
-  );
-  expect(
-    severe,
-    `${label} serious/critical axe issues: ${JSON.stringify(severe.map((v) => ({ id: v.id, count: v.nodes.length })))}`,
-  ).toEqual([]);
-}
+import { checkSeriousA11y, SEED_PASSWORD, trackConsoleErrors } from './helpers';
 
 test.describe('Part 2 Level 4 Stage 1 E2E', () => {
   test('verifies Google button visibility, EN/HI switcher, real-time/polling chat, referrals, CSV import, public feeds & API keys at 1440px and 390px', async ({
     page,
     request,
   }) => {
-    test.setTimeout(120_000);
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (
-          !text.includes('status of 401') &&
-          !text.includes('status of 403') &&
-          !text.includes('WebSocket')
-        ) {
-          consoleErrors.push(text);
-        }
-      }
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+    const consoleErrors = trackConsoleErrors(page);
 
     // 1. Login page hides Google sign-in button when env vars are missing
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -67,7 +26,7 @@ test.describe('Part 2 Level 4 Stage 1 E2E', () => {
     });
     await page.reload();
     await expect(page.getByRole('link', { name: /Continue with Google/i })).toBeVisible();
-    await checkA11y(page, 'Login with Google option');
+    await checkSeriousA11y(page, 'Login with Google option');
     await page.unroute('**/api/public/config');
 
     // 2. Public Jobs feeds links
@@ -122,7 +81,7 @@ test.describe('Part 2 Level 4 Stage 1 E2E', () => {
     ]);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('heading', { name: 'Candidate referrals' })).toBeVisible();
-    await checkA11y(page, 'Candidate Referrals EN');
+    await checkSeriousA11y(page, 'Candidate Referrals EN');
 
     // Mobile 390px layout check on CandidateReferralsPage
     await page.setViewportSize({ width: 390, height: 844 });
@@ -159,7 +118,7 @@ test.describe('Part 2 Level 4 Stage 1 E2E', () => {
     await page.getByLabel('Write a message').fill('Part 2 realtime socket verification ping');
     await page.getByRole('button', { name: 'Send message' }).click();
     await expect(page.getByText('Part 2 realtime socket verification ping').first()).toBeVisible();
-    await checkA11y(page, 'Candidate Application Chat');
+    await checkSeriousA11y(page, 'Candidate Application Chat');
 
     // 4. HR signs in, sees Referrals tab without scores, imports draft jobs from CSV
     await page.getByRole('button', { name: 'Sign out' }).first().click();
@@ -172,7 +131,7 @@ test.describe('Part 2 Level 4 Stage 1 E2E', () => {
     await page.goto('/hr/candidates?tab=referrals');
     await expect(page.getByRole('heading', { name: 'Company referrals' })).toBeVisible();
     await expect(page.getByText('Meera Deshmukh')).toBeVisible();
-    await checkA11y(page, 'HR Company Referrals');
+    await checkSeriousA11y(page, 'HR Company Referrals');
 
     // CSV import with validation preview
     await page.goto('/hr/jobs');
@@ -202,7 +161,7 @@ test.describe('Part 2 Level 4 Stage 1 E2E', () => {
     await page.getByLabel('Key label').fill('E2E Careers Sync Key');
     await page.getByRole('button', { name: 'Generate API key' }).click();
     await expect(page.getByTestId('generated-raw-api-key')).toBeVisible();
-    await checkA11y(page, 'Admin Company API Keys');
+    await checkSeriousA11y(page, 'Admin Company API Keys');
 
     await page.getByRole('button', { name: 'Revoke key' }).first().click();
     await page.getByRole('dialog').getByRole('button', { name: 'Revoke key' }).click();

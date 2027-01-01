@@ -1,13 +1,10 @@
 import { expect, test } from '@playwright/test';
-
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'DemoPass!2026';
+import { SEED_PASSWORD } from './helpers';
 
 test.describe('Candidate Cockpit Part 0 Sidebar & StatTile Honesty Fixes', () => {
   test('sidebar wordmark stays <=2 lines, tagline 1 line, zero inner scroll cutting My profile at 1440x900 & 1366x768, empty sparklines hidden, offer caption accurate', async ({
     page,
   }) => {
-    test.setTimeout(90_000);
-
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/login');
     await page.getByLabel('Email address').fill('candidate1@example.com');
